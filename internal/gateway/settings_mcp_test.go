@@ -109,7 +109,7 @@ func TestSettingsMCPHeldToTheKeysServers(t *testing.T) {
 	fresh(t)
 	f := withSettingsTools(t)
 	keys, secrets := newCaller(t, "Sessions only")
-	if _, err := access.Update("mcp-key", access.Change{Key: keys[0].ID, MCP: []string{sessionsServerName}}); err != nil {
+	if _, err := access.Update("mcp-key", access.Change{Key: keys[0].ID, MCP: []string{memoryServerName}}); err != nil {
 		t.Fatal(err)
 	}
 	h := lanGuard(New().Handler())

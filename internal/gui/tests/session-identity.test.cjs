@@ -42,8 +42,8 @@ for (const engine of ["chromium", "webkit"]) {
           if (url.pathname === "/api/usage/requests") return json({period:"30d",rows,calls:rows.length,total:rows.length,offset:0,errors:0,input:100,output:20,cache_read:0,cache_write:0,cost:0,unpriced:rows.length,series:[],by:{},agents:[],providers:[]});
           if (url.pathname === "/api/usage/quotas") return json([]);
           if (url.pathname === "/api/usage") return json({calls:0,cost:0,series:[],agents:[],models:[]});
-          if (url.pathname === "/api/sessions") return json({sessions:[],dirs:[]});
-          if (url.pathname === "/api/sessions/stats") return json({days:[],agents:{}});
+          if (url.pathname === "/api/usage/sessions") return json({sessions:[],dirs:[]});
+          if (url.pathname === "/api/usage/sessions/stats") return json({days:[],agents:{}});
           if (url.pathname === "/api/groups") return json({groups:[],models:[]});
           if (url.pathname.startsWith("/api/")) return json({});
           const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);

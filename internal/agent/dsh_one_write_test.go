@@ -18,7 +18,6 @@ import (
 func dshTwoProfiles(t *testing.T) (a *Agent, dir, web string) {
 	t.Helper()
 	home, dir, web := dshRouteHome(t)
-	t.Setenv(dshWebSearchEnv, "")
 	writeFile(t, web, dshOwnConfig)
 	writeFile(t, filepath.Join(dir, "profiles", "headless", "cordis.patch.yml"), "# mine too\n[]\n")
 	return dsh(home), dir, web
@@ -255,24 +254,6 @@ func TestDshKeyFilesAreTheUsersAlone(t *testing.T) {
 	alone("disconnected")
 	if s := readFile(creds) + readFile(env); strings.Contains(s, key) || !strings.Contains(s, "sk-mine") || !strings.Contains(s, "OTHER=1") {
 		t.Errorf("disconnected:\n%s", s)
-	}
-}
-
-// magpie's note that its web row was in a list is made with the row: one
-// made for a list that couldn't be written read as the user having taken
-// the row out ("Automatic" on dsh's Web search page), and it never went in.
-func TestDshWebPinNotNotedWithoutTheRow(t *testing.T) {
-	a, _, web := dshTwoProfiles(t)
-	set := func() error { return a.Field("model").Set("magpie/deepseek/pro") }
-	injected, err := failRestoreOnce(t, web, "searchProvider: "+dshWebSearch, set)
-	if !injected || err == nil {
-		t.Fatalf("injected %v, err %v", injected, err)
-	}
-	if err := set(); err != nil {
-		t.Fatal(err)
-	}
-	if s := readFile(web); !strings.Contains(s, strings.Join(dshWebLines(), "\n")) {
-		t.Errorf("no web row:\n%s", s)
 	}
 }
 

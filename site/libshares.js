@@ -24,10 +24,6 @@
 //     of that kind, a page at a time, in groups.js's orders; GET
 //     /api/library/<kind>?ids=a,b the version of each of these, listed or
 //     not.
-//   - POST /api/library/report {id, items} is the app's daily report of the
-//     shared rules and instructions it has imported and still has, both
-//     kinds in one list, under its random install id: an item's users are
-//     the ids that reported it in the last seven days.
 //   - POST /api/library/like {id, item, on, web} likes one, once an id, or
 //     takes the like back. The app's like counts it as a user too; a like
 //     from the item's page (web: true) is only a like.
@@ -56,10 +52,9 @@ const MAX_PATH = 500;
 const MAX_NAME = 80; // instructions' name
 const MAX_SUB_NAME = 120; // sub-rule path in bytes, matching library.maxSubName
 export const RATE = 20; // shares and updates an address makes in an hour
-export const ASK_RATE = 60; // reports and likes an address makes in an hour
+export const ASK_RATE = 60; // likes an address makes in an hour
 export const PER_PAGE = 24;
 export const MOST = 50; // items in one ids= ask
-export const MOST_REPORT = 100; // items in one report
 const EXCERPT = 280;
 const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 300;
@@ -371,10 +366,6 @@ export async function api(req, env, ctx, now = Date.now()) {
   const db = env.SHARES_DB;
   if (!db) return refuse(503, "sharing isn't set up here");
   await schema(db);
-  if (path === "/api/library/report") {
-    if (req.method !== "POST") return refuse(405, "POST reports the rules and instructions an app has");
-    return report(req, db, now);
-  }
   if (path === "/api/library/like") {
     if (req.method !== "POST") return refuse(405, "POST likes a rule or instructions");
     return like(req, db, now);
@@ -468,30 +459,6 @@ async function create(req, env, db, kind, now) {
     if (done.meta?.changes) return json({ id, url: itemURL(kind, id), token, version: 1 }, 201);
   }
   return refuse(503, "no free id; try again");
-}
-
-// report keeps the items an app reported as used by it today, and drops
-// the ones it no longer has. The ids go as one JSON value: D1 binds at
-// most 100 values to a statement.
-async function report(req, db, now) {
-  const b = await bodyOf(req);
-  if (!b || typeof b.id !== "string" || !DEVICE.test(b.id)) return refuse(400, "id is the app's install id, 32 hex digits");
-  const list = b.items ?? [];
-  if (!Array.isArray(list) || list.length > MOST_REPORT || list.some((g) => typeof g !== "string" || !ID.test(g)))
-    return refuse(400, `items is at most ${MOST_REPORT} shared rules' and instructions' ids`);
-  if (await heldAsk(db, req, now)) return refuse(429, `at most ${ASK_RATE} asks an hour; try again later`);
-  const ids = [...new Set(list)];
-  let have = [];
-  if (ids.length) {
-    const { results } = await db.prepare("SELECT id FROM lib_shares WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(ids)).all();
-    have = results.map((r) => r.id);
-  }
-  const today = day(now);
-  await db.batch([
-    db.prepare("DELETE FROM lib_uses WHERE device = ?1 AND sid NOT IN (SELECT value FROM json_each(?2))").bind(b.id, JSON.stringify(have)),
-    ...have.map((s) => db.prepare("INSERT INTO lib_uses (device, sid, day, first) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (device, sid) DO UPDATE SET day = ?3").bind(b.id, s, today)),
-  ]);
-  return json({ ok: true });
 }
 
 // like likes an item for an app or a page's reader, or takes the like

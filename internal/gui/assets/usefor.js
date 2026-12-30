@@ -54,7 +54,7 @@ async function inUse() {
   if (!s.builtins) s = await api("settings").catch(() => ({}));
   const b = (id) => (s.builtins || []).find((f) => f.id === id && f.on && f.inUse > 0);
   const use = (f) => f && t(f.use, { n: f.inUse });
-  why.own = use(b("library")) || use(b("sessions"));
+  why.own = use(b("library"));
   why.route = use(b("groups")) || use(b("routing"));
   why.mask = use(b("redact"));
   why.share = use(b("gateway"));
@@ -62,7 +62,7 @@ async function inUse() {
   const subs = ps.filter((p) => p.account && (p.account.logins?.length || p.account.user));
   if (subs.length) why.sub = t(subs.length === 1 ? "1 subscription signed in" : "{n} subscriptions signed in", { n: subs.length });
   const many = ps.filter((p) => (p.account?.logins?.length || 0) > 1 || (p.keyList?.length || 0) > 1);
-  why.pool = use(b("warmups")) || use(b("rotation")) || (many.length ? t("Several accounts on {name}", { name: many[0].name }) : "");
+  why.pool = use(b("rotation")) || (many.length ? t("Several accounts on {name}", { name: many[0].name }) : "");
   return why;
 }
 
@@ -171,7 +171,7 @@ const left = () => [...$("#nav").querySelectorAll(":scope > button[data-view]")]
   .filter((v) => useForOff.has(v) && !featureHides(navTab(v)) && !gatewayHides(v) && !navMine().includes(v));
 // the header's tabs have none for these: their page's head is the way
 // there (app.js markNav), so they are listed only while that page is too
-const UNDER = { groups: "routing", artifacts: "library" };
+const UNDER = { groups: "routing" };
 
 // keep shows pages again, at once, and has the server keep them
 async function keep(pages) {

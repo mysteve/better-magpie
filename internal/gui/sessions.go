@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"github.com/yetone/magpie/internal/labels"
 	"io"
 	"maps"
 	"math"
@@ -26,7 +27,6 @@ import (
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/labels"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/pluginrt"
 	"github.com/yetone/magpie/internal/proc"
@@ -76,457 +76,6 @@ func gatewaySession(g usage.GatewaySession) sessions.Session {
 	return sessions.MergeExternal(nil, []sessions.ExternalSession{gatewayListed(g, sessions.GatewayTitle)})[0]
 }
 
-func sessionRoutes(mux *http.ServeMux, w Windows) {
-	steadyGC()
-	labelRoutes(mux)
-	mux.HandleFunc("GET /api/sessions", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
-		// the list and the Codex threads' effort each list every session file
-		defer sessions.OneListing()()
-		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		// The page draws a session count taken from every session
-		// (statsFor's Overview) beside this list, so the list is read as
-		// long as the count: at sessions.Limit the page said "238 sessions"
-		// over a list that stopped at 200, and the agents whose sessions
-		// were oldest fell off it whole — Codex had 121 and the list showed
-		// 7. Only a caller that asks for a number of its own gets one. The
-		// page draws this many rows in pages of its own (renderSessions).
-		if n <= 0 {
-			n = sessions.All
-		}
-		wantsEffort := effortAsked(r)
-		agents := map[string]agent.Look{}
-		// what a row is named and drawn as, beside the list, for listTag
-		var drawn strings.Builder
-		for _, a := range looksAll() {
-			agents[a.ID] = a
-			drawn.WriteString(a.ID + "\x00" + a.Shared + "\x00" + a.Icon + "\x00")
-		}
-		dirs := []string{}
-		for _, d := range sessions.Dirs() {
-			dirs = append(dirs, tilde(d))
-			drawn.WriteString("\x01" + dirs[len(dirs)-1])
-		}
-		// the page has this very answer when the listing, the usage log,
-		// the aliases and the agents are what they were when it was sent:
-		// told so without the rows being made, encoded and hashed again,
-		// ~60% of an unchanged poll's ~22 MB over ~17k real sessions
-		logV, logKnown := usage.LogVersion()
-		marked := sessionLabels()
-		drawn.WriteString("\x02" + marked.Stamp())
-		now := listTag{log: logV, drawn: drawn.String(), names: provider.UsageNamesKey() + sessions.HiddenStamp(), effort: wantsEffort && codexEffortHas(usage.All)}
-		made := -1
-		listTags.Lock()
-		if t, ok := listTags.m[n]; ok && logKnown && t.same(now) && r.Header.Get("X-Magpie-Had") == t.tag {
-			made = t.made
-		}
-		listTags.Unlock()
-		list, made, same := sessions.ListUnless(sessions.All, made)
-		if same {
-			rw.Header().Set("X-Magpie-Tag", r.Header.Get("X-Magpie-Had"))
-			rw.Header().Set("X-Magpie-Same", "1")
-			rw.WriteHeader(http.StatusOK)
-			return
-		}
-		// an uninstalled agent's rows that were taken off the list
-		list = sessions.ForgottenOut(list)
-		rows := newListRows(list, n, agents, wantsEffort)
-		rows.labels = marked
-		listsRowed.Add(1)
-		tag := writeJSONRows(rw, r, "sessions", rows, struct {
-			// Terminal is set where magpie can open Terminal on the
-			// session: the Mac app, not a browser tab that may be on
-			// another computer.
-			Terminal bool     `json:"terminal"`
-			Dirs     []string `json:"dirs"` // where they were read from
-			// Labels are every label in use, for the page to pick by
-			Labels []labels.Count `json:"labels,omitempty"`
-		}{terminalHere() && !isWeb(w), dirs, marked.Counts()})
-		if tag != "" && logKnown {
-			now.made, now.tag = made, tag
-			listTags.Lock()
-			if listTags.m == nil || len(listTags.m) >= statsMemoMost {
-				listTags.m = map[int]listTag{}
-			}
-			listTags.m[n] = now
-			listTags.Unlock()
-		}
-	}))
-	// stats is every session's usage by day over the last ?days=N days
-	// (every day when 0 or none), cut by agent, folder and model for the
-	// page to filter; names are the agents' as the page shows them.
-	mux.HandleFunc("GET /api/sessions/stats", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
-		defer sessions.ShareListing()()
-		n, _ := strconv.Atoi(r.URL.Query().Get("days"))
-		// &label=: the sessions under it alone, a pass of their own
-		// (statsLabelled); with none this is the page's kept range
-		label := r.URL.Query().Get("label")
-		st, gen := statsAsked(n, label)
-		names := map[string]string{}
-		for _, a := range looksAll() {
-			names[a.ID] = a.Shared
-		}
-		agents := map[string]string{}
-		for _, d := range st.Days {
-			for _, u := range d.Usage {
-				agents[u.Agent] = cmp.Or(names[u.Agent], u.Agent)
-			}
-			for _, a := range d.Active {
-				agents[a.Agent] = cmp.Or(names[a.Agent], a.Agent)
-			}
-		}
-		repos := sessionRepos(st, gen)
-		// what the other computers spent is told by repository, not by
-		// session: under a label it is left out
-		var others othersUse
-		if label == "" {
-			others = otherSessions(st, n, repos)
-		}
-		// the page has this very answer: told so without encoding and
-		// hashing a long history's ~6 MB of it again on every poll (#2278)
-		statsTags.Lock()
-		t, ok := statsTags.m[n]
-		statsTags.Unlock()
-		if label == "" && ok && t.gen == gen && maps.Equal(t.agents, agents) && maps.Equal(t.repos, repos) && t.others == others.stamp && r.Header.Get("X-Magpie-Had") == t.tag {
-			rw.Header().Set("X-Magpie-Tag", t.tag)
-			rw.Header().Set("X-Magpie-Same", "1")
-			rw.WriteHeader(http.StatusOK)
-			return
-		}
-		tag := writeSame(rw, r, func(w io.Writer) error { return statsAnswer(w, st, agents, repos, others.use) })
-		if tag != "" && label == "" {
-			statsTags.Lock()
-			if statsTags.m == nil || len(statsTags.m) >= statsMemoMost {
-				statsTags.m = map[int]statsTag{}
-			}
-			statsTags.m[n] = statsTag{gen, agents, repos, others.stamp, tag}
-			statsTags.Unlock()
-		}
-	}))
-	// overview sums up the range's sessions under the page's filters:
-	// how many, what the middle one spent, how many each day, and the ones
-	// that spent the most.
-	mux.HandleFunc("GET /api/sessions/overview", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
-		defer sessions.ShareListing()()
-		q := r.URL.Query()
-		n, _ := strconv.Atoi(q.Get("days"))
-		writeOverview(rw, max(0, n), q.Get("agent"), q.Get("model"), q.Get("cwd"), q.Get("repo"), q.Get("label"), effortAsked(r))
-	}))
-	// progress is how far the reading of the session files has got, for
-	// the page to show while its first read takes a while.
-	mux.HandleFunc("GET /api/sessions/progress", func(rw http.ResponseWriter, r *http.Request) {
-		writeJSON(rw, sessions.Indexing())
-	})
-	// one is a session by its stats key, read however long ago it was at
-	// work: the page's top sessions reach past the latest List reads.
-	mux.HandleFunc("GET /api/sessions/one", func(rw http.ResponseWriter, r *http.Request) {
-		key := r.URL.Query().Get("key")
-		s, ok := sessions.Get(key)
-		if !ok {
-			if a, id, found := strings.Cut(key, ":"); found {
-				if g, gok := usage.GatewaySessionByID(a, id, nil); gok {
-					s = gatewaySession(g)
-					ok = true
-				}
-			}
-		}
-		if !ok {
-			rw.Header().Set("Content-Type", "application/json")
-			rw.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(rw).Encode(map[string]string{"error": "no such session"})
-			return
-		}
-		if s.Agent == "codex" {
-			var effort map[string][]sessions.ModelEffort
-			if effortAsked(r) {
-				effort = codexEffortNow(usage.All)
-			}
-			addCodexModelEffort(&s, effort)
-		}
-		j := sessionJSON{Session: s, Name: s.Agent, Icon: "generic"}
-		for _, a := range looksAll() {
-			if a.ID == cmp.Or(s.App, s.Agent) {
-				j.Name, j.Icon = a.Shared, a.Icon
-			}
-		}
-		j.Name = wslName(j.Name, s)
-		since := s.Start
-		if since.IsZero() {
-			since = s.Last
-		}
-		j.Via = viaOf(usage.Vias(since.Add(-time.Minute)), s)
-		sessions.ClaudeSide(&j.Session, usage.LastVia(j.Via))
-		j.Path, j.Labels = tilde(j.Path), labelsOf(sessionLabels(), &s)
-		writeJSON(rw, j)
-	})
-	// transcript is what was said in a session, read from the agent's own
-	// file (found from the session as listed, never a path from the page),
-	// which is only read.
-	mux.HandleFunc("GET /api/sessions/transcript", func(rw http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		s, ok := sessions.Find(q.Get("agent"), q.Get("id"))
-		if !ok {
-			if _, found := usage.GatewaySessionByID(q.Get("agent"), q.Get("id"), nil); found {
-				a, id := q.Get("agent"), q.Get("id")
-				after, _ := strconv.Atoi(q.Get("after"))
-				var (
-					t   sessions.Transcript
-					err error
-				)
-				if find := sessions.NeedleOf(q.Get("find")); find != "" && after <= 0 {
-					t, err = sessions.GatewayTranscriptAt(a, id, find)
-				} else {
-					t, err = sessions.GatewayTranscriptAfter(a, id, after)
-				}
-				if err != nil {
-					fail(rw, err)
-					return
-				}
-				if after <= 0 {
-					t, _ = sessions.GatewayCounted(a, id, t)
-				}
-				writeJSON(rw, t)
-				return
-			}
-			fail(rw, errors.New("no such session"))
-			return
-		}
-		// sub: one of its subagents, found among those the session lists
-		// (#2261)
-		// find: the words a search found in it, so that the part they
-		// are in is among those read (a long session's is cut)
-		// after: the parts after the first n, the rest of one that was
-		// cut, which the sheet reads when asked (usrname1833 on Discord)
-		after, _ := strconv.Atoi(q.Get("after"))
-		read := func(s sessions.Session) (sessions.Transcript, error) { return sessions.TranscriptAfter(s, after) }
-		if find := sessions.NeedleOf(q.Get("find")); find != "" && after <= 0 {
-			read = func(s sessions.Session) (sessions.Transcript, error) { return sessions.TranscriptAt(s, find) }
-		}
-		if sub := q.Get("sub"); sub != "" {
-			read = func(s sessions.Session) (sessions.Transcript, error) {
-				return sessions.SubagentTranscriptAfter(s, sub, after)
-			}
-		}
-		t, err := read(s)
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		// the first read of a long session counts its turns in the whole
-		// file, for the sheet's "turn i / N" (usrname1833 on Discord); a
-		// count that fails leaves N to what was read
-		if after <= 0 {
-			if sub := q.Get("sub"); sub != "" {
-				t, _ = sessions.SubagentCounted(s, sub, t)
-			} else {
-				t, _ = sessions.Counted(s, t)
-			}
-		}
-		writeJSON(rw, t)
-	})
-	// markdown is a session's whole conversation as a Markdown file (#1276),
-	// read from the agent's own file as transcript is: to the browser that
-	// asks (magpie web), which saves it itself, and, in the app, to
-	// Downloads.
-	// only=said keeps only what the user and the agent said, no thinking
-	// or tools (usrname1833 on Discord)
-	mux.HandleFunc("GET /api/sessions/markdown", func(rw http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"), keptOf(q.Get("only")))
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		rw.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-		rw.Header().Set("Content-Disposition", `attachment; filename="`+stem+`.md"`)
-		rw.Write(md)
-	})
-	mux.HandleFunc("POST /api/sessions/export", func(rw http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"), keptOf(q.Get("only")))
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		path, err := saveDownload(downloads(), stem, ".md", bytes.NewReader(md))
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]any{"path": tilde(path)})
-	})
-	// terminal opens Terminal on a session's resume command, or, with In, on
-	// the command that carries it on in that other agent. The command is
-	// made here from the session as listed, never taken from the page.
-	mux.HandleFunc("POST /api/sessions/terminal", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Agent, ID, In string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if !terminalHere() || isWeb(w) {
-			fail(rw, errors.New("opening a terminal is only for the desktop app"))
-			return
-		}
-		s, ok := sessions.Find(in.Agent, in.ID)
-		// the side the page listed it on: plain claude's or claude-magpie's
-		one := []sessions.Session{s}
-		usage.ClaudeSides(one)
-		s = one[0]
-		run := s.Resume
-		if ok && in.In == "" {
-			run = sessions.ResumeNow(s)
-		}
-		if in.In != "" {
-			run = ""
-			for _, c := range s.Carry {
-				if c.Agent == in.In {
-					run = c.Command
-				}
-			}
-		}
-		if !ok || run == "" {
-			fail(rw, errors.New("no such session"))
-			return
-		}
-		if err := openTerminal(run, s.Title, settings.Shared().SessionTerminal); err != nil {
-			fail(rw, err)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	// agents/open opens Terminal on an agent of the Agents list: the command
-	// is made here from the agent as detected (agentCommand), and the page
-	// sends only its id.
-	mux.HandleFunc("POST /api/agents/open", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Agent string
-			// Terminal asks for the terminal even where Codex otherwise
-			// opens the app (the row menu's Open in terminal)
-			Terminal bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Agent == "codex" && !in.Terminal && codexOpensApp() {
-			if isWeb(w) {
-				fail(rw, errors.New("opening an app is only for the desktop app"))
-				return
-			}
-			if err := codexAppOpener(r.Context()); err != nil {
-				fail(rw, err)
-				return
-			}
-			rw.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if !terminalHere() || isWeb(w) {
-			fail(rw, errors.New("opening a terminal is only for the desktop app"))
-			return
-		}
-		run, name := "", ""
-		for _, a := range agent.Detected() {
-			if a.ID == in.Agent {
-				run, name = agentCommand(a), a.Name
-			}
-		}
-		if run == "" {
-			fail(rw, errors.New("no command starts this agent"))
-			return
-		}
-		if err := agentTerminal(run, name, settings.Shared().SessionTerminal); err != nil {
-			fail(rw, err)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	// agents/reveal shows an agent's settings file, the one magpie writes,
-	// in the file manager, from its row's menu (InkCoalW on X: its whole
-	// file at hand, as CC Switch has it). The page sends only the agent's
-	// id; the path is the agent's as detected, never one the page names.
-	mux.HandleFunc("POST /api/agents/reveal", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Agent string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if isWeb(w) {
-			fail(rw, errors.New("showing a file is only for the desktop app"))
-			return
-		}
-		path := ""
-		for _, a := range agent.Detected() {
-			if a.ID == in.Agent {
-				path = a.Path
-			}
-		}
-		if path == "" {
-			fail(rw, errors.New("no settings file for this agent"))
-			return
-		}
-		var err error
-		if _, e := os.Stat(path); e == nil {
-			err = revealIn(w, path)
-		} else {
-			err = w.OpenFolder(filepath.Dir(path))
-		}
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	// carry converts a session for another agent (one its Carry offers with
-	// Convert): a new session of that agent's, in its own folder, the
-	// source only read. It runs only when the user picks the agent, never
-	// on a listing. It answers with the line that opens the new one, and,
-	// with Open, opens Terminal on it.
-	mux.HandleFunc("POST /api/sessions/carry", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Agent, ID, To string
-			Open          bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Open && (!terminalHere() || isWeb(w)) {
-			fail(rw, errors.New("opening a terminal is only for the desktop app"))
-			return
-		}
-		s, ok := sessions.Find(in.Agent, in.ID)
-		if !ok {
-			fail(rw, errors.New("no such session"))
-			return
-		}
-		c, err := sessions.CarryOver(s, in.To)
-		if errors.Is(err, sessions.ErrCarryFolder) && !isWeb(w) {
-			// Only the native picker supplies a replacement folder. Keep
-			// Crew's own project unchanged and check consent again.
-			var folder string
-			folder, err = w.ChooseFolder("Choose a project")
-			if err == nil && folder == "" {
-				writeJSON(rw, map[string]bool{"canceled": true})
-				return
-			}
-			if err == nil {
-				c, err = sessions.CarryOverInFolder(s, in.To, folder)
-			}
-		}
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Open {
-			if err := openTerminal(c.Command, s.Title, settings.Shared().SessionTerminal); err != nil {
-				fail(rw, err)
-				return
-			}
-		}
-		writeJSON(rw, map[string]any{"agent": c.Agent, "id": c.ID, "command": c.Command})
-	})
-}
-
 // sessionMarkdown is a session's conversation as Markdown, and the name its
 // file is saved under: the session found as listed, never a path from the
 // page. It is made whole before any of it is sent, so a file that can't be
@@ -543,47 +92,6 @@ func keptOf(only string) sessions.Kept {
 		return sessions.KeepSaid
 	}
 	return sessions.KeepAll
-}
-
-func sessionMarkdown(agentID, id string, keep sessions.Kept) (stem string, md []byte, err error) {
-	s, ok := sessions.Find(agentID, id)
-	if !ok {
-		g, found := usage.GatewaySessionByID(agentID, id, nil)
-		if !found {
-			return "", nil, errors.New("no such session")
-		}
-		s = gatewaySession(g)
-	}
-	name := s.Agent
-	for _, a := range looksAll() {
-		if a.ID == s.Agent {
-			name = a.Shared
-		}
-	}
-	var b bytes.Buffer
-	if ok {
-		err = sessions.WriteMarkdownKept(&b, s, wslName(name, s), keep)
-	} else {
-		err = sessions.WriteGatewaySessionMarkdownKept(&b, s, name, keep)
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	short := []rune(s.ID)
-	if len(short) > 12 {
-		short = short[:12]
-	}
-	safe := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
-			return r
-		}
-		return '-'
-	}, s.Agent+"-"+string(short))
-	stem = "magpie-session-" + safe
-	if keep == sessions.KeepSaid {
-		stem += "-messages"
-	}
-	return stem, b.Bytes(), nil
 }
 
 // wslName is an agent's name for a session it ran in a WSL distro, as the
@@ -1223,7 +731,7 @@ var coldTurnsTaken = !testing.Testing()
 func coldTurn(h http.HandlerFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasPrefix(r.URL.Path, "/api/sessions"):
+		case strings.HasPrefix(r.URL.Path, "/api/usage/sessions"):
 			historyAsked.Or(askedSessions | askedStats)
 		case r.URL.Path == "/api/usage":
 			historyAsked.Or(askedUsage)
@@ -1677,4 +1185,233 @@ func statsAnswer(w io.Writer, st sessions.Stats, agents, repos map[string]string
 		}
 	}
 	return text("}\n")
+}
+
+func agentLaunchRoutes(mux *http.ServeMux, w Windows) {
+	// agents/open opens Terminal on an agent of the Agents list: the command
+	// is made here from the agent as detected (agentCommand), and the page
+	// sends only its id.
+	mux.HandleFunc("POST /api/agents/open", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Agent string
+			// Terminal asks for the terminal even where Codex otherwise
+			// opens the app (the row menu's Open in terminal)
+			Terminal bool
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		if in.Agent == "codex" && !in.Terminal && codexOpensApp() {
+			if isWeb(w) {
+				fail(rw, errors.New("opening an app is only for the desktop app"))
+				return
+			}
+			if err := codexAppOpener(r.Context()); err != nil {
+				fail(rw, err)
+				return
+			}
+			rw.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if !terminalHere() || isWeb(w) {
+			fail(rw, errors.New("opening a terminal is only for the desktop app"))
+			return
+		}
+		run, name := "", ""
+		for _, a := range agent.Detected() {
+			if a.ID == in.Agent {
+				run, name = agentCommand(a), a.Name
+			}
+		}
+		if run == "" {
+			fail(rw, errors.New("no command starts this agent"))
+			return
+		}
+		if err := agentTerminal(run, name, settings.Shared().SessionTerminal); err != nil {
+			fail(rw, err)
+			return
+		}
+		rw.WriteHeader(http.StatusNoContent)
+	})
+	// agents/reveal shows an agent's settings file, the one magpie writes,
+	// in the file manager, from its row's menu (InkCoalW on X: its whole
+	// file at hand, as CC Switch has it). The page sends only the agent's
+	// id; the path is the agent's as detected, never one the page names.
+	mux.HandleFunc("POST /api/agents/reveal", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct{ Agent string }
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		if isWeb(w) {
+			fail(rw, errors.New("showing a file is only for the desktop app"))
+			return
+		}
+		path := ""
+		for _, a := range agent.Detected() {
+			if a.ID == in.Agent {
+				path = a.Path
+			}
+		}
+		if path == "" {
+			fail(rw, errors.New("no settings file for this agent"))
+			return
+		}
+		var err error
+		if _, e := os.Stat(path); e == nil {
+			err = revealIn(w, path)
+		} else {
+			err = w.OpenFolder(filepath.Dir(path))
+		}
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		rw.WriteHeader(http.StatusNoContent)
+	})
+
+}
+
+func usageSessionRoutes(mux *http.ServeMux, w Windows) {
+	steadyGC()
+	sessionReadsRoutes(mux)
+	mux.HandleFunc("GET /api/usage/sessions", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
+		// the list and the Codex threads' effort each list every session file
+		defer sessions.OneListing()()
+		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		// The page draws a session count taken from every session
+		// (statsFor's Overview) beside this list, so the list is read as
+		// long as the count: at sessions.Limit the page said "238 sessions"
+		// over a list that stopped at 200, and the agents whose sessions
+		// were oldest fell off it whole — Codex had 121 and the list showed
+		// 7. Only a caller that asks for a number of its own gets one. The
+		// page draws this many rows in pages of its own (renderSessions).
+		if n <= 0 {
+			n = sessions.All
+		}
+		wantsEffort := effortAsked(r)
+		agents := map[string]agent.Look{}
+		// what a row is named and drawn as, beside the list, for listTag
+		var drawn strings.Builder
+		for _, a := range looksAll() {
+			agents[a.ID] = a
+			drawn.WriteString(a.ID + "\x00" + a.Shared + "\x00" + a.Icon + "\x00")
+		}
+		dirs := []string{}
+		for _, d := range sessions.Dirs() {
+			dirs = append(dirs, tilde(d))
+			drawn.WriteString("\x01" + dirs[len(dirs)-1])
+		}
+		// the page has this very answer when the listing, the usage log,
+		// the aliases and the agents are what they were when it was sent:
+		// told so without the rows being made, encoded and hashed again,
+		// ~60% of an unchanged poll's ~22 MB over ~17k real sessions
+		logV, logKnown := usage.LogVersion()
+		marked := sessionLabels()
+		drawn.WriteString("\x02" + marked.Stamp())
+		now := listTag{log: logV, drawn: drawn.String(), names: provider.UsageNamesKey() + sessions.HiddenStamp(), effort: wantsEffort && codexEffortHas(usage.All)}
+		made := -1
+		listTags.Lock()
+		if t, ok := listTags.m[n]; ok && logKnown && t.same(now) && r.Header.Get("X-Magpie-Had") == t.tag {
+			made = t.made
+		}
+		listTags.Unlock()
+		list, made, same := sessions.ListUnless(sessions.All, made)
+		if same {
+			rw.Header().Set("X-Magpie-Tag", r.Header.Get("X-Magpie-Had"))
+			rw.Header().Set("X-Magpie-Same", "1")
+			rw.WriteHeader(http.StatusOK)
+			return
+		}
+		// an uninstalled agent's rows that were taken off the list
+		list = sessions.ForgottenOut(list)
+		rows := newListRows(list, n, agents, wantsEffort)
+		rows.labels = marked
+		listsRowed.Add(1)
+		tag := writeJSONRows(rw, r, "sessions", rows, struct {
+			// Terminal is set where magpie can open Terminal on the
+			// session: the Mac app, not a browser tab that may be on
+			// another computer.
+			Terminal bool     `json:"terminal"`
+			Dirs     []string `json:"dirs"` // where they were read from
+			// Labels are every label in use, for the page to pick by
+			Labels []labels.Count `json:"labels,omitempty"`
+		}{terminalHere() && !isWeb(w), dirs, marked.Counts()})
+		if tag != "" && logKnown {
+			now.made, now.tag = made, tag
+			listTags.Lock()
+			if listTags.m == nil || len(listTags.m) >= statsMemoMost {
+				listTags.m = map[int]listTag{}
+			}
+			listTags.m[n] = now
+			listTags.Unlock()
+		}
+	}))
+	// stats is every session's usage by day over the last ?days=N days
+	// (every day when 0 or none), cut by agent, folder and model for the
+	// page to filter; names are the agents' as the page shows them.
+	mux.HandleFunc("GET /api/usage/sessions/stats", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
+		defer sessions.ShareListing()()
+		n, _ := strconv.Atoi(r.URL.Query().Get("days"))
+		// &label=: the sessions under it alone, a pass of their own
+		// (statsLabelled); with none this is the page's kept range
+		label := r.URL.Query().Get("label")
+		st, gen := statsAsked(n, label)
+		names := map[string]string{}
+		for _, a := range looksAll() {
+			names[a.ID] = a.Shared
+		}
+		agents := map[string]string{}
+		for _, d := range st.Days {
+			for _, u := range d.Usage {
+				agents[u.Agent] = cmp.Or(names[u.Agent], u.Agent)
+			}
+			for _, a := range d.Active {
+				agents[a.Agent] = cmp.Or(names[a.Agent], a.Agent)
+			}
+		}
+		repos := sessionRepos(st, gen)
+		// what the other computers spent is told by repository, not by
+		// session: under a label it is left out
+		var others othersUse
+		if label == "" {
+			others = otherSessions(st, n, repos)
+		}
+		// the page has this very answer: told so without encoding and
+		// hashing a long history's ~6 MB of it again on every poll (#2278)
+		statsTags.Lock()
+		t, ok := statsTags.m[n]
+		statsTags.Unlock()
+		if label == "" && ok && t.gen == gen && maps.Equal(t.agents, agents) && maps.Equal(t.repos, repos) && t.others == others.stamp && r.Header.Get("X-Magpie-Had") == t.tag {
+			rw.Header().Set("X-Magpie-Tag", t.tag)
+			rw.Header().Set("X-Magpie-Same", "1")
+			rw.WriteHeader(http.StatusOK)
+			return
+		}
+		tag := writeSame(rw, r, func(w io.Writer) error { return statsAnswer(w, st, agents, repos, others.use) })
+		if tag != "" && label == "" {
+			statsTags.Lock()
+			if statsTags.m == nil || len(statsTags.m) >= statsMemoMost {
+				statsTags.m = map[int]statsTag{}
+			}
+			statsTags.m[n] = statsTag{gen, agents, repos, others.stamp, tag}
+			statsTags.Unlock()
+		}
+	}))
+	// overview sums up the range's sessions under the page's filters:
+	// how many, what the middle one spent, how many each day, and the ones
+	// that spent the most.
+	mux.HandleFunc("GET /api/usage/sessions/overview", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
+		defer sessions.ShareListing()()
+		q := r.URL.Query()
+		n, _ := strconv.Atoi(q.Get("days"))
+		writeOverview(rw, max(0, n), q.Get("agent"), q.Get("model"), q.Get("cwd"), q.Get("repo"), q.Get("label"), effortAsked(r))
+	}))
+	// progress is how far the reading of the session files has got, for
+	// the page to show while its first read takes a while.
+	mux.HandleFunc("GET /api/usage/sessions/progress", func(rw http.ResponseWriter, r *http.Request) {
+		writeJSON(rw, sessions.Indexing())
+	})
+
 }

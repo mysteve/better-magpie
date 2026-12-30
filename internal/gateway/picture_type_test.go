@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -41,79 +40,25 @@ func pixelsPlain(t *testing.T, what string, rec *httptest.ResponseRecorder) {
 	}
 }
 
-// The type of a drawn picture is the vendor's word where the bytes don't
-// say. Chromium and WebKit run the script of an SVG served as
-// "image/SVG+xml", and Chromium that of HTML served as "image/png,
-// text/html"; either was the type the picture's link was served with, on
-// the address where a page asks the gateway without a key.
-func TestDrawnPictureRunsNothing(t *testing.T) {
-	const page = `<!doctype html><script>fetch("/v1/models")</script>`
-	fresh(t)
-	var mu sync.Mutex
-	var said, drew string
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
-		mu.Lock()
-		defer mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"created": 1, "data": []any{map[string]string{
-			"b64_json": base64.StdEncoding.EncodeToString([]byte(drew)), "media_type": said}}})
-	}))
-	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: "art", Name: "Art", Chat: up.URL + "/v1", Key: "key", Models: []string{"text", "gpt-image-1"}}); err != nil {
-		t.Fatal(err)
-	}
-	s := New()
-	h := lanGuard(s.Handler())
-	for _, c := range []struct{ said, drew, served string }{
-		{"image/svg+xml", scriptedPicture, "image/svg+xml"},
-		{"image/SVG+xml", scriptedPicture, "image/svg+xml"},
-		{" image/Svg+Xml; charset=utf-8", scriptedPicture, "image/svg+xml"},
-		{"image/png, text/html", page, "image/png"},
-		{"image/png,image/svg+xml", scriptedPicture, "image/png"},
-		{"image/x-of-its-own+xml", scriptedPicture, "image/x-of-its-own+xml"},
-		{"text/html", page, "image/png"},
-		{"image/HEIC", "no picture Go knows", "image/heic"},
-		{"image/svg+xml", string(pngBytes), "image/png"},
-	} {
-		mu.Lock()
-		said, drew = c.said, c.drew
-		mu.Unlock()
-		m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie"})))
-		if m.Result.IsError || len(m.Result.Content) == 0 {
-			t.Fatalf("%s: %+v", c.said, m)
-		}
-		urls := urlsIn(m.Result.Content[0].Text)
-		if len(urls) != 1 {
-			t.Fatalf("%s: %q", c.said, m.Result.Content[0].Text)
-		}
-		got := imageGet(h, "127.0.0.1:5000", urls[0], openedBy...)
-		pixelsPlain(t, c.said, got)
-		if ct := got.Header().Get("Content-Type"); ct != c.served || got.Body.String() != c.drew {
-			t.Errorf("%s: served as %q, want %q: %.80q", c.said, ct, c.served, got.Body.String())
-		}
-	}
-}
-
 // The link is judged by what the file is said to be, whoever kept it: what
 // isn't known to be pixels alone is sandboxed, and a picture or a video a
 // browser only shows goes without a policy.
 func TestKeptFileOfAnotherTypeRunsNothing(t *testing.T) {
 	s, _ := easeled(t)
 	h := lanGuard(s.Handler())
-	s.imageStore.mu.Lock()
-	if s.imageStore.files == nil {
-		s.imageStore.files = map[string]*imageFile{}
+	s.recordings.mu.Lock()
+	if s.recordings.files == nil {
+		s.recordings.files = map[string]*imageFile{}
 	}
-	s.imageStore.mu.Unlock()
+	s.recordings.mu.Unlock()
 	for _, mt := range []string{
 		"image/SVG+xml", " image/svg+xml", "image/png, text/html", "image/x+xml", "video/mp4, text/html", "text/html", "",
 		"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "video/mp4",
 	} {
-		s.imageStore.mu.Lock()
-		s.imageStore.files["a"] = &imageFile{mime: mt, mem: []byte(scriptedPicture), size: len(scriptedPicture), made: time.Now()}
-		s.imageStore.mu.Unlock()
-		pixelsPlain(t, mt, imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+ImageMCPFiles+"a", openedBy...))
+		s.recordings.mu.Lock()
+		s.recordings.files["a"] = &imageFile{mime: mt, mem: []byte(scriptedPicture), size: len(scriptedPicture), made: time.Now()}
+		s.recordings.mu.Unlock()
+		pixelsPlain(t, mt, imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+BrowserFiles+"a", openedBy...))
 	}
 }
 

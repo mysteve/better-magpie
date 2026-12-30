@@ -90,9 +90,6 @@ type Bundle struct {
 	Profiles      map[string]profile.Profile `json:"profiles,omitempty"`
 	Agents        map[string]string          `json:"agents,omitempty"`  // every agent's fields as they are now
 	Library       *library.Bundle            `json:"library,omitempty"` // nil from a magpie before it, or with none
-	// Searches are the web search APIs (#419), their keys with the
-	// providers'; nil from a magpie before them.
-	Searches *[]provider.SearchAPI `json:"searches,omitempty"`
 	// Order is the order the user put the providers in (#499), by id;
 	// none from a magpie before it went, or when they were never arranged.
 	Order []string `json:"order,omitempty"`
@@ -453,15 +450,6 @@ func Collect(keys bool, app string) (Bundle, error) {
 		plugins = []plugin.Entry{} // none, as against a file that carries no list
 	}
 	b.Plugins = &plugins
-	searches := []provider.SearchAPI{}
-	for _, a := range provider.StoredSearchAPIs() {
-		if !keys {
-			a = a.WithoutKeys() // those switched off too
-		}
-		searches = append(searches, a)
-	}
-	b.Searches = &searches
-	// the saved proxies ride with the providers that name them
 	proxies := settings.Load().Proxies
 	if !keys {
 		proxies = settings.WithoutProxyPasswords(proxies)
@@ -483,15 +471,7 @@ func Collect(keys bool, app string) (Bundle, error) {
 		s.UpdateHook, s.UpdateHookToken = "", ""
 		if !keys {
 			s.LANKey, s.LANKeyID = "", ""
-			s.OTel.Headers = nil
 			s.GitHubToken = ""
-			s.BarkKey = ""
-			// a bot's token and its chat go together: a chat with another
-			// machine's token would be half a channel
-			s.TelegramToken, s.TelegramChat, s.DiscordWebhook = "", "", ""
-			s.PushoverToken, s.PushoverUser = "", ""
-			s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = "", "", ""
-			s.NtfyServer, s.NtfyTopic, s.NtfyToken = "", "", ""
 		}
 		b.Settings = &s
 	}
@@ -828,16 +808,6 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 				return r, err
 			}
 		}
-		if b.Searches != nil {
-			if err := provider.RestoreSearchAPIs(*b.Searches); err != nil {
-				return r, err
-			}
-			for _, a := range provider.StoredSearchAPIs() {
-				if !a.Ready() && slices.ContainsFunc(*b.Searches, func(x provider.SearchAPI) bool { return x.Vendor == a.Vendor }) {
-					r.NeedKey = append(r.NeedKey, a.Name())
-				}
-			}
-		}
 		if b.Plugins != nil {
 			var es []plugin.Entry
 			for _, e := range provider.PluginsNotHere(*b.Plugins) {
@@ -875,18 +845,6 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		if !keys {
 			s.LANKey, s.LANKeyID = cur.LANKey, cur.LANKeyID
 			s.GitHubToken = cur.GitHubToken
-			// a key stays with the server it is sent to, as the OTLP
-			// headers below do: a backup's own Bark or Telegram Bot API
-			// server would be handed this machine's key or bot token
-			s.BarkServer, s.BarkKey = cur.BarkServer, cur.BarkKey
-			s.TelegramToken, s.TelegramChat, s.TelegramAPI, s.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.TelegramAPI, cur.DiscordWebhook
-			s.PushoverToken, s.PushoverUser = cur.PushoverToken, cur.PushoverUser
-			s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = cur.DingTalkWebhook, cur.DingTalkSecret, cur.ServerChanKey
-			s.NtfyServer, s.NtfyTopic, s.NtfyToken = cur.NtfyServer, cur.NtfyTopic, cur.NtfyToken
-			s.OTel.Headers = nil
-			if strings.TrimRight(strings.TrimSpace(s.OTel.Endpoint), "/") == cur.OTel.Endpoint {
-				s.OTel.Headers = cur.OTel.Headers
-			}
 		} else if b.GatewayKeys == nil {
 			// An older backup may carry a marker without its named-key store.
 			s.LANKeyID = ""

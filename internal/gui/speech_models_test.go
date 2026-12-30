@@ -93,7 +93,7 @@ func TestSpeechRowsSayTheLastDay(t *testing.T) {
 	pick := func(stt, tts, img string) {
 		t.Helper()
 		st := settings.Load()
-		st.SpeechToText, st.TextToSpeech, st.ImageGen = stt, tts, img
+		st.SpeechToText, st.TextToSpeech, _ = stt, tts, img
 		if err := settings.Save(st); err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestSpeechRowsSayTheLastDay(t *testing.T) {
 		for _, r := range []struct {
 			row       string
 			got, want *gateway.Ending
-		}{{"speech to text", s.SpeechToTextEnds, stt}, {"text to speech", s.TextToSpeechEnds, tts}, {"images", s.ImageGenEnds, img}} {
+		}{{"speech to text", s.SpeechToTextEnds, stt}, {"text to speech", s.TextToSpeechEnds, tts}} {
 			if !reflect.DeepEqual(r.got, r.want) {
 				t.Fatalf("%s: %s says %+v, want %+v", when, r.row, r.got, r.want)
 			}

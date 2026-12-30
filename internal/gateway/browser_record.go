@@ -383,7 +383,7 @@ func (s *Server) browserRecord(r *http.Request, session string, stop bool, forma
 	if err != nil {
 		return toolResult("The "+name+" couldn't be made: "+err.Error(), true)
 	}
-	u := imageMCPBase(r) + ImageMCPFiles + s.imageMCPKeepFile(data, mt, access.Caller(r.Context()).KeyID)
+	u := requestBaseURL(r) + BrowserFiles + s.keepRecording(data, mt, access.Caller(r.Context()).KeyID)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Recorded %d frames over %s, a %d KB %s. Download it within the hour (the link opens without a header; whoever has it can open it), e.g. curl -o recording%s '%s'\n%s\n",
 		len(rec.frames), time.Since(rec.started).Round(time.Second), (len(data)+1023)/1024, name, extOf(mt), u, u)

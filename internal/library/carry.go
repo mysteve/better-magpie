@@ -50,11 +50,6 @@ type Bundle struct {
 	// Put keeps this computer's. Applied.Env stays out. A backup made
 	// without keys carries the names with empty values (WithoutSecrets).
 	Env *[]*EnvVar `json:"env,omitempty"`
-	// Bili is billion-context's own billion-context.json, with magpie's
-	// recipe at the default gateway address (carriedBili). It is nil when
-	// this computer has none or it can't be read, and in a bundle from a
-	// magpie before it was carried: Put keeps this computer's then.
-	Bili *string `json:"bili,omitempty"`
 	// ClaudePlugins are the marketplaces and plugins installed in Claude
 	// Code itself (claude_plugins.go). nil when there are none, or they
 	// can't be read, and in a bundle from a magpie before them: Put adds
@@ -287,7 +282,6 @@ func Collect() (*Bundle, error) {
 	// the same list
 	groups := l.skillGroups()
 	b.SkillGroups = &groups
-	b.Bili = carriedBili()
 	b.ClaudePlugins = carriedClaudePlugins()
 	return b, nil
 }
@@ -578,12 +572,6 @@ func localFile(rel string) bool {
 // headers and tools' default arguments that secret says hold one; their
 // names stay, to be filled in.
 func (b *Bundle) WithoutSecrets(secret func(string) bool) {
-	// billion-context.json holds no keys (bili takes a key's variable or
-	// its own store's name), except a storage DSN's password: a file
-	// naming one stays out, kept on each computer as it is
-	if b.Bili != nil && strings.Contains(strings.ToLower(*b.Bili), "dsn") {
-		b.Bili = nil
-	}
 	// a variable's name says nothing of what its value is: every value
 	// goes, the names stay
 	if b.Env != nil {
@@ -701,7 +689,6 @@ func Put(b *Bundle) (*Result, error) {
 	if err := b.check(); err != nil {
 		return nil, err
 	}
-	biliWrote := false
 	var fetch []*CarriedPlugin
 	var gone, fetchS []string
 	var plProblems, skProblems []Problem
@@ -1022,13 +1009,6 @@ func Put(b *Bundle) (*Result, error) {
 		if b.SkillGroups != nil {
 			l.putSkillGroups(*b.SkillGroups)
 		}
-		if b.Bili != nil {
-			wrote, err := putBili(*b.Bili, kept)
-			if err != nil {
-				return err
-			}
-			biliWrote = wrote
-		}
 		if b.ClaudePlugins != nil {
 			if err := putClaudePlugins(b.ClaudePlugins, kept); err != nil {
 				return err
@@ -1036,11 +1016,6 @@ func Put(b *Bundle) (*Result, error) {
 		}
 		return nil
 	})
-	if err == nil && biliWrote {
-		// the running bilis read their settings again (best effort: one
-		// started later reads the file anyway)
-		biliReload()
-	}
 	if err == nil {
 		removePluginDirs(gone)
 		res.Problems = append(res.Problems, plProblems...)
@@ -1144,9 +1119,6 @@ func Changed() time.Time {
 	var t time.Time
 	if fi, err := os.Stat(path()); err == nil {
 		t = fi.ModTime()
-	}
-	if b := biliChanged(); b.After(t) {
-		t = b
 	}
 	if c := claudePluginsChanged(); c.After(t) {
 		t = c

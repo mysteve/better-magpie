@@ -33,7 +33,7 @@ func TestCursorEditorChatsAreNotCalledCursorCLI(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	get := func(path string, v any) {
 		t.Helper()
@@ -51,7 +51,7 @@ func TestCursorEditorChatsAreNotCalledCursorCLI(t *testing.T) {
 		Name  string `json:"name"`
 	}
 	var list struct{ Sessions []named }
-	get("/api/sessions", &list)
+	get("/api/usage/sessions", &list)
 	found := false
 	for _, s := range list.Sessions {
 		if s.Agent == "cursor" {
@@ -63,19 +63,5 @@ func TestCursorEditorChatsAreNotCalledCursorCLI(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("the editor's chat is not listed: %+v", list.Sessions)
-	}
-	var manage struct{ Agents []named }
-	get("/api/sessions/manage", &manage)
-	found = false
-	for _, a := range manage.Agents {
-		if a.Agent == "cursor" {
-			found = true
-			if a.Name != "Cursor" {
-				t.Errorf("the Sessions page's agent is %q, want Cursor", a.Name)
-			}
-		}
-	}
-	if !found {
-		t.Fatalf("no cursor among the page's agents: %+v", manage.Agents)
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/mcpauth"
 	"github.com/yetone/magpie/internal/mcpauth/mcpauthtest"
-	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -49,7 +48,7 @@ func toolsAre(t *testing.T, n int) {
 func TestOwnMCPNoneWhenNothingIsOn(t *testing.T) {
 	fresh(t)
 	toolsAre(t, 0)
-	if got := ownMCPNames(t, New()); len(got) != 4 || got[memoryServerName] != MemoryMCPPath || got[sessionsServerName] != SessionsMCPPath || got[artifactsServerName] != ArtifactsMCPPath || got[mailboxServerName] != MailboxMCPPath {
+	if got := ownMCPNames(t, New()); len(got) != 2 || got[memoryServerName] != MemoryMCPPath || got[mailboxServerName] != MailboxMCPPath {
 		t.Fatalf("listed %v", got)
 	}
 }
@@ -66,45 +65,6 @@ func TestOwnMCPListsVisionWhileOn(t *testing.T) {
 	noVision(t)
 	if got := ownMCPNames(t, s); got["magpie-vision"] != "" {
 		t.Fatalf("vision off: %v", got)
-	}
-}
-
-// Image generation is listed while a model draws, and not with it Off.
-func TestOwnMCPListsImageWhileOn(t *testing.T) {
-	s, _ := easeled(t)
-	toolsAre(t, 0)
-	if got := ownMCPNames(t, s); got[imageServerName] != ImageMCPPath {
-		t.Fatalf("image on: %v", got)
-	}
-	st := settings.Load()
-	st.ImageGen = "off"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	if got := ownMCPNames(t, s); got[imageServerName] != "" {
-		t.Fatalf("image off: %v", got)
-	}
-}
-
-// Web search is listed while something searches and plugins/search
-// serves, and not with the plugin off.
-func TestOwnMCPListsSearchWhileOn(t *testing.T) {
-	fresh(t)
-	toolsAre(t, 0)
-	apis := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
-	s := New()
-	if got := ownMCPNames(t, s); got["magpie-web-search"] != SearchMCPPath {
-		t.Fatalf("search on: %v", got)
-	}
-	stop := gwtool.Gate() // plugins/search off: nothing serves web_search
-	defer stop()
-	searchOn() // TestMain's
-	defer func() { searchOn = gwtool.Serve(gwtool.WebSearch) }()
-	if got := ownMCPNames(t, s); got["magpie-web-search"] != "" {
-		t.Fatalf("plugins/search off: %v", got)
 	}
 }
 
@@ -140,7 +100,7 @@ func TestOwnMCPListsPluginToolsWhileOn(t *testing.T) {
 func TestOwnUnreadyWhileNotListed(t *testing.T) {
 	fresh(t)
 	toolsAre(t, 0)
-	for _, n := range []string{"magpie-web-search", "magpie-vision", imageServerName} {
+	for _, n := range []string{"magpie-vision"} {
 		if why := OwnUnready(n); !strings.Contains(why, "yet") {
 			t.Errorf("%s with nothing set up: %q", n, why)
 		}
@@ -157,12 +117,8 @@ func TestOwnUnreadyWhileNotListed(t *testing.T) {
 		t.Fatalf("vision off: %q", why)
 	}
 	st := settings.Load()
-	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
-	}
-	if why := OwnUnready(imageServerName); !strings.Contains(why, "off in Settings") {
-		t.Fatalf("image generation off: %q", why)
 	}
 	stop := gwtool.Gate() // plugins/search off
 	defer stop()

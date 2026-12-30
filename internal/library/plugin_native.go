@@ -1,9 +1,12 @@
 package library
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/yetone/magpie/internal/claudecode"
+	"github.com/yetone/magpie/internal/proc"
 	"io"
 	"io/fs"
 	"maps"
@@ -92,7 +95,7 @@ func NativeDelivery(on bool) (was bool) {
 
 // nativeRun runs an agent's own plugin command. A var for tests.
 var nativeRun = func(bin string, env []string, args ...string) (string, error) {
-	return ctxRun(bin, env, args...)
+	return runPluginCommand(bin, env, args...)
 }
 
 // nativeBin is an agent's command, "" when it has none here. A var for
@@ -101,7 +104,7 @@ var nativeBin = func(a *agent.Agent) string {
 	if a.CLIMissing() {
 		return ""
 	}
-	return ctxBin(a)
+	return pluginToolPath(a)
 }
 
 // nativeMu keeps one native delivery at a time in this magpie, and
@@ -719,7 +722,7 @@ func codexMagpiePlugins(home string) []string {
 	if home == "" {
 		home = codexDir()
 	}
-	_, plugins, err := ctxCodexRead(&agent.Agent{Dir: home})
+	_, plugins, err := nativeCodexRead(&agent.Agent{Dir: home})
 	if err != nil {
 		return nil
 	}
@@ -741,10 +744,10 @@ func codexLane(a *agent.Agent, bin string) *nativeLane {
 	}
 	env := []string{"CODEX_HOME=" + home}
 	x := &agent.Agent{Dir: home}
-	ln := &nativeLane{key: "codex", agent: "codex", name: a.Name, files: []string{ctxCodexConfig(x)}}
+	ln := &nativeLane{key: "codex", agent: "codex", name: a.Name, files: []string{nativeCodexConfig(x)}}
 	id := func(name string) string { return name + "@" + nativeMarket }
 	ln.has = func(name string) (bool, error) {
-		_, plugins, err := ctxCodexRead(x)
+		_, plugins, err := nativeCodexRead(x)
 		if err != nil {
 			return false, err
 		}
@@ -752,7 +755,7 @@ func codexLane(a *agent.Agent, bin string) *nativeLane {
 		return ok && p["enabled"] != false, nil
 	}
 	ln.elsewhere = func(b *Plugin) string {
-		_, plugins, err := ctxCodexRead(x)
+		_, plugins, err := nativeCodexRead(x)
 		if err != nil {
 			return ""
 		}
@@ -766,7 +769,7 @@ func codexLane(a *agent.Agent, bin string) *nativeLane {
 		return ""
 	}
 	market := func() (string, bool) {
-		markets, _, err := ctxCodexRead(x)
+		markets, _, err := nativeCodexRead(x)
 		if err != nil {
 			return "", false
 		}
@@ -794,7 +797,7 @@ func codexLane(a *agent.Agent, bin string) *nativeLane {
 		return err
 	}
 	ln.drop = func(name string) error {
-		_, plugins, err := ctxCodexRead(x)
+		_, plugins, err := nativeCodexRead(x)
 		if err != nil {
 			return err
 		}
@@ -1101,4 +1104,169 @@ func coworkCopy(from, dst, token string) error {
 		return err
 	}
 	return nil
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func lastLines(s string, n int) string {
+	ls := strings.Split(strings.TrimSpace(s), "\n")
+	if len(ls) > n {
+		ls = ls[len(ls)-n:]
+	}
+	return strings.Join(ls, " ")
+}
+
+func pluginPath(bin string, tools []string, path string) string {
+	have := filepath.SplitList(path)
+	dirs := []string{filepath.Dir(bin)}
+	for _, t := range tools {
+		if t == "" {
+			continue
+		}
+		d := filepath.Dir(t)
+		if !slices.Contains(have, d) && !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
+	}
+	if path != "" {
+		dirs = append(dirs, path)
+	}
+	return strings.Join(dirs, string(os.PathListSeparator))
+}
+
+func pluginBinary(a *agent.Agent) string {
+	if p := a.BinPath(); p != "" {
+		return p
+	}
+	if a.ID == "claude" {
+		return claudecode.Find()
+	}
+	return ""
+}
+
+func pluginToolPath(a *agent.Agent) string {
+	switch pluginAgentKind(a.ID) {
+	case "claude":
+		if a.ID == "claude" {
+			return pluginBinary(a)
+		}
+		if p := proc.FindTool("claude"); p != "" {
+			return p
+		}
+		return claudecode.Find()
+	case "omp":
+		return ompBin(ompPlace{a: a})
+	case "zcode":
+		// magpie's ZCode row is the app's; its zcode command is the CLI
+		// that installs plugins for it
+		if p := a.BinPath(); p != "" {
+			return p
+		}
+		return agent.ZCodeCLI()
+	}
+	return a.BinPath()
+}
+
+func pluginAgentKind(id string) string {
+	k, _, _ := strings.Cut(id, "#")
+	k, _, _ = strings.Cut(k, "@")
+	return k
+}
+
+func runPluginCommand(bin string, env []string, args ...string) (string, error) {
+	const timeout = 5 * time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := proc.CommandContext(ctx, bin, args...)
+	cmd.Stdin = nil
+	cmd.Dir = home()
+	cmd.Env = append(os.Environ(), "PATH="+pluginPath(bin, []string{proc.FindTool("node")}, os.Getenv("PATH")))
+	cmd.Env = append(cmd.Env, env...)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	name := strings.TrimSuffix(filepath.Base(bin), ".exe")
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return text, fmt.Errorf("%s %s didn't finish in %s", name, strings.Join(args, " "), timeout)
+		}
+		if text == "" {
+			text = err.Error()
+		}
+		return text, fmt.Errorf("%s %s: %s", name, strings.Join(args, " "), lastLines(text, 4))
+	}
+	return text, nil
+}
+
+var detected = agent.Detected
+
+func nativeCodexConfig(a *agent.Agent) string { return filepath.Join(a.Dir, "config.toml") }
+
+// nativeCodexRead is Codex's config.toml's marketplaces and plugins tables.
+//
+// The maps are kept for the file as it is, and given again until it
+// changes (nativeCodexRead's callers only read them): the MCP hub asks on
+// every call, and a config.toml Codex has added each trusted project to
+// is large (one of 1.5 MB, 11k tables, took most of magpie's CPU parsing
+// it again and again).
+func nativeCodexRead(a *agent.Agent) (markets, plugins map[string]any, err error) {
+	path := nativeCodexConfig(a)
+	// looked at before it is read: a change after this is read with the
+	// old look, which the next call doesn't match
+	fi, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	codexRead.mu.Lock()
+	r, ok := codexRead.of[path]
+	codexRead.mu.Unlock()
+	if ok && os.SameFile(r.fi, fi) && r.fi.Size() == fi.Size() && r.fi.ModTime().Equal(fi.ModTime()) {
+		return r.markets, r.plugins, nil
+	}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var doc struct {
+		Marketplaces map[string]any `toml:"marketplaces"`
+		Plugins      map[string]any `toml:"plugins"`
+	}
+	// a failed parse (a file half written) is not kept: read again next
+	// time. The projects are cut first: thousands of tables, a sixth of a
+	// second to check against one another, none of them read here.
+	if err := edit.UnmarshalTOML(edit.TOMLWithout(raw, "projects"), &doc); err != nil {
+		return nil, nil, fmt.Errorf("config.toml: %w", err)
+	}
+	// kept only when changed a while ago: a file written again within its
+	// clock's tick, as long as before, would look the same
+	if time.Since(fi.ModTime()) > codexReadSettled {
+		codexRead.mu.Lock()
+		if codexRead.of == nil {
+			codexRead.of = map[string]codexReadOf{}
+		}
+		codexRead.of[path] = codexReadOf{fi, doc.Marketplaces, doc.Plugins}
+		codexRead.mu.Unlock()
+	}
+	return doc.Marketplaces, doc.Plugins, nil
+}
+
+const codexReadSettled = 2 * time.Second
+
+// codexRead is nativeCodexRead's last read of each config.toml.
+var codexRead struct {
+	mu sync.Mutex
+	of map[string]codexReadOf
+}
+
+type codexReadOf struct {
+	fi               os.FileInfo
+	markets, plugins map[string]any
 }

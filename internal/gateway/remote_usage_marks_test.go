@@ -14,7 +14,6 @@ import (
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -274,38 +273,6 @@ func TestToolLoopNoticeTellsNoEstimate(t *testing.T) {
 		start, _ := startAndEnd(t, string(b))
 		if n := start["input_tokens"].(float64); n > 0 != c.told {
 			t.Errorf("%s was told a prompt of %v, want one: %t", c.agent, n, c.told)
-		}
-	}
-}
-
-// A reply made in search rounds (searchReplyWith), magpie searching for a
-// model that can't, tells another magpie the marks as any other does.
-func TestSearchRoundsTellAMagpieTheMarks(t *testing.T) {
-	m := chainMagpies(t)
-	if err := provider.SetSearchAPI(newSearchAPIs(t).api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
-	// the plugin's upstream searches by itself, unless magpie is to
-	st := settings.Load()
-	st.SearchAll = true
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	m.step.Store(cursorStep{cursorTurns()[1].steps[0], true})
-	for _, c := range []struct{ path, tool string }{
-		{"/v1/messages", `{"type":"web_search_20250305","name":"web_search"}`},
-		{"/v1/responses", `{"type":"web_search"}`},
-	} {
-		for _, stream := range []bool{true, false} {
-			for _, agent := range []string{"magpie/v0.1.1", "claude-cli/2.1"} {
-				r := httptest.NewRequest("POST", c.path, strings.NewReader(fmt.Sprintf(`{"model":"group/pool","max_tokens":100,"stream":%t,"tools":[%s],"messages":[{"role":"user","content":"hi"}],"input":"hi"}`, stream, c.tool)))
-				r.Header.Set("User-Agent", agent)
-				rec := httptest.NewRecorder()
-				m.h.ServeHTTP(rec, r)
-				if told := strings.Contains(rec.Body.String(), "magpie_estimated"); rec.Code != 200 || told != strings.HasPrefix(agent, "magpie/") {
-					t.Errorf("%s, stream=%t, %s: %d, told the mark: %t: %s", c.path, stream, agent, rec.Code, told, rec.Body)
-				}
-			}
 		}
 	}
 }

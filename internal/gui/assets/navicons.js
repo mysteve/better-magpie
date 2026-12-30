@@ -5,7 +5,7 @@
 // The sections a page's list is cut into, by tab id: a section none of whose
 // tabs shows has no name (app.js navSubs), as does a list of one section.
 window.NAV_SUB_GROUPS = {
-  library: { instructions: "Every agent", memory: "Every agent", mcp: "Every agent", skills: "Every agent", hooks: "Every agent", env: "Every agent", subagents: "Every agent", commands: "Every agent", rules: "Every agent", plugins: "One agent", pi: "One agent", omp: "One agent", rtk: "magpie", bili: "magpie", ctxmode: "magpie" },
+  library: { instructions: "Every agent", memory: "Every agent", mcp: "Every agent", skills: "Every agent", hooks: "Every agent", env: "Every agent", subagents: "Every agent", commands: "Every agent", rules: "Every agent", plugins: "One agent", pi: "One agent", omp: "One agent" },
 };
 // a tab's mark in its row: a glyph, or an agent's logo drawn as one, a
 // mask in the row's ink (a colour logo too: the owner, 11-23, a coloured
@@ -145,11 +145,8 @@ window.NAV_SUB_IC = {
     commands: [["cm-g", "M4.5 3h7A1.5 1.5 0 0 1 13 4.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5v-7A1.5 1.5 0 0 1 4.5 3z"], ["cm-s dr", "M9.6 5.4l-3.2 5.2"]],
     // a page with a check: a rule the agent keeps to
     rules: [["", "M4 2.5h8v11H4z"], ["", "M6 5.5h4 M6 8h4"], ["ru-c dr", "M6 10.8l1 1 2-2"]],
-    rtk: [["", "M2.5 3.5h11v9h-11z"], ["rt-p", "M5 6.5l1.5 1.5L5 9.5"], ["rt-o", "M8.5 9.5h2.5"]],
-    bili: [["bl-t", "M8 2v4 M6 4.2 8 6l2-1.8"], ["bl-b", "M8 14v-4 M6 11.8 8 10l2 1.8"], ["bl-l", "M3 8h10"]],
     // a box letting one line out: context-mode keeping tool output aside,
     // the mark its card has (the library's client.js GLYPH.sandbox)
-    ctxmode: [["cx-b", "M3 2.5h10v7H3z"], ["cx-a", "M8 9.5v4 M6.3 11.8 8 13.5l1.7-1.7"]],
     // Pi's block slides out and is pushed back into the P's notch: a
     // package going in
     pi: { icon: "pi", vb: "0 0 24 24", parts: [["pi-p", "M1 1h16.5v11H12v5.5H6.5V23H1V1zm5.5 5.5V12H12V6.5H6.5z"], ["pi-i", "M17.5 12H23v11h-5.5V12z"]] },
@@ -173,7 +170,6 @@ window.NAV_SUB_IC = {
     network: [["", "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z M2.5 8h11"], ["nw-m", "M8 2.5c1.6 1.7 2.3 3.5 2.3 5.5S9.6 11.8 8 13.5 M8 2.5C6.4 4.2 5.7 6 5.7 8s.7 3.8 2.3 5.5"]],
     models: [["md-c", "M4.5 4.5h7v7h-7z"], ["md-t", "M6.5 2.5v2 M9.5 2.5v2"], ["md-b", "M6.5 11.5v2 M9.5 11.5v2"], ["md-l", "M2.5 6.5h2 M2.5 9.5h2"], ["md-r", "M11.5 6.5h2 M11.5 9.5h2"], ["md-d", "M7 7h2v2H7z", 0]],
     privacy: [["pv-sh", "M8 2.5l4.5 1.8V8c0 2.8-2 4.6-4.5 5.5C5.5 12.6 3.5 10.8 3.5 8V4.3z"], ["m-ck", "M6 8l1.4 1.4L10.1 6.6", 0]],
-    otel: [["ot dr", "M2.5 8.5h2.5l1.5-4 3 7 1.5-3h2.5"]],
     sync: [["sy-a", "M3.2 8.3a4.8 4.8 0 1 0 1.4-3.4 M2.8 2.9v2.4h2.4"], ["sy-h", "M8 5.6V8.3l1.9 1.2"]],
     plugins: [["p-slot", "M6.5 3h3v2a1.2 1.2 0 0 0 2.4 0V3h1.1v10.5H3.5v-3.2h2a1.2 1.2 0 0 0 0-2.4h-2V3z", 0], ["p-pc", "M6.5 3h3v2a1.2 1.2 0 0 0 2.4 0V3h1.1v10.5H3.5v-3.2h2a1.2 1.2 0 0 0 0-2.4h-2V3z"]],
     about: [["", "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"], ["ab-s", "M8 7.5v3.5"], ["ab-d", "M8 5h.01"]],

@@ -707,10 +707,8 @@ function mcpWhere(s, redo) {
   const far = mcpFar(s);
   return far ? [segs([["this", t("This computer")], ["lan", far.who]], mcpLan() ? "lan" : "this", (v) => { keepPick("magpie.mcpWhere", v); redo(); })] : [];
 }
-// mcpRows: Image recognition's and Image generation's MCP servers, each with
-// its address (mcpWhere's pick); Settings › Models, under the image rows
+// The image recognition server can also be used without the Library.
 function mcpRows(s, box) {
-  // both as the gateway's MCP servers, for an agent with no Library (JonahFu on X)
   const mcpRow = (id, path, name, sub) => {
     const url = mcpAddress(s, path), r = el("div", "row pref"), who = el("div", "who"), val = el("div", "val");
     who.append(el("div", "name", name), el("div", "sub", sub));
@@ -720,7 +718,6 @@ function mcpRows(s, box) {
     box.append(r);
   };
   mcpRow("visionMcpRow", "/mcp/magpie/vision", t("Image recognition MCP server"), t("Agents can add image recognition as an MCP server (Streamable HTTP). Its analyze_image tool reads an image with the Image recognition model from a file path, a URL or a data URL; read_video gives an agent on this computer a video file as frames and sound. From another computer, send a gateway key as Authorization: Bearer <key> and the image as a URL or data URL."));
-  mcpRow("imageMcpRow", "/mcp/magpie/image", t("Image generation MCP server"), t("Agents can add image generation as an MCP server (Streamable HTTP) with generate_image, generate_video and generation_result tools, which draw with the Image generation model. An image comes back in the answer and at a URL kept for an hour, a video at a URL; nothing is saved in the agent's project. From another computer, send a gateway key as Authorization: Bearer <key>."));
 }
 // the line was drawn from boot.js before this script came
 if (sideGwAt) renderSideGw();

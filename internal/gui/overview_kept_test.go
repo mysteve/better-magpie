@@ -43,11 +43,11 @@ func TestOverviewSummedOncePerStats(t *testing.T) {
 	t.Cleanup(forget)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	ask := func(q string) []byte {
 		t.Helper()
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/sessions/overview?"+q, nil))
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/usage/sessions/overview?"+q, nil))
 		if w.Code != 200 {
 			t.Fatalf("overview: %d %s", w.Code, w.Body)
 		}

@@ -239,11 +239,9 @@ func TestClaudeHeardRunsNothingWhenAsked(t *testing.T) {
 		{"a reply's headers", func(user string) {
 			NoteClaudeLimits(user, []ClaudeLimit{{Kind: "five_hour", Used: .61, ResetsAt: time.Now().Add(3 * time.Hour).Unix()}})
 		}, 0},
-		{"a warm-up", claudeWarmedNow, 0},
 		{"a refusal", func(user string) { StaleAllowance("claude", user) }, 1},
 		{"a refusal, then a reply", func(user string) {
 			StaleAllowance("claude", user)
-			claudeWarmedNow(user)
 		}, 1},
 	} {
 		for _, reads := range []string{"", "asked"} {

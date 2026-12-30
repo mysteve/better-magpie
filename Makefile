@@ -26,11 +26,6 @@ TAGS     = production
 # bindings still reach such a call. magpie never runs gRPC, and nothing
 # serves the /debug pages the tracing registers (lean_test.go).
 LEAN     = grpcnotrace
-# Android only: Skydive's WebRTC (pion) reads the network interfaces through
-# wlynxg/anet there, which names net.zoneCache by go:linkname. Go's linker
-# has refused that name since 1.23 unless told not to check, as anet's README
-# says to.
-ANDROIDLD = -checklinkname=0
 TARGETS  = darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64 android/arm64
 
 # The GUI links the platform webview through cgo, so it is built natively.
@@ -49,7 +44,6 @@ endif
 # and terminal commands, without linking GTK or Wails.
 ifeq ($(shell go env GOOS),android)
   TAGS = nogui
-  LDFLAGS += $(ANDROIDLD)
 endif
 
 .PHONY: assets-pack conpty-pair build-release build cli install test test-ui app icons release release-cli release-windows release-linux clean dev dev-once
@@ -58,14 +52,10 @@ endif
 # (internal/gui/assets_packed.go): a Windows or Linux download is the raw
 # binary, and the scripts, styles and svgs are a quarter of their size packed.
 # The zip is not kept in git; every release target makes it first. The JSON
-# snapshots a packedassets file embeds as <name>.gz are gzipped beside
-# their tree's copy (build/datapack, ~0.9MB). The chat page's zip goes in
-# with its text as Zstandard and without the fonts no browser loads beside
-# their woff2 (build/chatpack, ~0.6MB).
+# snapshots used by packedassets are compressed by build/datapack.
 assets-pack:
 	@go run ./build/assetpack internal/gui/assets internal/gui/assets.zip
 	@go run ./build/datapack
-	@go run ./build/chatpack internal/gateway/chatpage/chat-demo-v0.1.1.zip internal/gateway/chatpage/chat-demo.packed.zip
 
 # The small program a plugin starts tui-helper and mcp-helper as
 # (internal/helperexe, MAGPIE_HELPER_EXE): the two helpers alone, without
@@ -126,11 +116,7 @@ test-ui:
 	@test -n "$(UI_TESTS)" || { echo "no GUI tests found under internal/gui/tests" >&2; exit 1; }
 	node --test --test-concurrency=$(UI_TEST_CONCURRENCY) --test-timeout=$(UI_TEST_TIMEOUT) --test-force-exit $(UI_TESTS)
 
-# macOS bundle: menu bar app with no Dock icon (LSUIElement). With
-# SKYDIVE_APP=1 it has Skydive's engine in it as an app of its own, which a
-# signed magpie then starts in place of itself (skydive.OwnApp). Sign that
-# one first, with build/darwin/skydive/skydive.entitlements.
-SKYDIVE  = "magpie.app/Contents/Helpers/magpie Skydive.app"
+# macOS menu bar application.
 app: build-release
 	@rm -rf magpie.app
 	@mkdir -p magpie.app/Contents/MacOS magpie.app/Contents/Resources
@@ -139,12 +125,6 @@ app: build-release
 	@cp build/darwin/Assets.car magpie.app/Contents/Resources/Assets.car
 	@cp THIRD_PARTY_NOTICES magpie.app/Contents/Resources/THIRD_PARTY_NOTICES
 	@sed 's/@VERSION@/$(VERSION)/' build/darwin/Info.plist > magpie.app/Contents/Info.plist
-ifdef SKYDIVE_APP
-	@mkdir -p $(SKYDIVE)/Contents/MacOS $(SKYDIVE)/Contents/Resources
-	$(OVERLAY) go build $$F -trimpath -ldflags="-s -w" -o $(SKYDIVE)/Contents/MacOS/magpie-skydive ./internal/skydive/app
-	@cp build/darwin/magpie.icns $(SKYDIVE)/Contents/Resources/magpie.icns
-	@sed 's/@VERSION@/$(VERSION)/' build/darwin/skydive/Info.plist > $(SKYDIVE)/Contents/Info.plist
-endif
 	@echo "  magpie.app"
 
 icons:
@@ -185,9 +165,8 @@ release-cli: assets-pack conpty-pair
 	@$(OVERLAY) for t in $(TARGETS); do \
 		os=$${t%/*}; arch=$${t#*/}; ext=""; [ $$os = windows ] && ext=.exe; \
 		echo "  $$os/$$arch (cli)"; \
-		ld=""; [ $$os = android ] && ld="$(ANDROIDLD)"; \
 		ht=""; if [ $$os = darwin ] || [ $$os = linux ]; then GOOS=$$os GOARCH=$$arch $(HELPER) || exit 1; ht=packedhelper; fi; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build $$F -tags "nogui packedassets conptypair $$ht $(LEAN)" -trimpath -ldflags="$(LDFLAGS) $$ld" -o dist/magpie-cli-$$os-$$arch$$ext . || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build $$F -tags "nogui packedassets conptypair $$ht $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-cli-$$os-$$arch$$ext . || exit 1; \
 	done
 
 # The desktop app for Windows: the system WebView2 needs no cgo, so both
@@ -218,7 +197,7 @@ release-linux: assets-pack
 	@$(LEANDEPS) $(HELPER) && go build $$M -tags "$(TAGS) packedassets packedhelper $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-linux-$(shell go env GOARCH) .
 
 clean:
-	rm -rf magpie magpie.exe magpie.app dist .overlay .leandeps internal/gui/assets.zip internal/*/*.json.gz internal/gateway/chatpage/chat-demo.packed.zip rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64 internal/helperexe/helper.bin internal/helperexe/helper.sum
+	rm -rf magpie magpie.exe magpie.app dist .overlay .leandeps internal/gui/assets.zip internal/*/*.json.gz rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64 internal/helperexe/helper.bin internal/helperexe/helper.sum
 
 # Development: the UI is served from internal/gui/assets and the window
 # reloads itself when a file there is saved. With fswatch installed, the

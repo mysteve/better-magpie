@@ -38,11 +38,11 @@ func TestSessionsSameWithoutRows(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	tag := ""
 	poll := func(what string, wantSame bool) {
 		t.Helper()
-		r := httptest.NewRequest("GET", "/api/sessions", nil)
+		r := httptest.NewRequest("GET", "/api/usage/sessions", nil)
 		r.Header.Set("X-Magpie-Had", tag)
 		w := httptest.NewRecorder()
 		rowed := listsRowed.Load()

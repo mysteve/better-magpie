@@ -5,59 +5,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/sessions"
-	"github.com/yetone/magpie/internal/usage"
 )
-
-// A conversation the Sessions page lists only from magpie's gateway (an
-// agent such as WorkBuddy, whose own files magpie doesn't read) is read
-// from what the gateway recorded of it, as the agents' own files are
-// (bxgz233 on X: 1000+ WorkBuddy sessions listed, none read). One the
-// gateway counted but recorded nothing of is passed over.
-func TestGatewayOnlySessionsRead(t *testing.T) {
-	sb := newSandbox(t)
-	list, read = listed, transcriptOf
-	sb.at = time.Now()
-	on(t, "")
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sessions.SetGatewayRecording(false, true) })
-	at := sb.at.Add(-2 * time.Hour)
-	first := []sessions.Part{{Role: "user", Kind: "text", Text: "wb: we release with make ship"}}
-	answer := []sessions.Part{{Role: "assistant", Kind: "text", Text: "Done."}}
-	second := append(slices.Concat(first, answer), sessions.Part{Role: "user", Kind: "text", Text: "never use npm here, pnpm only"})
-	for i, in := range [][]sessions.Part{first, second} {
-		turn := sessions.GatewayTurn{Agent: "workbuddy", Session: "wb-1", Time: at.Add(time.Duration(i) * time.Minute), Status: 200,
-			Input: append([]sessions.Part{{Role: "system", Kind: "text", Text: "You are WorkBuddy."}}, in...), Output: answer}
-		if err := sessions.SaveGatewayTurn(turn); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i, id := range []string{"wb-1", "wb-1", "unrecorded"} {
-		usage.Append(usage.Record{Time: at.Add(time.Duration(i) * time.Minute), Agent: "workbuddy", Session: id, Provider: "p", Model: "m", Input: 10, Output: 2, Status: 200})
-	}
-	ss, _, _ := due(State{Since: sb.at.Add(-Back)}, sb.at)
-	if len(ss) != 2 || !ss[0].Gateway || !ss[1].Gateway {
-		t.Fatalf("due: %+v", ss)
-	}
-	res, err := Run(context.Background(), "auto/m", sb.complete)
-	if err != nil || res.Read != 1 || len(sb.asked) != 1 || sb.asked[0] != "auto/m User: wb: we release with make ship" {
-		t.Fatalf("%+v %v %q", res, err, sb.asked)
-	}
-	st, _ := Load()
-	if _, ok := st.Done["workbuddy/wb-1"]; !ok {
-		t.Fatalf("not marked read: %+v", st.Done)
-	}
-	if _, ok := st.Done["workbuddy/unrecorded"]; !ok {
-		t.Fatalf("an unrecorded one is passed over and marked: %+v", st.Done)
-	}
-}
 
 // A conversation magpie lists but can't resume or delete (the Antigravity
 // app's, Cursor's editor's, Hermes') is the user's conversation all the
@@ -104,44 +54,6 @@ func TestWorkBuddySessionsRead(t *testing.T) {
 	res, _ = Run(context.Background(), "auto/m", sb.complete)
 	if res.Read != 0 || len(sb.asked) != 1 {
 		t.Fatalf("read twice: %+v %q", res, sb.asked)
-	}
-}
-
-// A WorkBuddy turn the gateway recorded is read by its words, not
-// WorkBuddy's context in front of them, which took the whole of what one
-// turn may send.
-func TestGatewayWorkBuddyTurnsRead(t *testing.T) {
-	sb := newSandbox(t)
-	list, read = listed, transcriptOf
-	sb.at = time.Now()
-	on(t, "")
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sessions.SetGatewayRecording(false, true) })
-	block := func(q string) string {
-		return "<system-reminder data-role=\"user-context\">\n<user_info>\nOS Version: darwin\n</user_info>\n" +
-			strings.Repeat("<identity_context>\nBe direct.\n</identity_context>\n", 200) + "</system-reminder>\n<user_query>" + q + "</user_query>"
-	}
-	at := sb.at.Add(-2 * time.Hour)
-	first := []sessions.Part{{Role: "user", Kind: "text", Text: block("we release with make ship")}}
-	answer := []sessions.Part{{Role: "assistant", Kind: "text", Text: "Done."}}
-	second := append(slices.Concat(first, answer), sessions.Part{Role: "user", Kind: "text", Text: block("never use npm here, pnpm only")})
-	for i, in := range [][]sessions.Part{first, second} {
-		turn := sessions.GatewayTurn{Agent: "workbuddy", Session: "wb-blocks", Time: at.Add(time.Duration(i) * time.Minute), Status: 200, Input: in, Output: answer}
-		if err := sessions.SaveGatewayTurn(turn); err != nil {
-			t.Fatal(err)
-		}
-		usage.Append(usage.Record{Time: at.Add(time.Duration(i) * time.Minute), Agent: "workbuddy", Session: "wb-blocks", Provider: "p", Model: "m", Input: 10, Output: 2, Status: 200})
-	}
-	var user string
-	sb.reply = func(u string) (string, error) { user = u; return "[]", nil }
-	res, err := Run(context.Background(), "auto/m", sb.complete)
-	if err != nil || res.Read != 1 || len(sb.asked) != 1 || sb.asked[0] != "auto/m User: we release with make ship" {
-		t.Fatalf("%+v %v %q", res, err, sb.asked)
-	}
-	if !strings.Contains(user, "User: never use npm here, pnpm only") || strings.Contains(user, "identity_context") {
-		t.Fatalf("asked: %.400q", user)
 	}
 }
 

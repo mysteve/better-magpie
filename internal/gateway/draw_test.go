@@ -199,25 +199,15 @@ func TestDrawCappedSaysWhenItIsBack(t *testing.T) {
 	}
 }
 
-func TestDrawerIsTheSettingOrAutomatic(t *testing.T) {
+func TestUnnamedImageUsesAutomaticDrawer(t *testing.T) {
 	s, e := easeled(t)
 	// no model named: magpie picks one the provider can draw with
 	if m, ok := drawer(); !ok || !strings.HasPrefix(m, "art/") {
 		t.Fatalf("drawer = %q %v", m, ok)
 	}
-	st := settings.Load()
-	st.ImageGen = "art/painter-image-preview"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
-	if code != 200 || a.Model != "art/painter-image-preview" || len(e.got("/v1/chat/completions")) != 1 {
+	if code != 200 || a.Model != AutoDrawer() || len(e.got("/v1/images/generations")) != 1 {
 		t.Fatalf("%d %s", code, raw)
-	}
-	st.ImageGen = "off"
-	settings.Save(st)
-	if code, _, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`); code != 400 || !strings.Contains(raw, "Image generation") {
-		t.Fatalf("off: %d %s", code, raw)
 	}
 }
 
@@ -277,7 +267,6 @@ func TestMarkedImageModelDrawsAtTheImagesAPI(t *testing.T) {
 		t.Fatalf("not listed to draw: %v", Drawers(*p))
 	}
 	st := settings.Load()
-	st.ImageGen = "art/jimeng-4.0"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}

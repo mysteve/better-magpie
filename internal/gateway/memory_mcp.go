@@ -1,14 +1,17 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -436,13 +439,13 @@ func (c memoryCaller) inProject(arg string) (memoryCaller, error) {
 		return c, true
 	}
 	if why := uncpath.Refusal(arg); why != "" {
-		return c, searchMCPError("magpie " + why)
+		return c, mcpError("magpie " + why)
 	}
 	if filepath.IsAbs(arg) {
 		if out, ok := folder(filepath.Clean(arg)); ok {
 			return out, nil
 		}
-		return c, searchMCPError(fmt.Sprintf("project %q isn't a folder on this computer", arg))
+		return c, mcpError(fmt.Sprintf("project %q isn't a folder on this computer", arg))
 	}
 	_, known, err := memory.All()
 	if err != nil {
@@ -479,7 +482,7 @@ func (c memoryCaller) inProject(arg string) (memoryCaller, error) {
 			keys = append(keys, p.Key)
 		}
 		slices.Sort(keys)
-		return c, searchMCPError(fmt.Sprintf("project %q names %d projects: give one's key (%s)", arg, len(keys), strings.Join(keys, ", ")))
+		return c, mcpError(fmt.Sprintf("project %q names %d projects: give one's key (%s)", arg, len(keys), strings.Join(keys, ", ")))
 	}
 	keys := slices.Sorted(maps.Keys(known))
 	if len(keys) > 10 {
@@ -489,7 +492,7 @@ func (c memoryCaller) inProject(arg string) (memoryCaller, error) {
 	if len(keys) > 0 {
 		have = strings.Join(keys, ", ")
 	}
-	return c, searchMCPError(fmt.Sprintf("project %q is neither a folder here nor a project memory knows (it knows %s)", arg, have))
+	return c, mcpError(fmt.Sprintf("project %q is neither a folder here nor a project memory knows (it knows %s)", arg, have))
 }
 
 // memoryContext is who the server takes c for, and where its searches
@@ -560,7 +563,7 @@ func (c memoryCaller) scopes(which string) ([]string, error) {
 		return out, nil
 	case "global":
 		if c.asked {
-			return nil, searchMCPError("a project goes with scope project or all, not global")
+			return nil, mcpError("a project goes with scope project or all, not global")
 		}
 		return []string{memory.Global}, nil
 	case "project":
@@ -573,7 +576,7 @@ func (c memoryCaller) scopes(which string) ([]string, error) {
 }
 
 func memoryNoProject() error {
-	return searchMCPError("there is no project here: the folder you work in isn't known to the memory server. Use scope global, or work in a project folder")
+	return mcpError("there is no project here: the folder you work in isn't known to the memory server. Use scope global, or work in a project folder")
 }
 
 func memorySearch(c memoryCaller, a memoryArgs) (string, error) {
@@ -643,7 +646,7 @@ func memorySave(c memoryCaller, a memoryArgs) (string, error) {
 	in := memory.Input{}
 	text := strings.TrimSpace(a.Text)
 	if text == "" && a.ID == "" {
-		return "", searchMCPError("memory_save needs the text to remember")
+		return "", mcpError("memory_save needs the text to remember")
 	}
 	if text != "" {
 		in.Text = &text
@@ -666,7 +669,7 @@ func memorySave(c memoryCaller, a memoryArgs) (string, error) {
 			which = "project"
 		}
 		if which != "project" {
-			return "", searchMCPError("a project goes with scope project, not " + which)
+			return "", mcpError("a project goes with scope project, not " + which)
 		}
 	}
 	if which == "" && a.ID == "" {
@@ -689,7 +692,7 @@ func memorySave(c memoryCaller, a memoryArgs) (string, error) {
 		scope = memory.ScopeOf(c.project)
 	case "agent":
 		if c.agent == "" {
-			return "", searchMCPError("the memory server can't tell which agent you are, so it can't keep a memory for you alone: use scope global or project")
+			return "", mcpError("the memory server can't tell which agent you are, so it can't keep a memory for you alone: use scope global or project")
 		}
 		scope = "agent:" + c.agent
 	default:
@@ -779,7 +782,7 @@ func projectFilesNote(c memoryCaller, m *memory.Memory) string {
 func memoryForget(a memoryArgs) (string, error) {
 	id := strings.TrimSpace(a.ID)
 	if id == "" {
-		return "", searchMCPError("memory_forget needs the memory's id, from memory_search")
+		return "", mcpError("memory_forget needs the memory's id, from memory_search")
 	}
 	m, err := memory.Forget(id)
 	if err != nil {
@@ -878,4 +881,26 @@ func RunClient(r *http.Request) string {
 		return a
 	}
 	return "codex"
+}
+
+func searchCountArg(raw json.RawMessage) *int {
+	if t := bytes.TrimSpace(raw); len(t) == 0 || bytes.Equal(t, []byte("null")) {
+		return nil
+	}
+	var f float64
+	if json.Unmarshal(raw, &f) != nil {
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return nil
+		}
+		var err error
+		if f, err = strconv.ParseFloat(strings.TrimSpace(s), 64); err != nil {
+			return nil
+		}
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil
+	}
+	n := int(max(min(f, 1e6), -1e6))
+	return &n
 }

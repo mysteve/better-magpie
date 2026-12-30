@@ -164,7 +164,7 @@ func TestGroupsShowSeveralKeyPools(t *testing.T) {
 // A pool says which of its accounts go by a name the user gave: "Hide
 // accounts" leaves that one to read and hides an account's own (#2462).
 func TestGroupsSayWhichAccountsAreNamed(t *testing.T) {
-	skyAccounts(t)
+	seedGroupAccounts(t)
 	// both on: requests spread over them
 	path := filepath.Join(filepath.Dir(provider.Path()), "logins.json")
 	b, err := os.ReadFile(path)

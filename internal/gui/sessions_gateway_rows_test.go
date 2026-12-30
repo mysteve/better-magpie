@@ -70,7 +70,7 @@ func TestSessionsListMakesOnlyTheGatewayRowsItShows(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	ask := func(path string) ([]sessions.Session, uint64) {
 		t.Helper()
 		var before, after runtime.MemStats
@@ -111,7 +111,7 @@ func TestSessionsListMakesOnlyTheGatewayRowsItShows(t *testing.T) {
 		var out []sessions.Session
 		json.Unmarshal(b, &out)
 		for i := range out {
-			out[i].Path = tilde(out[i].Path)
+			out[i].Path, out[i].Resume, out[i].Carry, out[i].Transcript = "", "", nil, false
 		}
 		return out
 	}
@@ -127,10 +127,10 @@ func TestSessionsListMakesOnlyTheGatewayRowsItShows(t *testing.T) {
 		}
 	}
 	for _, n := range []int{5, 40, gateway + 10} {
-		got, _ := ask(fmt.Sprint("/api/sessions?limit=", n))
+		got, _ := ask(fmt.Sprint("/api/usage/sessions?limit=", n))
 		same(fmt.Sprint("limit ", n), got, want(n))
 	}
-	got, _ := ask("/api/sessions")
+	got, _ := ask("/api/usage/sessions")
 	same("no limit", got, want(sessions.All))
 	for _, s := range got {
 		if s.Gateway && (s.ID == "g3" || s.ID == "00000001-1111-2222-3333-444444444444") {
@@ -161,7 +161,7 @@ func TestSessionsListMakesOnlyTheGatewayRowsItShows(t *testing.T) {
 		fh.WriteString(line(id, grown, fmt.Sprint("more", round)))
 		fh.Close()
 		os.Chtimes(p, grown, grown)
-		got, n := ask("/api/sessions?limit=20")
+		got, n := ask("/api/usage/sessions?limit=20")
 		alloc = min(alloc, n)
 		same(fmt.Sprint("after a session grew, round ", round), got, want(20))
 		if got[0].ID != id || !got[0].Last.Equal(grown) {

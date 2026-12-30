@@ -91,7 +91,7 @@ let featuresOff = new Set(window.bootPrefs?.featuresOff || []);
 // out of the window and the panel's tabs, by the server's word (boot.js,
 // then /api/settings); usefor.js redraws on a change, and draws the rest
 let useForOff = new Set(window.bootPrefs?.useForHidden || []);
-const USEFOR_TABS = { art: "artifacts", stats: "usage", routing: "routing" };
+const USEFOR_TABS = { stats: "usage", routing: "routing" };
 const featureSel = () => [...featuresOff].map((id) => `[data-feature~="${id}"]`).join(",");
 const featureHides = (n) => { const sel = featureSel(); return !!sel && !!n?.closest(sel); };
 function featureStyle() {
@@ -365,7 +365,6 @@ const CROSS = "M4.5 4.5l7 7M11.5 4.5l-7 7";
 const PLUS = "M8 3.5v9M3.5 8h9";
 const HEART = "M8 13.2S2.5 9.9 2.5 6.1A2.8 2.8 0 0 1 8 5a2.8 2.8 0 0 1 5.5 1.1C13.5 9.9 8 13.2 8 13.2Z";
 // internal/gui/providers.go's sponsorMail, the one mailto: /api/open opens
-const SPONSOR_MAIL = "mailto:yetoneful@gmail.com?subject=Sponsoring%20magpie";
 const OUT = "M6.5 3.5h-3v9h9v-3M9 3.5h3.5V7M12.5 3.5 7.5 8.5";
 const PLAY_ICON = "M5.5 3.75v8.5L12.25 8z";
 const COPY_ICON = "M5.5 5.5V3.5h7v7h-2M3.5 5.5h7v7h-7z";
@@ -4485,7 +4484,7 @@ function fit(extra = 0, glide) {
   const n = { agents: extra, art: 0, usage: 0, stats: 0, routing: 0 };
   for (const c of v.children) {
     const cs = getComputedStyle(c), px = cs.display == "none" ? 0 : c.offsetHeight + f(cs.marginTop) + f(cs.marginBottom);
-    const o = { agentsLead: "agents", agents: "agents", panelArt: "art", panelQuota: "usage", panelUsage: "stats", panelRouting: "routing" }[c.id];
+    const o = { agentsLead: "agents", agents: "agents", panelQuota: "usage", panelUsage: "stats", panelRouting: "routing" }[c.id];
     for (const t in n) if (!o || o == t) n[t] += px;
   }
   const h = Math.ceil(body.clientHeight - v.offsetHeight + f(vs.paddingTop) + f(vs.paddingBottom) + n[n[tab] === undefined ? "agents" : tab]);
@@ -4543,7 +4542,7 @@ async function load(again) {
         tintPanel();
         tintTitleBar();
         renderAgents();
-        if (mode === "panel") { renderPanelQuota(true); window.panelArt?.(); }
+        if (mode === "panel") { renderPanelQuota(true); }
       }
     }
     let next = await asked;
@@ -4597,7 +4596,7 @@ async function load(again) {
     // the Providers page made ready behind the one shown (#1519)
     if (mode !== "panel" && !(view === "providers" || providersPage(view))) prefetchProviders();
     // the panel's Artifacts tab, unless the settings hide it (panelart.js)
-    if (mode === "panel") { renderPanelQuota(true); if (!early) panelQuotasNow(again); panelAccounts(); window.panelArt?.(); }
+    if (mode === "panel") { renderPanelQuota(true); if (!early) panelQuotasNow(again); panelAccounts(); }
     // an open provider editor is someone typing: coming back to the window
     // must not rebuild it under them
     if ((view === "providers" || providersPage(view)) && !(editing || adding)) await loadProviders();
@@ -6274,7 +6273,6 @@ function prefetchProviders() {
   const e = providersEarly = { read: api("providers") };
   e.read.then((s) => {
     e.got = s;
-    markNewPartners();
     if (state?.agents?.some(switchesAccounts)) renderAgents();
   }, () => { if (providersEarly === e) providersEarly = null; });
 }
@@ -6481,7 +6479,6 @@ function drawProviders() {
   if (view === "providers") return renderProviders();
   providersBehind = true;
   advMod();
-  markNewPartners();
 }
 // the readers of a pasted curl command or environment lines (pasteread.js)
 const pasteLoad = () => import("./pasteread.js").catch(() => {});
@@ -6524,7 +6521,6 @@ function renderProviders(quiet) {
   // no provider: why saved accounts aren't offered stays over the catalog
   view.classList.toggle("pv-adding", adding);
   view.classList.toggle("pv-empty", !providers.providers.length);
-  markNewPartners();
   // with groups, the list of the ones in none is in #pvGroups: once, or two rows share a logo
   keepIcons($("#pvGroups") || $("#providers"), $("#offProviders"), $("#addSheet"), $("#pvBelow"), $("#excluded"));
   view.classList.remove("loading");
@@ -6536,7 +6532,7 @@ function renderProviders(quiet) {
   const onList = $("#providers"), offList = $("#offProviders");
   onList.replaceChildren();
   offList.replaceChildren();
-  homeProvPrefRows(); // an editor's warm-ups and check-in, back in the page
+  homeProvPrefRows(); // an editor's settings, back in the page
   provPrefMount = null;
   $("#foldOff").title = t(offFolded ? "Show the providers turned off" : "Fold the providers turned off away");
   let dialog = null; // the editor, if one is open
@@ -6548,7 +6544,6 @@ function renderProviders(quiet) {
     const who = el("div", "who");
     const name = el("div", "name", p.name);
     if (p.keyList?.length === 1) appendGroupRate(name, p, p.keyList[0]);
-    if (p.sponsored) name.append(el("span", "badge", t("sponsored")));
     // off for a while: when it is on again by itself (offfor.js)
     if (p.off) name.append(el("span", "badge off", p.offUntil ? t("Back at {time}", { time: restBack(p.offUntil) }) : t("Switched off")));
     if (p.self) name.append(Object.assign(el("span", "badge" + (p.keepSelf ? "" : " off"), t("This magpie")), { title: selfNote(p) }));
@@ -7427,43 +7422,6 @@ function pageLangs() {
 }
 
 // a partner listed in no language of its own is listed in every one
-function partnerShown(pr) {
-  return !pr.langs?.length || pageLangs().some((l) => pr.langs.includes(l));
-}
-
-// the partner's tagline in the page's language, else its English one; the
-// partner writes it, so it isn't translated here
-function partnerNote(pr) {
-  const n = pr.notes || {};
-  for (const l of pageLangs()) if (n[l]) return n[l];
-  return n.en || "";
-}
-
-// countPartner counts what for partners (provider.CountPartner): magpie
-// counts them only when the stats are on, and nothing waits on it
-function countPartner(what, ids) {
-  if (ids.length) api("partner", { what, ids }).catch(() => {});
-}
-
-// a partner listed since the add sheet last showed the partners puts a
-// small dot on the add button, its name in the button's title, until the
-// sheet shows it (yetone: 有了新的合作伙伴的时候…提醒吸引用户点击查看),
-// and a still one on Providers in the nav, as Plugins has for an update
-// (yetone: 侧边栏…不要太打扰用户)
-function markNewPartners() {
-  const list = providers || providersEarly?.got;
-  const fresh = adding ? [] : (list?.presets || []).filter((p) => p.kind === "partner" && p.new && !p.added && partnerShown(p));
-  const title = fresh.length ? t("New in Partners: {names}", { names: fresh.map((p) => p.name).join(", ") }) : "";
-  const nav = mode === "window" && document.querySelector('#nav button[data-view="providers"]');
-  for (const [b, cls] of [[$("#addProvider"), "has-new"], [nav, "has-dot"]]) {
-    if (!b) continue;
-    b.classList.toggle(cls, fresh.length > 0);
-    if (title) b.title = title;
-    else b.removeAttribute("title");
-  }
-  // and Plugins' for a plugin partner (plugindot.js)
-  window.pluginPartnerDot?.();
-}
 
 let fieldIDs = 0;
 // A hint explains the field: where a pointer can rest (a mouse), app.css
@@ -9511,7 +9469,7 @@ function drawEditor(p, presetID) {
     }
     const copyOf = draft.copyOf && provById(draft.copyOf);
     h.append(icon(p?.icon || (copyOf && draft.icon) || pr?.icon || "generic"), el("b", "", p ? p.name : copyOf ? t("Copy of {name}", { name: copyOf.name }) : pr ? pr.name : t("Custom provider")));
-    if (pr?.kind === "partner") { if (partnerNote(pr)) h.append(el("span", "note", partnerNote(pr))); } else if (pr?.note) h.append(el("span", "note", t(pr.note)));
+    if (pr?.note) h.append(el("span", "note", t(pr.note)));
     h.append(el("span", "grow"));
     // a region's own page (Tencent Cloud's), following the region picked
     // below; a partner's /go link is named by where it goes (siteHost)
@@ -9779,7 +9737,7 @@ function drawEditor(p, presetID) {
     // the subscription's own warm-up, check-in and resets first
     // and Advanced opened when one is on, as for Routing: the user who set
     // a warm-up finds it where it went (ChrisYagao on X: "我的预热去哪里了")
-    if (subOf(a.agent)) advIn.append(...provPrefsField(a.agent, () => !(advanced && advanced.of === of) && provPrefsOn(a.agent) && (adv.open = true)));
+  if (subOf(a.agent)) advIn.append(...provPrefsField(a.agent));
     // the Codex client, from Agents › Codex too, which gateway mode has not
     if (a.agent === "codex") {
       const box = el("div", "codex-client"), draw = () => box.replaceChildren(codexMenuBtn(CODEX_CLIENTS, "Codex client", "codexClient", "client"));
@@ -9968,7 +9926,7 @@ function drawEditor(p, presetID) {
   // the link follows the plan picked: a region's keysUrl goes with its
   // endpoints, and one without falls back to the preset's own page
   if (keysUrl) {
-    side.append(keyLink(() => draft?.keysUrl || pr?.keysUrl || p?.keysUrl, () => pr?.kind === "partner" && countPartner("keys", [pr.id])));
+    side.append(keyLink(() => draft?.keysUrl || pr?.keysUrl || p?.keysUrl));
   }
   // a Vibe plan's key from a sign-in to Mistral (mistralsignin.js)
   if (pr?.id === "mistral") import("./mistralsignin.js").then(() => mistralSignIn(side, key, save), () => {});
@@ -10079,7 +10037,7 @@ function drawEditor(p, presetID) {
   if (custom) {
     const [stk, scb] = tick(t("Searches the web by itself"), !!draft.searches);
     scb.onchange = () => { draft.searches = scb.checked; };
-    const row = field(t("Web search"), stk, t("For a relay in front of Anthropic's or OpenAI's API: Claude Code's WebSearch and Codex's web_search and web.run go to it as sent, not through magpie's search. magpie doesn't automatically search with it for other models, but you can name it as the searcher."));
+    const row = field(t("Web search"), stk);
     showSearch = shownWhile(row, searchable);
     showSearch();
     advIn.append(...row);
@@ -10193,7 +10151,6 @@ function drawEditor(p, presetID) {
   }
 
   // a relay's daily check-in (dsl_492), drawn by checkinnow.js
-  if (p?.takesCheckin) advImport("", import("./checkinnow.js"), (at) => at.replaceWith(...relayCheckinField(p.id)));
 
   // a Step Plan's windows are told to its key where StepFun's API tells
   // them (keyReads), with nothing to sign in to but a sign-in kept from
@@ -13552,12 +13509,6 @@ function renderAccounts(a, p) {
       aq.append(signAgain("text aq-until aq-again"));
     }
     // Check in now (xwoffice_91592)
-    const ci = !l.lapsed && quota?.[l.user];
-    if (ci?.checkinKey && checkinDue(ci)) {
-      const s = el("span"), f = () => ciAcctFill(s, ci, a.agent, l.user);
-      aq.append(s);
-      window.ciAcctFill ? f() : import("./checkinnow.js").then(f, () => {});
-    }
     row.append(aq);
     row.classList.add("with-aq"); // not :has(.aq), which Safari 15.0 lacks (#220)
     if (heldLine !== line) row.append(heldLine);
@@ -16000,8 +15951,6 @@ function renderQuotas(lazy) {
         who.dataset.card = trayCardID(sub);
         if (sub.balanceCard) who.dataset.balCard = sub.balanceCard;
         who.append(...quotaWho(sub));
-        const warm = quotaWarm(sub);
-        if (warm) who.append(warm);
         // in brief, its resets and whether it uses them by itself (#719);
         // one card folded shows its figures alone
         const auto = brief && several && autoResetBrief(sub);
@@ -16031,7 +15980,6 @@ function renderQuotas(lazy) {
       // WorkBuddy's, Trae CN's or MiniMax Code's daily check-in, how this account's went,
       // and the switch for it, on the card rather than only in Settings
       // (#694); the switch on the first card of each vendor's
-      if (sub.checkins && !history) box.append(checkinRow(sub, sub === subs.find((x) => x.checkins && (x.checkinBy || "") === (sub.checkinBy || "")), subs));
       // what was left over time, against an even burn (#651)
       const curve = !brief && !sub.error && quotaCurve(sub);
       if (curve) box.append(curve);
@@ -16154,7 +16102,6 @@ function acctsFolded(subs) {
   for (const q of subs) {
     if (usageAcctOpen(q, subs)) shown.add(q);
     // the check-in switch is on the first account of each vendor's (checkinRow)
-    if (q.checkins && q === subs.find((x) => x.checkins && (x.checkinBy || "") === (q.checkinBy || ""))) shown.add(q);
   }
   return new Set(subs.filter((q) => !shown.has(q)));
 }
@@ -16805,7 +16752,7 @@ let panelZeroOpen = kept("panelZeroOpen", false);
 // wallet it goes on on (provider.GoesOnCredits): Codex's switch is on for an
 // account with none too, whose spent week never folded (nb5p on Discord)
 function quotaAtZero(q) {
-  if (q.error || q.asOf || q.resets?.count || q.checkins || q.wallet && creditsOn(q)
+  if (q.error || q.asOf || q.resets?.count || q.wallet && creditsOn(q)
     || q.windows?.some((w) => w.credits && (q.provider !== "codex" || creditsOn(q)))) return false;
   const ns = (q.balanceParts?.length ? q.balanceParts.map((p) => p.text) : q.balance ? [q.balance] : []).map((s) => String(s || "").match(/^(-?)[^\d-]*(-?)(\d[\d,]*(?:\.\d+)?)[^\d%]*$/));
   const ws = q.windows || [];
@@ -17665,14 +17612,9 @@ function resetsWords(r, q) {
     // while its used-up week renews within the hours set and it lasts
     // past then (codexResetWait, waitsForWeek; Steve055s on X)
     if (q && autoResetKept(q)) {
-      const { expiring: o, week: k } = autoResetWhen(q), x = o && resetInDays(resetLeadMinutes() * 6e4), d = k && resetInDays(at - Date.now()), e = new Date(r.weekEnds || 0) - Date.now();
+      const d = autoResetOn(q) && resetInDays(at - Date.now()), e = new Date(r.weekEnds || 0) - Date.now();
       const waits = d && e > 0 && e <= (state?.settings?.codexResetWait || 0) * 36e5 && at - Date.now() > e, week = d && !waits;
-      w.append(el("span", "resets-kept" + (x || d ? " on" : ""), " · " + t(x ? "auto-used before it expires" : week ? "auto-used when the week runs out" : waits ? "waits for the week to renew" : "not auto-used")));
-      w.title += "\n" + t(x ? "Auto-use is on: the reset that runs out first is used {lead} before it does, if this account's windows have been used, so what they have left can be used until then and it isn't lost; at once if the account is held up until after then."
-        : week ? "Auto-use is on for a used-up week: a reset is used by itself when this account's week is used up, before its credits are spent. One about to run out is otherwise lost unless it's used by hand or the week runs out before then."
-        : waits ? "Auto-use is on for a used-up week, but this account's week renews soon anyway, within the time set to wait for it, and the reset lasts past then: none is used by itself before the week renews."
-        : o || k ? "Auto-use is on, but the reset that runs out first has more or fewer days left than those set for one used by itself: it's lost unless it's used by hand before then."
-        : "Auto-use is off: the reset that runs out first is lost unless it's used by hand before then.", resetLeadVars());
+      w.append(el("span", "resets-kept" + (d ? " on" : ""), " · " + t(week ? "auto-used when the week runs out" : waits ? "waits for the week to renew" : "not auto-used")));
     }
   } else if (r.each?.length) w.title = resetsEach(r);
   return w;
@@ -17727,32 +17669,25 @@ function autoResetKept(q) {
 }
 function autoResetOn(q) {
   const w = autoResetWhen(q);
-  return w.week || w.expiring;
+  return w.week;
 }
-// autoResetWhen: the times it uses one by itself, a switch each (#2078);
-// one not kept to one (codexAutoResetOnly) uses one at both.
+// An old expiration-only choice must not enable weekly resets.
 function autoResetWhen(q) {
-  if (!autoResetKept(q) || !(state.settings?.[AUTO_RESET_KEPT[q.provider]] || []).includes(q.user.toLowerCase())) return { week: false, expiring: false };
+  if (!autoResetKept(q) || !(state.settings?.[AUTO_RESET_KEPT[q.provider]] || []).includes(q.user.toLowerCase())) return { week: false };
   return autoResetWhenOf(state.settings?.codexAutoResetOnly?.[q.user.toLowerCase()]);
 }
 function autoResetWhenOf(only) {
-  return { week: only !== "expiring", expiring: only !== "week" };
+  return { week: only !== "expiring" };
 }
-// AUTO_RESET_CASES: the two times, in the order they're shown, with their
-// words and what each switch's title says on and off.
+// Weekly resets remain opt-in for each account.
 const AUTO_RESET_CASES = [
   { id: "week", say: "when its week runs out",
     on: "On: a reset is used by itself when this account's week is used up and no other account can answer, one a week at most. The five hours running out never uses one. Click to turn it off.",
     off: "Off: a used-up week is waited out, and the vendor may start it again sooner; requests go to your other accounts, or are refused with why. Click to turn it on." },
-  { id: "expiring", say: "before one expires",
-    on: "On: the reset that runs out first is used {lead} before it does, if this account's windows have been used, or at once when the account is held up until after then. Click to turn it off.",
-    off: "Off: a reset that runs out unused is lost. Click to turn it on." },
 ];
 // autoResetStatus says what the account does now, after a switch.
 function autoResetStatus(user, w) {
-  if (w.week && w.expiring) return t("{who} uses a reset by itself when its week runs out, or before one expires", { who: user });
   if (w.week) return t("{who} uses a reset by itself only when its week runs out", { who: user });
-  if (w.expiring) return t("{who} uses a reset by itself only before one expires", { who: user });
   return t("{who} no longer uses a reset by itself", { who: user });
 }
 
@@ -17771,7 +17706,7 @@ function autoResetRow(q, cls) {
     const line = el("div", "ar-case" + (w[c.id] ? " on" : ""));
     line.dataset.case = c.id;
     const words = el("span", "ar-case-say", t(c.say));
-    words.title = t(w[c.id] ? c.on : c.off, resetLeadVars());
+    words.title = t(w[c.id] ? c.on : c.off);
     line.append(words, autoResetButton(q, c));
     cases.append(line);
   }
@@ -17797,27 +17732,18 @@ function resetUsedWhy(why) {
   return t("by hand");
 }
 function autoResetTitle(on) {
-  return t(on ? "On: a reset is used by itself when this account's week is used up and no other account can answer, one a week at most, and the one about to run out is used {lead} before it does, if the account has been used, or at once when the account is held up until after then. Otherwise the five hours running out never uses one. Click to turn it off."
-    : "Off: this account's resets are used only by hand. Turned on, one is used by itself when its week is used up and no other account can answer, one a week at most, and the one about to run out {lead} before it does, if the account has been used, or at once when the account is held up until after then. Otherwise the five hours running out never uses one.", resetLeadVars());
+  return t(on ? AUTO_RESET_CASES[0].on : AUTO_RESET_CASES[0].off);
 }
-
-// How long before a reset runs out it is used (codexResetLead; the owner, 10-30):
-// half an hour unless set or out of range, as the gateway reads it (the
-// choices, RESET_LEADS, are autoresetown.js's).
-function resetLeadMinutes(s = state?.settings) {
-  const m = s?.codexResetLead;
-  return Number.isInteger(m) && m >= 3 && m <= 1440 ? m : 30;
-}
-function resetLeadWords(m) {
-  return m < 60 || m % 60 ? t("{n} min", { n: m }) : t("{n} h", { n: m / 60 });
-}
-const resetLeadVars = (s) => ({ lead: resetLeadWords(resetLeadMinutes(s)) });
 // resetInDays: whether a reset ms from running out may be used by itself,
 // by the days set for that (codexResetDaysLeast/Most, 0 no bound), as
 // settings' ResetInDays (shangyuan0818 on X)
 const resetInDays = (ms, s = state?.settings) => ms >= (s?.codexResetDaysLeast || 0) * 864e5 && ms <= (s?.codexResetDaysMost || 1e9) * 864e5;
 
 // autoResetBrief: the say and its switch beside an account's name in brief (#801).
+function resetLeadWords(m) {
+  return m < 60 || m % 60 ? t("{n} min", { n: m }) : t("{n} h", { n: m / 60 });
+}
+
 function autoResetBrief(q) {
   if (!resetsShown() || !autoResetKept(q)) return null;
   const on = autoResetOn(q);
@@ -17837,7 +17763,7 @@ function autoResetBrief(q) {
 function autoResetButton(q, c) {
   const on = c ? autoResetWhen(q)[c.id] : autoResetOn(q);
   const b = libSwitch("auto-reset", on, t("Auto-use resets") + (c ? " · " + t(c.say) : ""));
-  b.title = c ? t(on ? c.on : c.off, resetLeadVars()) : autoResetTitle(on);
+  b.title = c ? t(on ? c.on : c.off) : autoResetTitle(on);
   if (c) b.dataset.case = c.id;
   b.onclick = async (e) => {
     e.stopPropagation();
@@ -17932,201 +17858,6 @@ function creditsSwitch(q, cls, on, title, body, label, said) {
     }
   };
   return b;
-}
-
-const CHECKINS = {
-  "": {
-    pref: "workbuddyCheckin", api: "workbuddy-checkin",
-    say: "WorkBuddy's daily check-in, the same as checking in from WorkBuddy itself",
-    on: "On: magpie checks each WorkBuddy (China) account in once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Check each WorkBuddy (China) account in once a day, as its provider's Daily check-in does",
-  },
-  trae: {
-    pref: "traeCheckin", api: "trae-checkin",
-    say: "Trae CN's daily check-in, the same as checking in from Trae itself",
-    on: "On: magpie checks each Trae CN account in once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Check each Trae CN account in once a day, as its provider's Daily check-in does",
-  },
-  minimax: {
-    pref: "minimaxCheckin", api: "minimax-checkin",
-    say: "MiniMax Code's daily check-in, the same as checking in from MiniMax Code itself",
-    on: "On: magpie checks each MiniMax Code account in once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Check each MiniMax Code account in once a day, as its provider's Daily check-in does",
-  },
-  qoder: {
-    pref: "qoderCheckin", api: "qoder-checkin",
-    say: "Qoder's daily credits, as claiming them in Qoder does",
-    on: "On: magpie claims each Qoder account's daily credits once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Claim each Qoder account's daily credits once a day, as its provider's Daily check-in does",
-  },
-};
-function pluginCheckin(id, name) {
-  return {
-    plugin: id, api: "plugin-checkin",
-    say: t("{name}'s daily check-in, pressed by its plugin", { name }),
-    on: t("On: magpie has the {name} plugin check each account in once a day, as its provider's Daily check-in does. Click to turn it off.", { name }),
-    off: t("Have the {name} plugin check each account in once a day, as its provider's Daily check-in does", { name }),
-  };
-}
-// a relay's (a New API site's) own daily check-in, with its balance's
-// access token (dsl_492); its card says it only while it is on
-function relayCheckin(id, name) {
-  const on = t("On: magpie checks {name}'s accounts in on its site once a day, with the access token saved for its balance. Click to turn it off.", { name });
-  return { plugin: id, relay: 1, api: "relay-checkin", say: t("{name}'s daily check-in, as checking in on its site does", { name }), on, off: on };
-}
-const PLUGIN_CHECKIN_INHERITS = {
-  workbuddy: "workbuddyCheckin", "trae-cn": "traeCheckin",
-  "minimax-code": "minimaxCheckin", "minimax-code-global": "minimaxCheckin",
-  qoder: "qoderCheckin", "qoder-cn": "qoderCheckin",
-};
-function pluginCheckinOn(id) {
-  // /api/state carries the saved map, without /api/settings's plugin list.
-  // An explicit false must win over the list's inherited vendor default,
-  // and with neither the built-in's own switch is that default (#1912).
-  const prefs = state.settings;
-  const own = prefs?.pluginCheckins?.[id] ?? prefs?.checkinPlugins?.find((p) => p.id === id)?.on;
-  if (own !== undefined) return !!own;
-  const inherits = Object.hasOwn(PLUGIN_CHECKIN_INHERITS, id) ? PLUGIN_CHECKIN_INHERITS[id] : "";
-  return !!(inherits && prefs?.[inherits]);
-}
-function checkinRow(q, first, subs) {
-  const by = q.checkinBy || "";
-  const vendor = by.startsWith("plugin:") ? pluginCheckin(by.slice(7), q.name || by.slice(7)) : by.startsWith("relay:") ? relayCheckin(by.slice(6), q.name) : CHECKINS[by] || CHECKINS[""];
-  const s = state.settings, on = vendor.relay ? !!s?.relayCheckins?.[vendor.plugin] : vendor.plugin ? pluginCheckinOn(vendor.plugin) : !!s?.[vendor.pref];
-  const r = q.checkin;
-  const today = wbToday();
-  // a reason an earlier card of the vendor's says is in the tooltip only
-  // (leeoswald368: many Qoder accounts, one long reason each)
-  const reason = r?.msg && subs.find((x) => (x.checkinBy || "") === by && x.checkin?.day === today && x.checkin.msg === r.msg) === q ? r.msg : "";
-  const msg = reason ? " · " + reason : "";
-  const row = el("div", "wb-checkin");
-  row.dataset.feature = "warmups";
-  let kind = "", text;
-  const last = r && r.day !== today && (r.outcome === "claimed" || r.outcome === "done") ? t("last checked in {day}", { day: r.day }) : "";
-  if (r && r.day === today) {
-    switch (r.outcome) {
-      case "claimed":
-      case "done":
-        if (r.again) {
-          // "already in" before noon with no claim magpie saw: maybe the
-          // vendor's day before, so not shown as today's (#3326)
-          kind = "wait";
-          text = t("{name} says already checked in; its day may not have turned yet, so magpie asks again later", { name: checkinVendorName(r, q.name) });
-          break;
-        }
-        kind = "ok";
-        text = t("Checked in today") + (r.credit ? " +" + r.credit : "") + (r.streak ? " · " + t("{n}-day streak", { n: r.streak }) : "");
-        break;
-      case "ineligible":
-      case "inactive":
-        if (pluginCheckinPending(q)) {
-          kind = "wait";
-          text = reason || t("magpie asks again later");
-        } else {
-          text = t(r.outcome === "inactive" ? "No check-in event now" : "Not eligible for the daily check-in") + msg + (r.again ? " · " + t("magpie asks again later") : "");
-        }
-        if (r.msg) row.dataset.why = "";
-        break;
-      case "captcha":
-        // the vendor wants a captcha, which magpie never solves
-        text = captchaSaid(by, reason);
-        break;
-      case "action_required":
-        // something to claim only the user can finish on the vendor's
-        // page (#9960): not claimed, not failed; Check in now stays
-        kind = "wait";
-        text = t("Needs your action") + msg;
-        if (r.msg) row.dataset.why = "";
-        break;
-      case "own-app":
-        // to be done in the vendor's own app, not tried again today;
-        // Trae CN's 9074 (#808) says Trae refused it, which is what is
-        // known, not that only its app is paid (#1920)
-        text = r.by === "trae"
-          ? t("Trae CN refused this check-in (9074: too many taking part); check in in the Trae CN app")
-          : t("{name} only gives check-in credits to its own app; check in in the {name} app", { name: checkinVendorName(r, q.name) });
-        break;
-      default:
-        kind = "bad";
-        // why, in the row: a reason only in the tooltip read as no reason (#808)
-        text = t(on ? "Check-in failed; magpie tries again later" : "Check-in failed") + msg;
-    }
-  } else if (q.checkinOff) {
-    // left out on its own in Settings (#1902)
-    text = [t("Auto check-in is off for this account"), last].filter(Boolean).join(" · ");
-  } else {
-    kind = on ? "wait" : "";
-    const own = s?.checkinAtOf?.[by || "workbuddy"] || s?.checkinAt;
-    const at = on && own ? t("checks in from {at}", { at: own }) : "";
-    text = [t(on ? "Not checked in yet today" : "Auto check-in is off"), at, last].filter(Boolean).join(" · ");
-  }
-  row.dataset.state = kind || "none";
-  const say = el("span", "ci-say");
-  say.append(el("i", "ci-dot" + (kind ? " " + kind : "")), el("span", "", text));
-  say.title = [t(vendor.say), r?.msg].filter(Boolean).join("\n");
-  row.append(say);
-  // the week before today, when a day before it is known (checkindays.js)
-  if (r && (r.day && r.day < today || r.past?.length)) modDraw("checkinDays", () => import("./checkindays.js"), () => checkinDays(row, say, q, kind, today));
-  if (!first) return row;
-  const auto = el("button", "text ci-auto" + (on ? " on" : ""), t("Auto check-in"));
-  auto.type = "button";
-  auto.setAttribute("aria-pressed", String(on));
-  auto.title = t(on ? vendor.on : vendor.off);
-  auto.onclick = async (e) => {
-    e.stopPropagation();
-    auto.disabled = true;
-    try {
-      prefs = await writingPrefs(api("settings/" + vendor.api, vendor.plugin ? { provider: vendor.plugin, on: !on } : { on: !on }));
-      state.settings = prefs;
-      status(t(on ? "Daily check-in turned off" : "Daily check-in turned on; magpie checks in within a few minutes"), "ok");
-      renderQuotas();
-    } catch (err) {
-      auto.disabled = false;
-      statusErr(err);
-    }
-  };
-  row.append(auto);
-  const due = subs.filter((x) => (x.checkinBy || "") === by && checkinDue(x, today));
-  if (due.length) {
-    const now = el("button", "text ci-now", t("Check in now"));
-    now.type = "button";
-    now.title = t("Check in now for the accounts not checked in today");
-    now.onclick = async (e) => {
-      e.stopPropagation();
-      now.disabled = true;
-      now.classList.add("busy");
-      try {
-        const rs = await api("usage/" + vendor.api, vendor.plugin ? { provider: vendor.plugin } : {});
-        const said = checkinPressSaid(rs);
-        status(said.text, said.bad ? "err" : "ok");
-      } catch (err) {
-        statusErr(err);
-      }
-      loadQuotas();
-    };
-    row.append(now);
-  }
-  return row;
-}
-
-function pluginCheckinPending(x) {
-  return x.checkinBy?.startsWith("plugin:") && x.checkin?.outcome === "inactive" && !!x.checkin.until;
-}
-
-function checkinDue(x, today = wbToday()) {
-  if (x.checkins && !x.checkinOff && pluginCheckinPending(x)) return true;
-  const later = /^(plugin:)?qoder(-cn)?$/.test(x.checkinBy || "");
-  // an action_required is asked again by hand once the user has acted (#9960)
-  return x.checkins && !x.checkinOff && !(x.checkin?.day === today && x.checkin.outcome !== "failed" && x.checkin.outcome !== "action_required" && !x.checkin.again && !(later && x.checkin.outcome === "inactive"));
-}
-
-function checkinVendorName(r, fallback) {
-  return r?.vendor || { trae: "Trae CN", minimax: "MiniMax Code", qoder: "Qoder", "": "WorkBuddy" }[r?.by || ""] || fallback || "";
-}
-
-// wbToday is today as WorkBuddy's check-in counts it, a Beijing day
-function wbToday() {
-  return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 }
 
 // askReset: a Codex reset's confirmation, in resetask.js, loaded when asked
@@ -18989,7 +18720,6 @@ function ledRankEdges(box) {
 let quotaFocus = ""; // pending provider/account card requested by the menu bar
 let quotaFlashed = ""; // the last one brought into sight
 let quotaFocusUntil = 0; // expire before a late quota response can move the reader
-let sessions = null; // { sessions, terminal, dirs }
 function fmtBytes(n) {
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -19410,12 +19140,8 @@ const DISCORD_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="curre
 // PROV_PREFS: a subscription's warm-up, check-in and resets, lists kept
 // in #provPrefRows, shown in its provider's editor (the owner, 11-07)
 const PROV_PREFS = {
-  codex: ["codexResetList", "codexWarmList"],
-  claude: ["claudeRunList", "claudeWarmList"],
-  workbuddy: ["wbList"],
-  "trae-cn": ["traeList"],
-  "minimax-code": ["minimaxList"], "minimax-code-global": ["minimaxList"],
-  qoder: ["qoderList"], "qoder-cn": ["qoderList"],
+  codex: ["codexResetList"],
+  claude: ["claudeRunList"],
 };
 // each list's label in the editor's Advanced (a warm-up's Warm up), the
 // plugins' check-ins under Check in
@@ -19423,17 +19149,15 @@ const PROV_PREF_LABEL = { codexResetList: "Resets", claudeRunList: "Claude reque
 let provPrefListEls = null, provPrefMount = null;
 // homeProvPrefRows: an editor's lists back in the page
 function homeProvPrefRows() {
-  const box = $("#provPrefRows"), plugins = $("#pluginCheckinList");
+  const box = $("#provPrefRows");
   provPrefListEls ||= [...box.children];
   for (const l of provPrefListEls) if (l.parentElement !== box) box.append(l);
-  for (const g of provPrefMount?.own || []) if (g.classList.contains("ci-plugin") && g.parentElement !== plugins) plugins.append(g);
 }
 function provPrefsOf(agent) {
   const lists = (PROV_PREFS[agent] || []).map((id) => $("#" + id));
-  const g = [...$("#pluginCheckinList").children].find((x) => x.dataset.provider === agent);
-  return g ? [...lists, g] : lists;
+  return lists;
 }
-const provPrefKey = (x) => x.classList.contains("ci-plugin") ? "ci-plugin" : x.id;
+const provPrefKey = (x) => x.id;
 // mountProvPrefs: the agent's lists into an editor's fields, each beside
 // its label, again after a draw; a field with nothing shown goes
 function mountProvPrefs(slots, agent) {
@@ -19451,21 +19175,17 @@ function mountProvPrefs(slots, agent) {
   // (egress.js; loaded with the rows it draws)
   if (agent === "claude") window.wayOutShown?.();
 }
-// provPrefsOn: the agent's warm-up or daily check-in is on
-const provPrefsOn = (a, s = prefs) => !!(a == "codex" ? s.codexWarmup || warmTimes(s.codexWarmAts, s.codexWarmAt).length
-  : a == "claude" ? s.claudeWarmup || warmTimes(s.claudeWarmAts, s.claudeWarmAt).length
-  : s.checkinPlugins?.find((p) => p.id == a)?.on ?? s[PLUGIN_CHECKIN_INHERITS[a]]);
 // provPrefsField: a subscription's warm-up, check-in and resets as the
 // editor's own fields, under Advanced (the owner, 11-09: a block of cards
 // under Routing took most of the editor)
 function provPrefsField(agent, opened) {
   // a gateway keeps them: they run on its own accounts (#1065)
-  if (!PROV_PREFS[agent] && !(prefs?.checkinPlugins || []).some((x) => x.id === agent) && prefs) return [];
-  const keys = [...(PROV_PREFS[agent] || []), "ci-plugin"];
+  if (!PROV_PREFS[agent]) return [];
+  const keys = PROV_PREFS[agent];
   const slots = keys.map((k) => {
     const slot = el("div", "prov-prefs");
     slot.dataset.list = k;
-    slot.fieldRow = field(t(PROV_PREF_LABEL[k] || (k.endsWith("WarmList") ? "Warm up" : "Check in")), slot);
+    slot.fieldRow = field(t(PROV_PREF_LABEL[k]), slot);
     for (const n of slot.fieldRow) n.hidden = true;
     slot.hidden = true;
     return slot;
@@ -19506,7 +19226,7 @@ function tabKeys(tabs, sel) {
 // Settings: a tab per part (#471), kept in the address (?tab=privacy) and
 // remembered; a part with no row here has none. A click leaves the page
 // where it is; picked in the sidebar, a part opens at its top (navSubs).
-const SET_TABS = ["general", "usage", "network", "models", "privacy", "otel", "sync", "plugins", "about"];
+const SET_TABS = ["general", "usage", "network", "models", "privacy", "sync", "plugins", "about"];
 let setTab = "general";
 try { const k = localStorage.getItem("magpie.settingsTab"); if (SET_TABS.includes(k)) setTab = k; } catch {}
 let setShown = setTab; // the part shown: the one picked, or the first there
@@ -19640,7 +19360,7 @@ function setPreload() {
   setHolds = [];
   let map = {};
   try { if (HTMLScriptElement.supports?.("importmap")) map = JSON.parse($('script[type="importmap"]')?.textContent || "{}").imports || {}; } catch {}
-  for (const n of "usefor appearance gatewaymodepref instancename navpages navorder guideback panelkey generalmore loginallow autoresetown acctfind warmnow checkinnow plugincheckins currencyprefs timezone alerts bark agentcompact proxies pluginproxy githubtoken visionpref videogen pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys updatesource ramuse clirow autobackup".split(" "))
+  for (const n of "usefor appearance gatewaymodepref instancename navpages navorder guideback panelkey generalmore loginallow autoresetown acctfind currencyprefs timezone alerts agentcompact proxies pluginproxy githubtoken visionpref pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys updatesource ramuse clirow autobackup".split(" "))
     document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", fetchPriority: "low", href: new URL(map[`./${n}.js`] || `./${n}.js`, location.href).href }));
 }
 async function setShow() {
@@ -19714,7 +19434,6 @@ function renderSettings() {
   $("#wslAgentsRow").hidden = !s.wsl;
   $("#wslAgentsSegs").replaceChildren(segs([["off", t("Off")], ["on", t("On")]], s.noWSLAgents ? "off" : "on",
     (v) => savePrefs({ ...keep, noWSLAgents: v === "off" })));
-  renderSessionTerminal(s, keep);
   // Omarchy's Bar icon row, drawn by baricon.js on Omarchy alone
   if (window.bootPrefs?.omarchy) modDraw("renderBarIcon", () => import("./baricon.js"), () => renderBarIcon());
   // what it does in its tooltip (#2120), and where the Mac lists it
@@ -19726,64 +19445,20 @@ function renderSettings() {
     prefWrite(api("settings/login", { on: v === "on" }))));
   modDraw("renderLoginAllow", () => import("./loginallow.js"), () => renderLoginAllow(s));
   homeProvPrefRows();
-  // A ChatGPT account's next window started as soon as the last resets,
-  // and a Claude account's through Claude Code. Not an agy CLI account's:
-  // a request only to start a window is one agy's own users never send
-  // (xuanwo on X)
-  for (const [id, key, sub, warmed] of [["warm", "codexWarmup", "One tiny request starts the next window at once", s.codexWarmed],
-    ["claudeWarm", "claudeWarmup", "One tiny request through Claude Code (Haiku) starts the next window at once", s.claudeWarmed]]) {
-    $(`#${id}Segs`).replaceChildren(segs([["off", t("Off")], ["week", t("Weekly")], ["all", t("Weekly and 5-hour")]],
-      s[key] || "off", (v) => savePrefs({ ...keep, [key]: v === "off" ? "" : v })));
-    $(`#${id}Sub`).textContent = t(sub) + (warmed ? " · " + t("last started {when}", { when: syncWhen(warmed) }) : "");
-  }
-  // and the 5-hour windows started at times of day, so they line up with
-  // it, drawn by autoresetown.js
-  modDraw("renderWarmAt", () => import("./autoresetown.js"), () => {
-    renderWarmQuiet(s);
-    renderWarmAt($("#warmAtSegs"), $("#warmAtSub"), warmTimes(s.codexWarmAts, s.codexWarmAt), s.codexWarmup, "",
-      (v) => savePrefs({ ...keep, codexWarmAts: v, codexWarmAt: v[0] || "" }));
-    renderWarmAt($("#claudeWarmAtSegs"), $("#claudeWarmAtSub"), warmTimes(s.claudeWarmAts, s.claudeWarmAt), s.claudeWarmup, t("Sent through Claude Code."),
-      (v) => savePrefs({ ...keep, claudeWarmAts: v, claudeWarmAt: v[0] || "" }));
-  });
-  renderAutoResetOwn(s); // and each account's own warm-up time
-  // Warm up now, drawn by warmnow.js
-  modDraw("renderWarmNow", () => import("./warmnow.js"), () => (renderWarmNow("codex", s.codexUsers, "#warmNowRow"), renderWarmNow("claude", s.claudeUsers, "#claudeWarmNowRow")));
-  // each built-in vendor's daily check-in, shown while one of its
-  // accounts is signed in (#694, #811): its switch, how each account went,
-  // and under it each account's own (#1902)
-  for (const [id, k, say, as] of [
-    ["wb", "workbuddy", t("Claims each signed-in China account's check-in credits once a day"), t("As checking in from WorkBuddy itself does")],
-    ["trae", "trae", t("Claims each signed-in Trae CN account's check-in credits once a day"), t("As checking in from Trae itself does")],
-    ["minimax", "minimax", t("Claims each signed-in MiniMax Code account's check-in credits once a day"), t("As checking in from MiniMax Code itself does")],
-    ["qoder", "qoder", t("Claims each signed-in Qoder account's daily credits once a day"), t("As claiming the daily credits in Qoder does")]]) {
-    const on = k + "Checkin", sub = $(`#${id}CheckinSub`), list = $(`#${id}List`);
-    list.hidden = !s[k] && !s[on];
-    $(`#${id}CheckinSegs`).replaceChildren(segs([["off", t("Off")], ["on", t("On")]], s[on] ? "on" : "off", (v) => savePrefs({ ...keep, [on]: v === "on" })));
-    // and how each account went, said by checkinnow.js
-    sub.textContent = say;
-    modDraw("ciLines", () => import("./checkinnow.js"), () => (sub.textContent = [say, ...ciLines(s[on + "s"])].filter(Boolean).join(" · ")));
-    sub.title = as;
-    list.querySelectorAll(".ci-acct, .ci-now-row, .ci-all-row, .ci-at-row").forEach((x) => x.remove());
-    list.append(...checkinAtRow(s, s[on]), ...checkinAccountRows(s, id === "wb" ? "" : id), ...checkinNowRow(s, id === "wb" ? "" : id));
-  }
-  // and the plugins that check in themselves, a group each
-  modDraw("renderPluginCheckins", () => import("./plugincheckins.js"), () => renderPluginCheckins(s));
+  renderAutoResetOwn(s);
   renderTrayUsage(s, keep);
   renderProxy(s, keep);
   modDraw("renderSavedProxies", () => import("./proxies.js"), () => renderSavedProxies(s));
   modDraw("renderGitHubToken", () => import("./githubtoken.js"), () => renderGitHubToken(s));
   modDraw("renderImages", () => import("./visionpref.js"), () => renderImages(s, keep));
-  renderSearch(s, keep);
   modDraw("pipeCheckFill", () => import("./pipecheck.js"), () => pipeCheckFill());
   renderReplies(s, keep);
   modDraw("renderDisabledModels", () => import("./disabledmodels.js"), () => renderDisabledModels(s));
   modDraw("translateFill", () => import("./translatemodel.js"), () => translateFill($("#modelsMoreList"), s, keep));
   renderRedact(s, keep);
+  renderSessionReads(s);
   modDraw("renderDiscovery", () => import("./accountdiscovery.js"), () => renderDiscovery(s, keep));
   modDraw("renderSkillCheck", () => import("./skillcheckpref.js"), () => renderSkillCheck(s, keep));
-  renderSessionReads(s);
-  renderGatewayKeep(s, keep);
-  renderOTel(s, keep);
   renderPort(s);
   renderBareIds(s);
   renderLAN(s);
@@ -19995,14 +19670,13 @@ async function renderSync(v) {
   };
   const btn = (label, fn, cls = "text") => { const b = el("button", cls, label); b.onclick = fn; return b; };
   const toggle = (id) => () => { syncOpen = syncOpen === id ? "" : id; renderSync(); };
-  const parts = window.syncParts = (ps) => ps.map((p) => t({ providers: "providers", settings: "settings", profiles: "profiles", agents: "agents' models", library: "library", memory: "memory", usage: "usage", signins: "sign-ins", agentfiles: "agents' settings", artifacts: "Artifacts" }[p])).join(t(", "));
+  const parts = window.syncParts = (ps) => ps.map((p) => t({ providers: "providers", settings: "settings", profiles: "profiles", agents: "agents' models", library: "library", memory: "memory", usage: "usage", signins: "sign-ins", agentfiles: "agents' settings" }[p])).join(t(", "));
 
   // off: what it would keep the same, from the view's toggles (none: all on)
   const goes = ["settings", "profiles", "agents", "library", "memory"].filter((p) => v[p] !== false);
   if (v.usage) goes.push("usage");
   if (v.signIns) goes.push("signins");
   if (v.agentFiles) goes.push("agentfiles");
-  if (v.artifacts) goes.push("artifacts");
   const provs = v.providers === false ? [] : [t(v.keys === false ? "providers without their API keys" : "providers with their API keys")];
   let line = t("Keeps {parts} the same on every computer", { parts: [...provs, parts(goes)].filter(Boolean).join(t(", ")) });
   const s3 = v.on && v.kind === "s3";
@@ -20510,9 +20184,6 @@ function proxyRow(s, keep, o) {
 
 // warmTimes is a daily warm-up's times of day as settings keep them: the
 // list, else the one time a settings file from before it has.
-function warmTimes(ats, at) {
-  return Array.isArray(ats) ? ats : at ? [at] : [];
-}
 
 // Codex's auto-use rows and each account's own warm-up time, drawn by autoresetown.js
 function renderAutoResetOwn(s) {
@@ -21335,45 +21006,6 @@ async function renderUpdate(r, u) {
 
 // ciRow is a check-in row of Settings drawn by checkinnow.js's fill f,
 // hidden until that file is in
-function ciRow(cls, f, ...a) {
-  const row = el("div", "row pref " + cls);
-  if (window[f]) window[f](row, ...a);
-  else { row.hidden = true; import("./checkinnow.js").then(() => window[f](row, ...a), () => {}); }
-  return row;
-}
-
-// the time of day every daily check-in asks from (times_ang on X), and
-// with by, that check-in's own (dsl_492)
-function checkinAtRow(s, on, by) {
-  return on ? [ciRow("ci-at-row", "ciAtFill", s), ...by ? [ciRow("ci-own-at", "ciOwnAtFill", s, by)] : []] : [];
-}
-
-// one account's Check in now (xiaowu_95660), and whether Check in all
-// takes the vendor in (#9907)
-function checkinNowRow(s, by) {
-  return (s.checkinAccounts || []).some((a) => (a.by || "") === by) ? [ciRow("ci-all-row", "ciAllFill", s, by), ciRow("warm-now ci-now-row", "ciNowFill", s, by)] : [];
-}
-
-// checkinAccountRows: an Off/On row per account under vendor by's Daily
-// check-in when it has two or more (#1902, magicLaLa)
-function checkinAccountRows(s, by) {
-  const accts = (s.checkinAccounts || []).filter((a) => (a.by || "") === by);
-  return accts.length < 2 ? [] : accts.map((a) => ciRow("ci-acct", "ciAcctRowFill", a));
-}
-
-// captchaSaid: a captcha the vendor asks for, with user's name when given.
-// A plugin's message says where to answer it, and it stands for magpie's
-// "in its own app" (plugins#2220: raccoon names its client and web page
-// and the day's deadline; bailucode its portal). A relay's is the site's
-// own refusal, said after magpie's sentence; with none, the sentence alone.
-function captchaSaid(by, msg, user) {
-  const why = msg?.trim(), own = why && by?.startsWith("plugin:");
-  return t(user == null ? own ? "Asks for a captcha" : "Asks for a captcha; check in in its own app"
-    : own ? "{user} is asked for a captcha" : "{user} is asked for a captcha; check in in the app", { user }) + (why ? " · " + why : "");
-}
-
-// dockChoice is Show in Dock's choice in s: With window unless Show or Hide
-// was chosen (inDock in app.go), so the window is in Command-Tab by default.
 function dockChoice(s) {
   return s.dock ? "on" : s.dockNever ? "off" : "window";
 }
@@ -21382,17 +21014,15 @@ function dockChoice(s) {
 function prefsKeep(s) {
   return { theme: s.theme, accent: s.accent || "", colorblind: !!s.colorblind, reduceMotion: !!s.reduceMotion, noBird: !!s.noBird, lang: s.lang, tray: s.tray, dock: !!s.dock, dockWindow: !!s.dockWindow, dockNever: !!s.dockNever, lightweight: s.lightweight, keepAwake: !!s.keepAwake, keepAwakeDisplay: !!s.keepAwakeDisplay, noWSLAgents: !!s.noWSLAgents, quitNoAsk: !!s.quitNoAsk, restoreOnQuit: !!s.restoreOnQuit, proxy: s.proxy || "", pluginProxy: s.pluginProxy || "", updateProxy: s.updateProxy || "", updateSource: s.updateSource || "",
     sessionTerminal: s.sessionTerminal || "",
+    signInLinkOnly: !!s.signInLinkOnly, skillCheckOff: !!s.skillCheckOff,
     uiFont: s.uiFont || null, codeFont: s.codeFont || null, fallbackFont: s.fallbackFont || "",
-    otel: s.otel || {},
     trayUsages: s.trayUsages || [],
-    redact: !!s.redact, redactPersonal: !!s.redactPersonal, redactKinds: s.redactKinds || {}, redactWords: s.redactWords || [], redactWordsAnyCase: !!s.redactWordsAnyCase, redactWordsWhole: !!s.redactWordsWhole, redactShape: !!s.redactShape, redactImagesOff: !!s.redactImagesOff, redactImagesStrict: !!s.redactImagesStrict, codexWarmup: s.codexWarmup || "",
-    claudeWarmup: s.claudeWarmup || "", codexWarmAt: s.codexWarmAt || "", claudeWarmAt: s.claudeWarmAt || "",
-    codexWarmAts: warmTimes(s.codexWarmAts, s.codexWarmAt), claudeWarmAts: warmTimes(s.claudeWarmAts, s.claudeWarmAt), codexWarmQuiet: s.codexWarmQuiet || "", claudeWarmQuiet: s.claudeWarmQuiet || "", workbuddyCheckin: !!s.workbuddyCheckin, traeCheckin: !!s.traeCheckin, minimaxCheckin: !!s.minimaxCheckin, qoderCheckin: !!s.qoderCheckin, checkinAt: s.checkinAt || "", noStats: !!s.noStats, noUsageStats: !!s.noUsageStats, signInLinkOnly: !!s.signInLinkOnly, skillCheckOff: !!s.skillCheckOff,
+    redact: !!s.redact, redactPersonal: !!s.redactPersonal, redactKinds: s.redactKinds || {}, redactWords: s.redactWords || [], redactWordsAnyCase: !!s.redactWordsAnyCase, redactWordsWhole: !!s.redactWordsWhole, redactShape: !!s.redactShape, redactImagesOff: !!s.redactImagesOff, redactImagesStrict: !!s.redactImagesStrict,
     replyModel: s.replyModel || "", noLoopGuard: !!s.noLoopGuard, claudeLeanPrompt: !!s.claudeLeanPrompt, claudeNoExtraUsage: !!s.claudeNoExtraUsage, claudeRegionHold: !!s.claudeRegionHold, claudeWaysOut: s.claudeWaysOut || [], claudePrintMode: !!s.claudePrintMode, refusalRetries: s.refusalRetries ?? null, retryAfterCap: s.retryAfterCap ?? null, keepHeldAfter: s.keepHeldAfter ?? null, retryCount: s.retryCount ?? null, retryCodes: s.retryCodes || "", passCodes: s.passCodes || "",
     noUpdatePill: !!s.noUpdatePill, whatsNew: s.whatsNew || "", noWhatsNew: !!s.noWhatsNew, noAutoUpdate: !!s.noAutoUpdate, updateEvery: s.updateEvery || 360, autoRestart: !!s.autoRestart, noAutoDownload: !!s.noAutoDownload, updateChannel: s.updateChannel || "",
-    trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayNoActivity: !!s.trayNoActivity, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, vision: s.vision || "", visionEffort: s.visionEffort || "", searcherEffort: s.searcherEffort || "", imageGen: s.imageGen || "", videoGen: s.videoGen || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", imageTimeout: s.imageTimeout || 0, classifyTimeout: s.classifyTimeout || 0, searcher: s.searcher || "", searchFirst: s.searchFirst || "", currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
+    trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayNoActivity: !!s.trayNoActivity, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, vision: s.vision || "", visionEffort: s.visionEffort || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", classifyTimeout: s.classifyTimeout || 0, currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
     chineseUnits: !!s.chineseUnits, inUncached: !!s.inUncached, cardHide: s.cardHide || [], cardColumns: s.cardColumns || 0, dayStart: s.dayStart || 0, usageAlert: s.usageAlert || 0, balanceAlert: s.balanceAlert || 0, resetReminder: s.resetReminder || 0,
-    turnDoneAlert: s.turnDoneAlert || 0, maskAlert: !!s.maskAlert, checkinAlertOff: !!s.checkinAlertOff };
+    turnDoneAlert: s.turnDoneAlert || 0, maskAlert: !!s.maskAlert };
 }
 
 // savePrefs sends what the page was drawn with (prefsBase) and the choice
@@ -22411,7 +22041,7 @@ function tabOf(v) { return magpie.page(v)?.under || v; }
 // (app.css), Routing's for its groups and Library's for Artifacts
 function markNav(v) {
   v = tabOf(v);
-  const tab = sideNav() ? v : { groups: "routing", artifacts: "library" }[v] || v;
+  const tab = sideNav() ? v : { groups: "routing" }[v] || v;
   for (const b of $("#nav").querySelectorAll("button[data-view]")) {
     const on = b.dataset.view === tab;
     b.classList.toggle("on", on);
@@ -22644,7 +22274,6 @@ function navSubs() {
         s.title = t("Newer versions of your plugins are out: update them under Installed");
         s.append(up);
       } else if (n) s.append(el("em", "", n));
-      window.navSubNew?.(b, s);
       // the selection goes as the finger comes down, as iOS's does
       s.onpointerdown = (e) => { if (e.button === 0) navSubGlide(box, s); };
       s.onpointercancel = () => navSubGlide(box, box.querySelector(".nav-s.cur"));
@@ -23469,3 +23098,58 @@ if (mode === "window" && params.get("import")) {
 const askAt = mode === "window" && { quit: askQuit, update: askUpdate }[params.get("ask")];
 if (askAt) { params.delete("ask"); history.replaceState(null, "", "?" + params); askAt(); }
 if (mode === "window" && params.get("view") === "providers" && params.get("edit")) editing = params.get("edit");
+
+let sessionReads = null; // /api/usage/history, as last read
+let sessionReadsSeq = 0;
+function renderSessionReads(s) {
+  const box = $("#sessionReadsList");
+  const r = sessionReads || { asked: !!s?.sessionReads?.asked, all: !!s?.sessionReads?.all, found: [] };
+  // gateway mode reads no agent's session history here, whatever these
+  // say (ownSessionsOff), so they are left out
+  const gw = !!(s?.gatewayOn || r.gateway);
+  box.hidden = gw;
+  box.previousElementSibling.hidden = gw;
+  if (gw) return;
+  const save = (body) => {
+    const n = ++sessionReadsSeq;
+    writingPrefs(api("usage/history", body))
+      .then((got) => { if (n === sessionReadsSeq) { sessionReads = got; renderSessionReads(prefs); } })
+      .catch((e) => { status(t(e.message), "err"); renderSessionReads(prefs); });
+  };
+  const row = (name, sub, on, fn) => {
+    const rw = el("div", "row pref");
+    const who = el("div", "who");
+    who.append(el("div", "name", name));
+    if (sub) who.append(el("div", "sub", sub));
+    const val = el("div", "val");
+    val.append(segs([["off", t("Off")], ["on", t("On")]], on ? "on" : "off", (v) => {
+      if ((v === "on") !== on) fn(v === "on");
+    }));
+    rw.append(who, val);
+    return rw;
+  };
+  const rows = [row(t("Agents found later"), t("Read the session history of an agent with no row here, one installed later too. Off, magpie reads only the agents turned on below; what its gateway served is counted either way"),
+    r.asked && r.all, (on) => {
+      // the agents with a row keep what their rows show
+      const agents = {};
+      for (const a of r.found || []) agents[a.agent] = !!a.on;
+      save(Object.keys(agents).length ? { all: on, agents } : { all: on });
+    })];
+  for (const a of r.found || []) {
+    const rw = row(a.name, "", a.on, (on) => save({ agents: { [a.agent]: on } }));
+    rw.dataset.agent = a.agent;
+    rows.push(rw);
+  }
+  // a row lit by a link (openSettingsAt) keeps its light through the read
+  const lit = [...box.children].findIndex((e) => e.classList.contains("flash"));
+  box.replaceChildren(...rows);
+  if (lit >= 0) rows[lit]?.classList.add("flash");
+}
+function loadSessionReads() {
+  const n = ++sessionReadsSeq;
+  api("usage/history").then((got) => {
+    if (n !== sessionReadsSeq) return;
+    sessionReads = got;
+    renderSessionReads(prefs);
+  }).catch(() => {}); // the row drawn from the settings stays
+}

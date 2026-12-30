@@ -88,7 +88,7 @@ func TestCodexSubagentDetailsReachSessionAPIs(t *testing.T) {
 	writeCodexDetailsAPIRollout(t, codex, "child-a", now, childMeta, turn, usage)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	request := func(path string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -103,7 +103,7 @@ func TestCodexSubagentDetailsReachSessionAPIs(t *testing.T) {
 	var listed struct {
 		Sessions []sessions.Session `json:"sessions"`
 	}
-	if err := json.Unmarshal(request("/api/sessions").Body.Bytes(), &listed); err != nil {
+	if err := json.Unmarshal(request("/api/usage/sessions").Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
 	assertDetails := func(s sessions.Session, where string) {
@@ -121,27 +121,8 @@ func TestCodexSubagentDetailsReachSessionAPIs(t *testing.T) {
 	}
 	assertDetails(child, "list")
 
-	var one sessions.Session
-	if err := json.Unmarshal(request("/api/sessions/one?key=codex:child-a").Body.Bytes(), &one); err != nil {
-		t.Fatal(err)
-	}
-	assertDetails(one, "one")
-
-	var managed struct {
-		Sessions []sessions.Managed `json:"sessions"`
-	}
-	if err := json.Unmarshal(request("/api/sessions/manage?agent=codex").Body.Bytes(), &managed); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range managed.Sessions {
-		if row.Agent == "codex" && row.ID == "child-a" {
-			assertDetails(row.Session, "manage")
-			child = row.Session
-		}
-	}
-
 	var overview sessions.Overview
-	if err := json.Unmarshal(request("/api/sessions/overview?days=7&agent=codex").Body.Bytes(), &overview); err != nil {
+	if err := json.Unmarshal(request("/api/usage/sessions/overview?days=7&agent=codex").Body.Bytes(), &overview); err != nil {
 		t.Fatal(err)
 	}
 	for _, summary := range overview.Top["tokens"] {

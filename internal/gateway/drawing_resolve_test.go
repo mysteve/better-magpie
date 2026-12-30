@@ -34,7 +34,6 @@ func TestDrawingResolvesLiveImageModels(t *testing.T) {
 		}
 	}
 	st := settings.Load()
-	st.ImageGen = "relay/gpt-image-2.5-flare"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +53,7 @@ func TestDrawingResolvesLiveImageModels(t *testing.T) {
 		})
 	}
 	code, answer, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
-	if code != 200 || answer.Model != st.ImageGen {
+	if code != 200 || answer.Model != AutoDrawer() {
 		t.Fatalf("default: %d %s", code, raw)
 	}
 	before := len(e.got("/v1/images/generations"))
@@ -62,17 +61,12 @@ func TestDrawingResolvesLiveImageModels(t *testing.T) {
 	if code != 404 || len(e.got("/v1/images/generations")) != before {
 		t.Fatalf("unknown model: %d %s", code, raw)
 	}
-	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
 	code, _, raw = postImages(t, s, "/v1/images/generations", "application/json", `{"model":"gpt-image-2","prompt":"a magpie"}`)
 	if code != 200 {
 		t.Fatalf("explicit model with default off: %d %s", code, raw)
-	}
-	code, _, raw = postImages(t, s, "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
-	if code != 400 {
-		t.Fatalf("default off: %d %s", code, raw)
 	}
 	image := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
 	code, _, raw = postImages(t, s, "/v1/images/edits", "application/json",
@@ -223,7 +217,6 @@ func TestCodexNativeDrawsItsOwnModelOnANamespacedRelay(t *testing.T) {
 	fresh(t)
 	relay := drawingRelay(t, "relay", "openai/gpt-image-2.5-flare")
 	st := settings.Load()
-	st.ImageGen = "relay/openai/gpt-image-2.5-flare"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +258,6 @@ func TestCodexNativeDrawsItsOwnModelOnARelay(t *testing.T) {
 	fresh(t)
 	relay := drawingRelay(t, "relay", "gpt-image-2.5-flare")
 	st := settings.Load()
-	st.ImageGen = "relay/gpt-image-2.5-flare"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}

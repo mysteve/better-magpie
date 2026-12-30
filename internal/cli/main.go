@@ -31,7 +31,6 @@ import (
 	"github.com/yetone/magpie/internal/fasttools"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/groupshare"
-	"github.com/yetone/magpie/internal/imagemcp"
 	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/notices"
@@ -42,7 +41,6 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/skydive"
 	"github.com/yetone/magpie/internal/termsafe"
 	"github.com/yetone/magpie/internal/tuitools"
 	// the settings MCP server's tools (gateway.SettingsMCP)
@@ -122,7 +120,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie drive [on [folder=…]|set k=v…|now|off]      the same in Google Drive, signed in with Google (magpie drive help)
 
   magpie library [sync|instructions|mcp|skill]   the instructions, MCP servers and skills written into every agent (magpie library help)
-  magpie artifacts [open <id>|delete <id>] [--json]   the pages agents published through Magpie Artifacts, as Work › Artifacts lists them
 
   magpie providers                list your providers: host, key, models, who uses them
   magpie presets                  the vendors magpie knows: add one with just a key
@@ -138,7 +135,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie visible [<agent> <family|provider|group>,… | all | --only-picked | --show-new | --provider-picks]
                                   which models an agent is shown: families (magpie provider/group set <id> family=…),
                                   or only the models ticked for it, a new one off until it is ticked
-  magpie search [add <api> <key>|rm <api>]   Tavily, Brave, Exa, Firecrawl, You.com, DeepSeek, Ollama, Doubao Search (Volcengine), Yuanbao Search (Tencent Cloud), TinyFish, Jina, Context.dev, Keenable or SearXNG for web search when no provider can search
   magpie groups                   routing groups: several models agents pick as one, group/<id>
   magpie group add <name> models=<m1>,<m2> [routing=smart|order|rotate|usage|pace|weight|free|fast|cheap|drain|pace-drain|expiring|free-cheap|fit] [stays=auto|session|turn|off]
   magpie group <id> | set <id> k=v… | rm <id>   show, change or remove one (magpie group help for more)
@@ -155,7 +151,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie accounts switch <agent> <email|name>   sign the agent in to another of them, by its email or the name you gave it
   magpie accounts switch <claude|codex> next   to the next account in order with room, or the one with the most left
   magpie accounts refresh         renew the saved ChatGPT and Claude sign-ins now (the gateway does it every 8 days)
-  magpie accounts checkin         WorkBuddy's daily check-in (签到) for each WorkBuddy account, now (Settings can do it daily)
   magpie accounts project <gemini|antigravity> <email> <project>   the Google Cloud project a Google account's requests go to
   magpie accounts alias <agent> <email> [<name>|--clear]   a name of your own for an account, shown on its card, in the menu bar and in magpie quota
   magpie accounts switch-only codex [on|off]   only switch Codex's own sign-in to an account with room; its requests go straight to OpenAI, never through magpie
@@ -209,7 +204,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie gateway-key levels <id> [<lowest> <highest>|any]   the thinking levels a key's requests go at, any for an open end; one above the highest goes at the highest, one below the lowest at the lowest
   magpie gateway-key concurrency <id> [<n>|off] [no-queue|queue]   at most n of a key's requests at once; the rest wait their turn, or with no-queue are turned away at once
   magpie gateway-key sessions <id> [<n>|off]   at most n of a key's conversations at once; a new one past them is turned away until one has been idle 30 minutes
-  magpie gateway-key skydive <id> [<minutes>|off]   how many minutes a day a key's Skydive sessions may go on; a key with a token or cost limit has none until it is given some
   magpie gateway-key mcp <id> [all|none|<server>|<server>/<tool> ...]   the MCP servers and tools a key may use
   magpie gateway-key key-group <id> [<name>|none]   put a key in a group: the keys of a group share their models, accounts, MCP servers, limits and request settings, and each counts its own usage
   magpie gateway-key access <id> [read-only|full]   read-only: the key reads quotas and usage (GET /, /v1/magpie/quotas, /v1/magpie/usage) and uses no model, MCP server or write
@@ -223,7 +217,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie gateway-key issuer <id> [on|off]   let a key issue short-lived keys under itself (POST /v1/magpie/keys with it), each held to its models, accounts, limits and life
   magpie gateway-key oidc add --key <id> --repo owner/name [--ref refs/heads/main] [--environment name] [--claim name=value]… [--ttl 1h] [--issuer URL] [--audience aud]
                                          let a CI job's OIDC token (GitHub Actions by default) be traded for a key issued under <id> (POST /v1/magpie/keys/oidc); oidc list | remove <rule id>
-  magpie mcp image                the image and video generation MCP server an agent is given from the library (stdio)
   magpie fast-tools mcp|session-start   what Antigravity's fast-tools plugin starts (magpie agy fasttools on): batched search, reads, edits and checks (stdio MCP), and the workspace snapshot hook
   magpie tools [<name>]           the tools magpie's MCP servers give agents (images, vision, web search, plugins'), with their parameters
   magpie tool <name> [--<param> <value>…] [<words>] [-o <file|folder>] [--json]   call one through the running magpie; an image or video it makes is saved
@@ -233,13 +226,8 @@ const usage = `magpie — one place to pick every agent's model
   magpie usage [--csv] --last <dur>|--days <n>   the same for a window ending now (24h, 90m, 1.5 days), not from a midnight
   magpie route <route id> [--json] [--accounts]
                                   why a request went where it did: who it could go to and in what order, each try and rest, where the time went
-  magpie sessions [--model <m>] [--folder <f>] [--json]   the latest Claude Code, Codex, OpenCode and Pi sessions, with what each cost
-  magpie sessions --days N|today|all [--model <m>] [--folder <f>] [--json]
                                   what every session spent, day by day, with the top models and folders (7 days)
-  magpie sessions read [on|off all|<agent>…]   which agents' session history magpie may read (none until allowed)
-  magpie sessions search <words…> [--agent <a>] [--days N|today|all] [--limit N] [--json]
                                   every agent's sessions that said those words, newest first, with where
-  magpie sessions show <agent:id> [--find <words>] [--from N] [--max-chars N] [--full] [--json]
                                   one session's conversation as text, from where the words were said;
                                   --full gives each message whole (cut at 8000 characters otherwise)
   magpie quota [<provider>] [--json]  what is left of every subscription, plan and key balance
@@ -295,11 +283,6 @@ func Main(v string) {
 		// internal: a run_code script, in a process of its own; it reads
 		// and writes no file of magpie's
 		os.Exit(coderun.Main())
-	}
-	if len(os.Args) > 1 && os.Args[1] == skydive.EngineCommand {
-		// internal: the engine of a Skydive session, which the app starts
-		// (skydive.Client). It needs none of magpie's files or settings
-		os.Exit(skydive.Main())
 	}
 	if len(os.Args) > 1 && os.Args[1] == tuihelper.Command {
 		// internal: a plugin's terminal for an agent's interactive mode. It
@@ -453,12 +436,6 @@ var startUp = func() {
 	// names it by the one it has now (#8934)
 	if err := provider.HealRenamed(); err != nil {
 		fmt.Fprintf(os.Stderr, "magpie: renamed providers: %v\n", err)
-	}
-	// Settings' search fetch, which turned DeepSeek's native web tools on
-	// before they had a switch of their own, turns that switch on once
-	// (#9689)
-	if _, err := provider.CarryNativeFetch(); err != nil {
-		fmt.Fprintf(os.Stderr, "magpie: DeepSeek web fetch: %v\n", err)
 	}
 	// the providers and settings read once for every agent's fields, which
 	// the moves below look at (a write among them reads them again)
@@ -629,20 +606,11 @@ func run(args []string) error {
 			if len(args) > 1 && args[1] == "browser" {
 				return browsermcp.Run(args[2:])
 			}
-			if len(args) > 1 && args[1] == "search" {
-				return browsermcp.RunSearch(args[2:])
-			}
 			if len(args) > 1 && args[1] == "vision" {
 				return browsermcp.RunVision(args[2:])
 			}
 			if len(args) > 1 && args[1] == "memory" {
 				return browsermcp.RunMemory(args[2:])
-			}
-			if len(args) > 1 && args[1] == "sessions" {
-				return browsermcp.RunSessions(args[2:])
-			}
-			if len(args) > 1 && args[1] == "artifacts" {
-				return browsermcp.RunArtifacts(args[2:])
 			}
 			if len(args) > 1 && args[1] == "settings" {
 				return browsermcp.RunSettings(args[2:])
@@ -653,7 +621,7 @@ func run(args []string) error {
 			if len(args) > 1 && args[1] == "hub" {
 				return browsermcp.RunHub(args[2:])
 			}
-			return imagemcp.Run(args[1:])
+			return fmt.Errorf("usage: magpie mcp browser|vision|memory|settings|mailbox|hub")
 		case "fast-tools": // what Antigravity's fast-tools plugin starts: its MCP server and SessionStart hook
 			return fasttools.Run(args[1:])
 		case "claude-mcp-helper": // internal: stdio MCP subprocess spawned by Claude Code
@@ -889,8 +857,6 @@ func run(args []string) error {
 		return modelCmd(args[1:])
 	case "visible":
 		return visibleCmd(args[1:])
-	case "search":
-		return searchCmd(args[1:])
 	case "groups":
 		return groups()
 	case "group":
@@ -905,10 +871,6 @@ func run(args []string) error {
 		return usageCmd(args)
 	case "route":
 		return routeCmd(args[1:])
-	case "sessions":
-		return sessionsCmd(args)
-	case "artifacts", "artifact":
-		return artifactsCmd(args)
 	case "quota", "quotas":
 		return quotaCmd(args)
 	case "status":
@@ -1431,3 +1393,12 @@ func pad(s string, w int) string {
 	}
 	return s
 }
+
+func tildePath(p string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(p, home) {
+		return "~" + p[len(home):]
+	}
+	return p
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

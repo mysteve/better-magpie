@@ -79,9 +79,6 @@ func sandbox(t *testing.T) string {
 	piGlobalRoots = func() []string { return nil }
 	t.Cleanup(func() { piGlobalRoots = roots })
 	// a terminal's PATH is the test's, never the developer's login shell's
-	up := userPath
-	userPath = func() []string { return filepath.SplitList(os.Getenv("PATH")) }
-	t.Cleanup(func() { userPath = up })
 	for _, k := range agentenv.Vars {
 		t.Setenv(k, "")
 	}
@@ -1452,31 +1449,6 @@ func TestDshServerName(t *testing.T) {
 	r, err := SaveServer("", Server{Name: "a-name-that-is-longer-than-32-characters", Transport: "stdio", Command: "x", Agents: []string{"dsh"}})
 	if err != nil || len(r.Problems) != 1 || r.Problems[0].Agent != "dsh" {
 		t.Fatalf("%+v %v", r, err)
-	}
-}
-
-// A server of the user's the library takes in keeps what dsh works out
-// itself (!!js) when magpie writes it again.
-func TestDshImportKeepsJS(t *testing.T) {
-	h := sandbox(t)
-	p := filepath.Join(h, ".dsh/profiles/web/cordis.patch.yml")
-	write(t, p, "- insert:\n    - id: mcp-engram\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: engram\n        transport: stdio\n        command: engram\n        cwd: !!js process.cwd()\n        env:\n          HOME: !!js require('os').homedir()\n")
-	v, _ := Read(nil)
-	if len(v.FoundServers) != 0 {
-		t.Errorf("an env dsh works out read as a server: %+v", v.FoundServers)
-	}
-	// a variable read whole is the library's reference (#1435)
-	write(t, p, "- insert:\n    - id: mcp-engram\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: engram\n        transport: stdio\n        command: engram\n        cwd: !!js process.cwd()\n        env:\n          HOME: !!js process.env.HOME\n")
-	v, _ = Read(nil)
-	if len(v.FoundServers) != 1 || v.FoundServers[0].Server.Env["HOME"] != "${HOME}" {
-		t.Errorf("found: %+v", v.FoundServers)
-	}
-	write(t, p, "- insert:\n    - id: mcp-engram\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: engram\n        transport: stdio\n        command: engram\n        cwd: !!js process.cwd()\n")
-	ok(t)(ImportServer("engram"))
-	ok(t)(SaveServer("engram", Server{Name: "engram", Transport: "stdio", Command: "engram", Args: []string{"mcp"}, Agents: []string{"dsh"}}))
-	s := read(t, p)
-	if !strings.Contains(s, "- insert: # magpie") || !strings.Contains(s, `cwd: !!js "process.cwd()"`) || strings.Count(s, "serverName") != 1 {
-		t.Errorf("patch list:\n%s", s)
 	}
 }
 

@@ -66,9 +66,9 @@ func TestOmpSubagentCountedOnceWithTheGateway(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/sessions/overview?days=7", nil))
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/usage/sessions/overview?days=7", nil))
 	if w.Code != 200 {
 		t.Fatalf("overview: %d %s", w.Code, w.Body)
 	}
@@ -84,7 +84,7 @@ func TestOmpSubagentCountedOnceWithTheGateway(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/sessions", nil))
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/usage/sessions", nil))
 	if w.Code != 200 {
 		t.Fatalf("sessions: %d %s", w.Code, w.Body)
 	}

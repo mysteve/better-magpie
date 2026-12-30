@@ -134,3 +134,14 @@ func urlEnds(rest string) bool {
 	rest = strings.TrimLeft(rest, ".,;:!?*_")
 	return rest == "" || rest[0] >= 0x80 || strings.IndexByte(" \t\r\n)]}>\"'`|", rest[0]) >= 0
 }
+
+func firstRunes(s string, n int) string {
+	i := 0
+	for at := range s {
+		if i == n {
+			return s[:at]
+		}
+		i++
+	}
+	return s
+}

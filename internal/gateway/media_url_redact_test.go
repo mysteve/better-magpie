@@ -151,24 +151,6 @@ func TestImageURLsHoldNoMaskedValue(t *testing.T) {
 				}
 			}
 
-			var asked []string
-			was := publicClient
-			publicClient = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
-				asked = append(asked, r.URL.String())
-				return &http.Response{StatusCode: 404, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
-			})}
-			t.Cleanup(func() { publicClient = was })
-			t.Cleanup(s.imageStore.running.Wait)
-			m := readImageReply(t, imagePost(lanGuard(s.Handler()), "127.0.0.1:5000",
-				imageToolCall(GenerateImageTool, map[string]any{"prompt": urlPrompt, "model": "relay/gpt-image-2.5-sunburst"})))
-			text := m.Result.Content[0].Text
-			_, at, ok := strings.Cut(text, "keeps it at ")
-			u, _, _ := strings.Cut(at, " for a while")
-			if !ok || len(asked) != 1 {
-				t.Fatalf("asked for %q, said %s", asked, text)
-			}
-			noValueIn(t, "generate_image's request", asked[0])
-			noValueFor(t, "generate_image's answer", u)
 			for _, u := range px.got() {
 				noValueIn(t, "the provider's proxy", u)
 			}

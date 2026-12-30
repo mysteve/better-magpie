@@ -90,7 +90,6 @@ func sizedAway(m map[string]any) bool {
 func setImageResolution(t *testing.T, v string) {
 	t.Helper()
 	st := settings.Load()
-	st.ImageResolution = v
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}

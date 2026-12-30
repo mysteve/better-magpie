@@ -46,7 +46,7 @@ func TestCodexEffortNotBuiltUnasked(t *testing.T) {
 	codexEffortOf = func(p usage.Period) map[string][]sessions.ModelEffort { reads.Add(1); return oldOf(p) }
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	get := func(path, had string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -59,13 +59,10 @@ func TestCodexEffortNotBuiltUnasked(t *testing.T) {
 		return w
 	}
 	for _, path := range []string{
-		"/api/sessions?",
-		"/api/sessions?limit=1&",
-		"/api/sessions/one?key=codex:main-a&",
-		"/api/sessions/manage?agent=codex&",
-		"/api/sessions/manage?agent=" + sessions.EveryAgent + "&",
-		"/api/sessions/overview?days=0&",
-		"/api/sessions/overview?days=7&",
+		"/api/usage/sessions?",
+		"/api/usage/sessions?limit=1&",
+		"/api/usage/sessions/overview?days=0&",
+		"/api/usage/sessions/overview?days=7&",
 	} {
 		reads.Store(0)
 		without := get(path+"effort=0", "")
@@ -121,7 +118,7 @@ func withoutEffort(t *testing.T, w *httptest.ResponseRecorder) any {
 // The pages say ?effort=0 in each read of the sessions: they draw no
 // Codex thread's effort.
 func TestPagesAskForNoCodexEffort(t *testing.T) {
-	ask := regexp.MustCompile("(?s)(?:(?:api|readOnce)\\([\"'`]sessions[\"'`?]|[\"'`]sessions/(?:one|manage|overview)\\?)[^;]*")
+	ask := regexp.MustCompile("(?s)(?:(?:api|readOnce)\\([\"'`]usage/sessions[\"'`?]|[\"'`]usage/sessions/overview\\?)[^;]*")
 	found := map[string]int{}
 	err := fs.WalkDir(assets, "assets", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -151,7 +148,7 @@ func TestPagesAskForNoCodexEffort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if found["assets/plugins/sessions/client.js"] == 0 || found["assets/plugins/usage/page.js"] < 3 {
+	if found["assets/plugins/usage/page.js"] < 2 {
 		t.Fatalf("the pages' reads weren't found: %v", found)
 	}
 }

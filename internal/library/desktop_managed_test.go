@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -223,4 +224,10 @@ func TestClaudeDesktopManagedOffAndOn(t *testing.T) {
 	if a := mustLoad(t).Applied["claude-desktop"]; a != nil && len(a.Managed) > 0 {
 		t.Errorf("still recorded: %v", a.Managed)
 	}
+}
+
+func jsonEqual(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
 }

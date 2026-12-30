@@ -75,12 +75,8 @@ func TestCodexListsOneGPTImage(t *testing.T) {
 	}
 	// the saved pick is kept, isn't missing, and draws at chatgpt.com
 	st := settings.Load()
-	st.ImageGen = "codex/gpt-image-2.5"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
-	}
-	if m := DrawerMissing(); m != "" {
-		t.Fatalf("DrawerMissing = %q", m)
 	}
 	if m, ok := drawer(); !ok || m != "codex/gpt-image-2.5" {
 		t.Fatalf("drawer = %q %v", m, ok)
@@ -93,8 +89,5 @@ func TestCodexListsOneGPTImage(t *testing.T) {
 	defer mu.Unlock()
 	if len(bodies) != 1 || !strings.Contains(bodies[0], `"model":"gpt-image-2.5"`) {
 		t.Fatalf("asked %v", bodies)
-	}
-	if settings.Load().ImageGen != "codex/gpt-image-2.5" {
-		t.Fatalf("the saved pick was rewritten: %q", settings.Load().ImageGen)
 	}
 }

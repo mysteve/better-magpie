@@ -5,13 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // What the Plugins and Usage pages read on every visit, up to 1 MB, is sent
@@ -54,70 +51,6 @@ func TestPageGoneBackToIsSentOnce(t *testing.T) {
 	// a reading more: its account alone is sent again
 	left("b@x.com", 40, time.Hour)
 	wantRowsAgain(t, get(history, tags[history]), "accounts", `[0,1]`, "")
-}
-
-// The Sessions page's list, ~500 KB, is asked for on every visit, and every
-// 1.5 s while a file of it is still being read: a row that changed is sent
-// alone, the others as where they are in the list the page has.
-func TestSessionsPageSendsRowsThatChanged(t *testing.T) {
-	h := sandboxHome(t)
-	claude := filepath.Join(h, ".claude")
-	t.Setenv("CLAUDE_CONFIG_DIR", claude)
-	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	said := func(id, text string, at time.Time) {
-		t.Helper()
-		f := filepath.Join(claude, "projects", "-work-app", id+".jsonl")
-		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		w, err := os.OpenFile(f, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
-			t.Fatal(err)
-		}
-		fmt.Fprintf(w, `{"type":"user","timestamp":%q,"message":{"role":"user","content":%q},"cwd":"/work/app","sessionId":%q}`+"\n", at.Format(time.RFC3339), text, id)
-		if err := w.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(f, at, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i := range 4 {
-		said(fmt.Sprintf("sess%d", i), "a plan", at.Add(-time.Duration(i)*time.Minute))
-	}
-	sessions.Reset()
-	t.Cleanup(sessions.Reset)
-	mux := http.NewServeMux()
-	sessionManageRoutes(mux, folderOnly{})
-	const path = "/api/sessions/manage?agent=claude&limit=500&effort=0"
-	var tag string
-	var first struct {
-		Sessions []struct {
-			ID string `json:"id"`
-		} `json:"sessions"`
-		Total int `json:"total"`
-	}
-	// a listing may answer with rows still pending: until it stands
-	for range 100 {
-		w := askedAgain(t, mux, path, tag)
-		if w.Header().Get("X-Magpie-Same") == "1" {
-			break
-		}
-		tag = w.Header().Get("X-Magpie-Tag")
-		if w = askedAgain(t, mux, path, ""); json.Unmarshal(w.Body.Bytes(), &first) != nil {
-			t.Fatal(w.Body)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if len(first.Sessions) != 4 || first.Total != 4 {
-		t.Fatalf("the list has %d sessions of %d, want 4", len(first.Sessions), first.Total)
-	}
-	if w := askedAgain(t, mux, path, tag); w.Header().Get("X-Magpie-Same") != "1" || w.Body.Len() != 0 {
-		t.Fatalf("asked with its own tag: same %q and %d bytes", w.Header().Get("X-Magpie-Same"), w.Body.Len())
-	}
-	last := first.Sessions[3].ID
-	said(last, "and another", at.Add(-30*time.Minute))
-	wantRowsAgain(t, askedAgain(t, mux, path, tag), "sessions", `[0,3]`, last)
 }
 
 // askedAgain is path's answer, asked with the tag of one the page has.

@@ -49,7 +49,6 @@ import (
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/imagemcp"
 	"github.com/yetone/magpie/internal/memory"
 )
 
@@ -61,19 +60,10 @@ func Run(args []string) error {
 	return serve(os.Stdin, os.Stdout, gatewayBase())
 }
 
-// RunSearch serves the web search MCP server on stdin and stdout until
-// stdin ends.
-func RunSearch(args []string) error {
-	if len(args) > 0 {
-		return fmt.Errorf("magpie mcp search takes no arguments")
-	}
-	return serveSearch(os.Stdin, os.Stdout, gatewayBase())
-}
-
 // RunVision serves the image recognition MCP server on stdin and stdout
 // until stdin ends.
 func RunVision(args []string) error {
-	toLocal, err := imagemcp.WSLPathMapper("vision", args)
+	toLocal, err := WSLPathMapper("vision", args)
 	if err != nil {
 		return err
 	}
@@ -89,15 +79,6 @@ func RunMemory(args []string) error {
 	}
 	wd, _ := os.Getwd()
 	return serveMemory(os.Stdin, os.Stdout, gatewayBase(), wd)
-}
-
-// RunSessions serves the sessions MCP server on stdin and stdout until
-// stdin ends.
-func RunSessions(args []string) error {
-	if len(args) > 0 {
-		return fmt.Errorf("magpie mcp sessions takes no arguments")
-	}
-	return serveSessions(os.Stdin, os.Stdout, gatewayBase())
 }
 
 // RunSettings serves the settings MCP server on stdin and stdout until
@@ -131,121 +112,6 @@ func serveMailbox(in io.Reader, out io.Writer, base, wd string) error {
 	return relay(in, withFolder(&bridge{base: base, path: gateway.MailboxMCPPath, title: "Magpie Mailbox", stream: true, client: &http.Client{Timeout: 10 * time.Minute}, out: out}, wd))
 }
 
-// RunArtifacts serves the artifacts MCP server on stdin and stdout until
-// stdin ends.
-func RunArtifacts(args []string) error {
-	toLocal, err := imagemcp.WSLPathMapper("artifacts", args)
-	if err != nil {
-		return err
-	}
-	wd, _ := os.Getwd()
-	return serveArtifacts(os.Stdin, os.Stdout, gatewayBase(), wd, toLocal)
-}
-
-// serveArtifacts passes each line to the gateway's artifacts server, as
-// serveMemory does. A publish may carry a version's files inline, up to
-// what the gateway takes.
-func serveArtifacts(in io.Reader, out io.Writer, base, wd string, toLocal func(string) string) error {
-	b := withFolder(&bridge{base: base, path: gateway.ArtifactsMCPPath, title: "Magpie Artifacts", client: &http.Client{Timeout: 3 * time.Minute}, out: out, most: 96 << 20}, wd)
-	if toLocal != nil {
-		rememberClient := b.fix
-		b.fix = func(body []byte) []byte {
-			return artifactPaths(rememberClient(body), toLocal)
-		}
-	}
-	return relay(in, b)
-}
-
-// artifactPaths translates local file/directory arguments of artifacts MCP tools
-// from WSL paths to Windows paths. Relative paths still use the bridge's cwd.
-func artifactPaths(body []byte, toLocal func(string) string) []byte {
-	var msg, params, args map[string]json.RawMessage
-	if json.Unmarshal(body, &msg) != nil || string(msg["method"]) != `"tools/call"` ||
-		json.Unmarshal(msg["params"], &params) != nil ||
-		json.Unmarshal(params["arguments"], &args) != nil {
-		return body
-	}
-	var tool string
-	if json.Unmarshal(params["name"], &tool) != nil {
-		return body
-	}
-	changed := false
-	mapField := func(key string) {
-		if p := artifactPath(args[key], toLocal); p != nil {
-			args[key] = p
-			changed = true
-		}
-	}
-	switch tool {
-	case "publish_artifact":
-		mapField("file_path")
-		mapField("root")
-		var paths []string
-		if json.Unmarshal(args["file_paths"], &paths) == nil && len(paths) > 0 {
-			pChanged := false
-			for i, p := range paths {
-				if local := wslFilePath(p, toLocal); local != p {
-					paths[i] = local
-					pChanged = true
-				}
-			}
-			if pChanged {
-				args["file_paths"], _ = json.Marshal(paths)
-				changed = true
-			}
-		}
-		var files map[string]json.RawMessage
-		filesChanged := false
-		if json.Unmarshal(args["files"], &files) == nil {
-			for name, raw := range files {
-				if p := artifactPath(raw, toLocal); p != nil {
-					files[name] = p
-					filesChanged = true
-					continue
-				}
-				var source map[string]json.RawMessage
-				if json.Unmarshal(raw, &source) == nil {
-					if p := artifactPath(source["from"], toLocal); p != nil {
-						source["from"] = p
-						files[name], _ = json.Marshal(source)
-						filesChanged = true
-					}
-				}
-			}
-		}
-		if filesChanged {
-			args["files"], _ = json.Marshal(files)
-			changed = true
-		}
-	case "read_artifact", "artifact_check":
-		mapField("out_dir")
-	case "artifact_data":
-		mapField("file_path")
-		mapField("out_dir")
-	default:
-		return body
-	}
-	if !changed {
-		return body
-	}
-	params["arguments"], _ = json.Marshal(args)
-	msg["params"], _ = json.Marshal(params)
-	out, _ := json.Marshal(msg)
-	return out
-}
-
-func artifactPath(raw json.RawMessage, toLocal func(string) string) json.RawMessage {
-	var path string
-	if json.Unmarshal(raw, &path) != nil {
-		return nil
-	}
-	if local := wslFilePath(path, toLocal); local != path {
-		out, _ := json.Marshal(local)
-		return out
-	}
-	return nil
-}
-
 // wslFilePath maps a Linux path or local file URI for the distro named
 // by the bridge. Native paths and other sources keep their spelling.
 func wslFilePath(value string, toLocal func(string) string) string {
@@ -265,12 +131,6 @@ func wslFilePath(value string, toLocal func(string) string) string {
 		return local
 	}
 	return value
-}
-
-// serveSessions passes each line to the gateway's sessions server. A
-// search while the index is first made reads for a few seconds.
-func serveSessions(in io.Reader, out io.Writer, base string) error {
-	return relay(in, &bridge{base: base, path: gateway.SessionsMCPPath, title: "Magpie Sessions", client: &http.Client{Timeout: time.Minute}, out: out})
 }
 
 func gatewayBase() string {
@@ -295,12 +155,6 @@ type message struct {
 
 func serve(in io.Reader, out io.Writer, base string) error {
 	return relay(in, &bridge{base: base, path: gateway.BrowserMCPPath, title: "Magpie Browser", session: session(), client: &http.Client{Timeout: 2 * time.Minute}, out: out})
-}
-
-// serveSearch passes each line to the gateway's web search server. A
-// search that reads a page through a slow searcher model takes minutes.
-func serveSearch(in io.Reader, out io.Writer, base string) error {
-	return relay(in, &bridge{base: base, path: gateway.SearchMCPPath, title: "Magpie Web Search", client: &http.Client{Timeout: 5 * time.Minute}, out: out})
 }
 
 // serveVision passes each line to the gateway's image recognition server.

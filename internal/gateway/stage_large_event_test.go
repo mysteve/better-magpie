@@ -143,10 +143,6 @@ func holdingStages() map[string]func() holdingStage {
 			s.wantWhole = true
 			return holdingStage{func(b []byte) { s.Write(b) }, func() []byte { return s.held.Bytes()[s.scanned:] }}
 		},
-		"the chat page": func() holdingStage {
-			s := &sseTap{h: http.Header{"Content-Type": {"text/event-stream"}}, on: func(string, []byte) bool { return true }}
-			return holdingStage{func(b []byte) { s.Write(b) }, func() []byte { return s.buf }}
-		},
 		"the loop guard": func() holdingStage {
 			s := &loopGuard{}
 			return holdingStage{func(b []byte) { s.feed(b) }, func() []byte { return s.pending }}

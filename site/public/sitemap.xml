@@ -36,7 +36,7 @@
 <url><loc>https://usemagpie.ai/docs/craft-agents</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/crush</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/cursor-private-inference</loc><lastmod>2026-12-25</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/deepseek</loc><lastmod>2026-11-13</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/deepseek</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/docker</loc><lastmod>2026-12-21</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/droid</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ds-bot</loc><lastmod>2026-11-18</lastmod></url>
@@ -53,7 +53,7 @@
 <url><loc>https://usemagpie.ai/docs/groq</loc><lastmod>2026-12-23</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/hermes</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/huaweicloud</loc><lastmod>2026-11-11</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/images</loc><lastmod>2026-12-23</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/images</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/import</loc><lastmod>2026-12-27</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/integrate</loc><lastmod>2026-12-23</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/intent</loc><lastmod>2026-12-24</lastmod></url>
@@ -98,7 +98,7 @@
 <url><loc>https://usemagpie.ai/docs/pencil</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/penguin</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/pi</loc><lastmod>2026-12-19</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/plugins</loc><lastmod>2026-12-29</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/plugins</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/prime-agent</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/privacy</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/quota</loc><lastmod>2026-12-25</lastmod></url>
@@ -127,7 +127,6 @@
 <url><loc>https://usemagpie.ai/docs/vertex</loc><lastmod>2026-11-13</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/volcengine</loc><lastmod>2026-12-24</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/vscode</loc><lastmod>2026-11-12</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/web-search</loc><lastmod>2026-12-18</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/workbuddy</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/xiaomi-mimo</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zed</loc><lastmod>2026-11-11</lastmod></url>
@@ -163,7 +162,7 @@
 <url><loc>https://usemagpie.ai/docs/zh/craft-agents</loc><lastmod>2026-12-25</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/crush</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/cursor-private-inference</loc><lastmod>2026-12-25</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/zh/deepseek</loc><lastmod>2026-12-25</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/zh/deepseek</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/docker</loc><lastmod>2026-12-25</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/droid</loc><lastmod>2026-12-25</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/ds-bot</loc><lastmod>2026-12-25</lastmod></url>
@@ -180,7 +179,7 @@
 <url><loc>https://usemagpie.ai/docs/zh/groq</loc><lastmod>2026-12-23</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/hermes</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/huaweicloud</loc><lastmod>2026-11-11</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/zh/images</loc><lastmod>2026-12-25</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/zh/images</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/import</loc><lastmod>2026-12-27</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/integrate</loc><lastmod>2026-12-25</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/intent</loc><lastmod>2026-12-26</lastmod></url>
@@ -225,7 +224,7 @@
 <url><loc>https://usemagpie.ai/docs/zh/pencil</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/penguin</loc><lastmod>2026-12-25</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/pi</loc><lastmod>2026-12-25</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/zh/plugins</loc><lastmod>2026-12-29</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/zh/plugins</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/prime-agent</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/privacy</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/quota</loc><lastmod>2026-12-25</lastmod></url>
@@ -254,7 +253,6 @@
 <url><loc>https://usemagpie.ai/docs/zh/vertex</loc><lastmod>2026-11-13</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/volcengine</loc><lastmod>2026-12-24</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/vscode</loc><lastmod>2026-11-12</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/zh/web-search</loc><lastmod>2026-12-18</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/workbuddy</loc><lastmod>2026-12-25</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/xiaomi-mimo</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/zh/zed</loc><lastmod>2026-12-25</lastmod></url>
@@ -290,7 +288,7 @@
 <url><loc>https://usemagpie.ai/docs/ja/craft-agents</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/crush</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/cursor-private-inference</loc><lastmod>2026-12-25</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/ja/deepseek</loc><lastmod>2026-11-13</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/ja/deepseek</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/docker</loc><lastmod>2026-12-21</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/droid</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/ds-bot</loc><lastmod>2026-11-18</lastmod></url>
@@ -307,7 +305,7 @@
 <url><loc>https://usemagpie.ai/docs/ja/groq</loc><lastmod>2026-12-23</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/hermes</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/huaweicloud</loc><lastmod>2026-11-11</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/ja/images</loc><lastmod>2026-12-23</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/ja/images</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/import</loc><lastmod>2026-12-27</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/intent</loc><lastmod>2026-12-24</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/jcode</loc><lastmod>2026-11-12</lastmod></url>
@@ -351,7 +349,7 @@
 <url><loc>https://usemagpie.ai/docs/ja/pencil</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/penguin</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/pi</loc><lastmod>2026-12-19</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/ja/plugins</loc><lastmod>2026-12-29</lastmod></url>
+<url><loc>https://usemagpie.ai/docs/ja/plugins</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/prime-agent</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/privacy</loc><lastmod>2026-12-30</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/quota</loc><lastmod>2026-12-25</lastmod></url>
@@ -380,7 +378,6 @@
 <url><loc>https://usemagpie.ai/docs/ja/vertex</loc><lastmod>2026-11-13</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/volcengine</loc><lastmod>2026-12-24</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/vscode</loc><lastmod>2026-11-12</lastmod></url>
-<url><loc>https://usemagpie.ai/docs/ja/web-search</loc><lastmod>2026-12-18</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/workbuddy</loc><lastmod>2026-11-12</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/xiaomi-mimo</loc><lastmod>2026-11-11</lastmod></url>
 <url><loc>https://usemagpie.ai/docs/ja/zed</loc><lastmod>2026-11-11</lastmod></url>

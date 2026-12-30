@@ -230,7 +230,7 @@ func TestParseCap(t *testing.T) {
 // out — and it reads as used up only at 100%.
 func TestCapNeverSpendsACodexReset(t *testing.T) {
 	now := time.Now()
-	five, week, until := now.Add(2*time.Hour), now.Add(3*24*time.Hour), now.Add(20*24*time.Hour)
+	five, week := now.Add(2*time.Hour), now.Add(3*24*time.Hour)
 	ws := []QuotaWindow{
 		{Name: "5-hour", Used: 80, ResetsAt: &five, Span: 5 * time.Hour},
 		{Name: "Weekly", Used: 80, ResetsAt: &week, Span: 7 * 24 * time.Hour},
@@ -244,9 +244,6 @@ func TestCapNeverSpendsACodexReset(t *testing.T) {
 	}
 	if usedUp(q, now) || !BackAt(q, now).IsZero() {
 		t.Fatal("80% read as used up")
-	}
-	if _, ok := spendExpiringNow(ws, &ResetCredits{Count: 1, Until: &until}, now); ok {
-		t.Fatal("a reset with 20 days to run is spent at 80%")
 	}
 	if h := allowanceOf(ws, now).CapHeld("gpt-6", WindowCaps{All: 70}, now); h == nil {
 		t.Fatal("routing doesn't hold it")

@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/coder/websocket"
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/provider"
@@ -169,37 +168,5 @@ func TestRenamedGeminiSpeechOnVertex(t *testing.T) {
 	defer v.mu.Unlock()
 	if len(v.asked) != 1 || !strings.HasSuffix(v.asked[0].path, "/models/gemini-2.5-flash-preview-tts:generateContent") {
 		t.Fatalf("asked %+v", v.asked)
-	}
-}
-
-// A realtime session of a model the user renamed names the vendor's own
-// id, on /v1/realtime and in a page's call, whose voice was found by the
-// name and lost once the name was the user's.
-func TestRenamedRealtimeModelAskedByItsOwnID(t *testing.T) {
-	u, _, ts := rtServe(t)
-	for ref, id := range map[string]string{"oa/gpt-realtime": "talk", "plan/qwen-audio-3.0-realtime-plus": "chat"} {
-		if _, _, err := provider.SetModelID(ref, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i, c := range []struct{ ref, own string }{{"oa/talk", "gpt-realtime"}, {"plan/chat", "qwen-audio-3.0-realtime-plus"}, {"oa/gpt-realtime", "gpt-realtime"}} {
-		sock, resp, err := rtDial(t, ts, "/v1/realtime?model="+c.ref, nil)
-		if err != nil {
-			t.Fatalf("%s: %v %v", c.ref, err, resp)
-		}
-		if got := u.opened[i].URL.Query().Get("model"); got != c.own {
-			t.Errorf("%s: the vendor was asked for %q, not %s", c.ref, got, c.own)
-		}
-		sock.Close(websocket.StatusNormalClosure, "")
-		rtClosed(t, u)
-	}
-	r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/a/x/_api/call", nil)
-	to := callRealtimeTarget(r, "oa/talk")
-	if to == nil || to.Model != "gpt-realtime" || to.Display != "oa/talk" || to.Protocol != callProtoOpenAIRealtime {
-		t.Fatalf("a page's call asked for oa/talk goes to %+v", to)
-	}
-	// with none asked for, the one found is found under its new name too
-	if to := callRealtimeTarget(r, ""); to == nil || to.Model == "talk" || to.Model == "chat" {
-		t.Fatalf("a page's call goes to %+v", to)
 	}
 }

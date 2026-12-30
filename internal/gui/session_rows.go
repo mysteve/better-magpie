@@ -82,21 +82,20 @@ func (l *listRows) at(i int) *sessionJSON {
 	// drawn as the agent it ran in: Claude Desktop's Code tab's
 	// sessions are in Claude Code's folder (Session.App)
 	j.Name, j.Icon, j.Via = s.Agent, "generic", l.vias.SeenOf(s)
-	// plain claude's or claude-magpie's, by where its last turn went
-	sessions.ClaudeSide(s, usage.LastVia(j.Via))
 	if a, ok := l.agents[cmp.Or(s.App, s.Agent)]; ok {
 		j.Name, j.Icon = a.Shared, a.Icon
 	}
 	j.Name = wslName(j.Name, *s)
 	j.Labels = labelsOf(l.labels, s)
+	// Usage has no controls for reading, transferring or resuming a conversation.
+	// Drop these on the copy, without changing the native listing.
+	j.Path, j.Resume, j.Carry, j.Transcript = "", "", nil, false
 	return j
 }
 
 // Row is row i as the page gets it.
 func (l *listRows) Row(i int) any {
-	j := l.at(i)
-	j.Path = tilde(j.Path)
-	return j
+	return l.at(i)
 }
 
 // Sum is row i's sum (rowSum). Its path is summed as it is on disk: the

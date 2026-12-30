@@ -58,11 +58,10 @@ func TestLoadIsTheCallersOwn(t *testing.T) {
 	s.PickedModels["codex"][0] = "changed"
 	s.RedactWords[0] = "changed"
 	*s.RefusalRetries = 9
-	s.OTel.Headers["k"] = "changed"
 	for name, got := range map[string]Settings{"Load": Load(), "Shared": Shared()} {
 		if !got.ModelImages["a/m"] || len(got.ModelImages) != 1 || got.PickedModels["codex"][0] != "a/m" ||
-			got.RedactWords[0] != "x" || *got.RefusalRetries != 2 || got.OTel.Headers["k"] != "v" {
-			t.Errorf("%s after a caller changed Load's: %+v %+v %v %d %v", name, got.ModelImages, got.PickedModels, got.RedactWords, *got.RefusalRetries, got.OTel.Headers)
+			got.RedactWords[0] != "x" || *got.RefusalRetries != 2 {
+			t.Errorf("%s after a caller changed Load's: %+v %+v %v %d", name, got.ModelImages, got.PickedModels, got.RedactWords, *got.RefusalRetries)
 		}
 	}
 }
@@ -74,8 +73,7 @@ func TestSharedAppendReallocates(t *testing.T) {
 	writeRaw(t, `{"fetchPrivate":["10.0.0.1","10.0.0.2","10.0.0.3"],"codexWarmAts":["7:00","6:00"]}`)
 	a := append(Shared().FetchPrivate, "evil")
 	b := append(Shared().FetchPrivate, "other")
-	c := append(Shared().CodexWarmAts, "23:00")
-	if a[3] != "evil" || len(Shared().FetchPrivate) != 3 || c[2] != "23:00" {
+	if a[3] != "evil" || len(Shared().FetchPrivate) != 3 {
 		t.Fatalf("appends reached the shared list: %v %v %v", a, b, Shared().FetchPrivate)
 	}
 }

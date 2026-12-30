@@ -113,11 +113,6 @@ type Library struct {
 	// router was given a server, for one the user removed not to come
 	// back (bridge_mcp.go)
 	BridgesOffered []string `json:"bridgesOffered,omitempty"`
-	// ArtifactsOffered is set when a Sync of 11-24 gave Magpie Artifacts
-	// to the agents unasked, and ArtifactsWithdrawn once a later one took
-	// it back (artifacts.go)
-	ArtifactsOffered   bool `json:"artifactsOffered,omitempty"`
-	ArtifactsWithdrawn bool `json:"artifactsWithdrawn,omitempty"`
 	// BridgesOn are the Remote magpies (provider ids) the user asked to
 	// give their router a server, in the editor's switch (bridge_mcp.go)
 	BridgesOn []string `json:"bridgesOn,omitempty"`
@@ -280,11 +275,6 @@ type Applied struct {
 	// rules, OpenCode's tools keys). Neither holds one the user had.
 	ToolsOff  map[string][]string `json:"toolsOff,omitempty"`
 	ToolRules []string            `json:"toolRules,omitempty"`
-	// ArtifactOwn: the user took magpie's deny of Claude Code's own
-	// Artifact out of its settings.json while Magpie Artifacts was given
-	// to it. The tool is theirs, and no Sync writes the deny again until
-	// the server is no longer ticked for the agent (artifacts.go).
-	ArtifactOwn bool `json:"artifactOwn,omitempty"`
 	// Hooks are the entries magpie wrote into the agent's hooks, each
 	// exactly as written: one changed since is the user's (hooks.go)
 	Hooks []HookEntry `json:"hooks,omitempty"`
@@ -340,7 +330,7 @@ type Applied struct {
 // it looked at the agent through (#4247).
 func (a *Applied) empty() bool {
 	return !a.Instructions && a.InstrHash == "" && len(a.MCP) == 0 && len(a.Managed) == 0 && len(a.Skills) == 0 &&
-		len(a.ToolsOff) == 0 && len(a.ToolRules) == 0 && !a.ArtifactOwn && len(a.Hooks) == 0 && len(a.Env) == 0 &&
+		len(a.ToolsOff) == 0 && len(a.ToolRules) == 0 && len(a.Hooks) == 0 && len(a.Env) == 0 &&
 		len(a.Subagents) == 0 && len(a.Commands) == 0 && len(a.Rules) == 0 && len(a.InstrFiles) == 0 && len(a.Startup) == 0 && len(a.Calls) == 0 && len(a.Own) == 0 && len(a.Picked) == 0 && !a.Router && len(a.RouterRules) == 0 && len(a.RouterCommands) == 0
 }
 
@@ -664,7 +654,6 @@ func (l *Library) beyondMCP() []byte {
 	mcp, away, projects, applied, icons := l.MCP, l.Away, l.Projects, l.Applied, l.Icons
 	mcpHub, bridgesOn, bridgesOffered, pluginsOffered := l.MCPHub, l.BridgesOn, l.BridgesOffered, l.PluginsOffered
 	remoteAgents, remoteSeen := l.RemoteAgents, l.RemoteSeen
-	artifactsOffered, artifactsWithdrawn := l.ArtifactsOffered, l.ArtifactsWithdrawn
 	restored := false
 	restore := func() {
 		if restored {
@@ -674,13 +663,11 @@ func (l *Library) beyondMCP() []byte {
 		l.MCP, l.Away, l.Projects, l.Applied, l.Icons = mcp, away, projects, applied, icons
 		l.MCPHub, l.BridgesOn, l.BridgesOffered, l.PluginsOffered = mcpHub, bridgesOn, bridgesOffered, pluginsOffered
 		l.RemoteAgents, l.RemoteSeen = remoteAgents, remoteSeen
-		l.ArtifactsOffered, l.ArtifactsWithdrawn = artifactsOffered, artifactsWithdrawn
 	}
 	defer restore()
 	l.MCP, l.Away, l.Projects, l.Applied, l.Icons = nil, nil, nil, nil, nil
 	l.MCPHub, l.BridgesOn, l.BridgesOffered, l.PluginsOffered = false, nil, nil, nil
 	l.RemoteAgents, l.RemoteSeen = nil, nil // magpie writes nothing for them (remote_agents.go)
-	l.ArtifactsOffered, l.ArtifactsWithdrawn = false, false
 	b, err := json.Marshal(l)
 	restore()
 	if err != nil {

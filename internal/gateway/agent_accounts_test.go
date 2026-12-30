@@ -280,7 +280,6 @@ func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 		return agentAsk(t, h, memdistill.Agent, "/v1/messages", agentRoutes[2].body)
 	}
 	inProcess := map[string]func(context.Context){
-		"search": func(ctx context.Context) { s.searchWith(ctx, provider.Provider{ID: "relay"}, "m", "q", "") },
 		"vision": func(ctx context.Context) {
 			r := httptest.NewRequestWithContext(ownAsk(magpieChose(ctx)), "POST", "http://magpie/v1/chat/completions", nil)
 			r.Header.Set("User-Agent", VisionAgent)

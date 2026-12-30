@@ -90,31 +90,6 @@ func TestCodexServerMadeLocalLeavesURLKeys(t *testing.T) {
 	}
 }
 
-// An entry magpie wrote before with a command's keys beside its URL, the
-// reporter's shape, is written again on the next sync, though the server
-// itself reads as unchanged; one of a project's .codex/config.toml too.
-// A stdio entry's own env_vars, which the user gave it, stays.
-func TestCodexEntryWithOtherTransportKeysRepaired(t *testing.T) {
-	h := sandbox(t)
-	cfg := filepath.Join(h, ".codex/config.toml")
-	ok(t)(SaveServer("", Server{Name: "remote", Transport: "http", URL: "https://r.example/mcp", Agents: []string{"codex"}}))
-	ok(t)(SaveServer("", Server{Name: "local", Transport: "stdio", Command: "npx", Args: []string{"-y", "l"}, Agents: []string{"codex"}}))
-	s := read(t, cfg)
-	s = strings.Replace(s, "url = ", "env_vars = [\"HOME_TOKEN\", { name = \"T\", source = \"local\" }]\nargs = []\nenabled_tools = [\"a\"]\nurl = ", 1)
-	s = strings.Replace(s, "command = ", "env_vars = [\"MINE\"]\nbearer_token_env_var = \"X\"\ncommand = ", 1)
-	write(t, cfg, s)
-
-	ok(t)(Sync())
-	r := codexLoads(t, cfg, "remote")
-	if got, _ := r["enabled_tools"].([]any); len(got) != 1 {
-		t.Errorf("the user's enabled_tools went:\n%s", read(t, cfg))
-	}
-	l := codexLoads(t, cfg, "local")
-	if got, _ := l["env_vars"].([]any); len(got) != 1 || got[0] != "MINE" {
-		t.Errorf("the user's env_vars on a command went: %v\n%s", l["env_vars"], read(t, cfg))
-	}
-}
-
 // A project's .codex/config.toml is held to the same: a server made remote
 // there leaves its command's keys.
 func TestCodexProjectEntryLeavesCommandKeys(t *testing.T) {

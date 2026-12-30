@@ -76,8 +76,8 @@ function serve(lang, panel) {
       case "/api/gateway/history": return json({ cut: false, days: [], routes: [] });
       case "/api/usage/requests": return json({ ...none, period: url.searchParams.get("period"), rows: [], offset: 0, total: 0, agents: [] });
       case "/api/usage": return json({ ...none, bucket: "day", series: [], agents: [], models: [], path: "~/usage.jsonl" });
-      case "/api/sessions": return json({ sessions: [], dirs: [] });
-      case "/api/sessions/stats": return json({ from: "", to: "", days: [], agents: {} });
+      case "/api/usage/sessions": return json({ sessions: [], dirs: [] });
+      case "/api/usage/sessions/stats": return json({ from: "", to: "", days: [], agents: {} });
       case "/api/window/fit": return r.fulfill({ status: 204 });
     }
     if (url.pathname.startsWith("/api/")) return json({});

@@ -1151,26 +1151,6 @@ type Provider struct {
 type file struct {
 	Providers []Provider `json:"providers"`
 	Groups    []Group    `json:"groups,omitempty"`
-	// Searches are the web search APIs a model's search goes to when no
-	// provider can search (see search_api.go).
-	Searches []SearchAPI `json:"searches,omitempty"`
-	// SearchesSet: Searches has held a search API, so an empty one is the
-	// user's (they removed the last); magpie adds none of its own then
-	// (AdoptSignedInSearch). Kept from the read on, whatever is stored.
-	SearchesSet bool `json:"searchesSet,omitempty"`
-	// SearchesCarried are the withdrawn plugins' search APIs whose
-	// successor's API magpie put beside them once (carrySearch), so one
-	// the user removes after that stays removed.
-	SearchesCarried []string `json:"searchesCarried,omitempty"`
-	// QuietSearchesDropped: the search APIs of a provider that acts only
-	// when asked that magpie had put on the list itself were taken off,
-	// once (dropQuietSearches); one the user adds after stays.
-	QuietSearchesDropped bool `json:"quietSearchesDropped,omitempty"`
-	// NativeFetchCarried: Settings' search fetch (settings.SearchFetch)
-	// was carried onto DeepSeek's NativeFetch, or had nothing to carry
-	// (CarryNativeFetch). Every write sets it, so a NativeFetch the user
-	// sets, or a provider added, after this magpie is never carried over.
-	NativeFetchCarried bool `json:"nativeFetchCarried,omitempty"`
 	// NoAutoGroups: the user turned off the groups magpie finds on its
 	// own (SetAutoGroups); the groups they made or changed stay.
 	NoAutoGroups bool `json:"noAutoGroups,omitempty"`
@@ -1321,7 +1301,6 @@ func read() (file, error) {
 			return file{}, &unreadableError{Path(), err}
 		}
 	}
-	f.SearchesSet = f.SearchesSet || len(f.Searches) > 0
 	return f, nil
 }
 
@@ -1381,9 +1360,6 @@ func store(f file) error {
 	for i := range f.Groups {
 		f.Groups[i] = f.Groups[i].stored()
 	}
-	f.SearchesSet = f.SearchesSet || len(f.Searches) > 0
-	// whatever this magpie writes is from after the carry (CarryNativeFetch)
-	f.NativeFetchCarried = true
 	// a file edited by hand that doesn't parse is the user's, left as it
 	// is: read gave its last good generation, and writing that with this
 	// change over it lost the edit (sarosaka1023 on X)
@@ -2368,10 +2344,6 @@ func add(p Provider, once bool) (string, error) {
 	p.ID, p.Name = freeID(p.ID), freeName(p.Name)
 	if err := Save(p); err != nil {
 		return p.ID, err
-	}
-	if p.Preset != "" {
-		// a provider added from a partner counts for it (partner_events.go)
-		CountPartner(PartnerAdded, p.Preset)
 	}
 	return p.ID, nil
 }

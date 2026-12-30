@@ -453,42 +453,6 @@ func TestHubMCPOtherAppsAskForToolsOnDemand(t *testing.T) {
 	}
 }
 
-// A tool its server marks always loaded (Magpie Artifacts' publish) is
-// listed whole beside find_tools and call_tool, with its _meta, so an
-// agent declares it to its model and an ask for a page reaches it
-// without naming it; the server's other tools, the guide included, stay
-// behind find_tools. Turned off, the mark lists nothing more.
-func TestHubOnDemandKeepsAlwaysLoaded(t *testing.T) {
-	fresh(t)
-	tools := manyHubTools(hubOnDemandOver + 2)
-	var pub map[string]json.RawMessage
-	for _, x := range artifactsMCPTools() {
-		m := x.(map[string]any)
-		spec := map[string]json.RawMessage{}
-		for k, v := range m {
-			spec[k], _ = json.Marshal(v)
-		}
-		if m["name"] == artifactPublishTool {
-			pub = spec
-		}
-		tools = append(tools, HubTool{Server: artifactsServerName, Tool: m["name"].(string), Spec: spec})
-	}
-	withHub(t, &fakeHub{on: true, tools: map[string][]HubTool{"opencode": tools}})
-	h := lanGuard(New().Handler())
-	body := hubPost(h, "opencode", here, toolsList).Body.String()
-	want := HubToolName(artifactsServerName, artifactPublishTool)
-	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{hubFindTool, hubCallTool, want, hubCodeTool}) {
-		t.Fatalf("listed %v", got)
-	}
-	if !strings.Contains(body, `"anthropic/alwaysLoad":true`) || !strings.Contains(body, `"antigravity/alwaysLoad":true`) {
-		t.Fatalf("the publish tool's _meta is gone: %s", body)
-	}
-	delete(pub, "_meta")
-	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{hubFindTool, hubCallTool, hubCodeTool}) {
-		t.Fatalf("without the mark, listed %v", got)
-	}
-}
-
 // memory_search is declared whole to an agent that defers MCP tools
 // behind a search of its own, and beside find_tools and call_tool on
 // demand: agents shown the memory server by name only never searched it

@@ -93,7 +93,7 @@ func TestUseForPickLeavesOutWhatIsInUse(t *testing.T) {
 			t.Fatalf("%s left out by the pick, yet shown: hidden %v", p, h)
 		}
 	}
-	for _, p := range []string{"sessions", "library", "artifacts"} {
+	for _, p := range []string{"library"} {
 		if slices.Contains(h, p) {
 			t.Fatalf("%s picked, yet hidden: %v", p, h)
 		}
@@ -177,14 +177,13 @@ func TestUseForHint(t *testing.T) {
 // what goes with them; none for one used on a page that always shows
 func TestBuiltinPages(t *testing.T) {
 	want := map[string][]string{
-		"budget":   {"gateway"},
-		"gateway":  {"gateway"},
-		"groups":   {"routing", "groups"},
-		"library":  {"library", "artifacts"},
-		"redact":   {"masking"},
-		"routing":  {"routing", "groups"},
-		"sessions": {"sessions"},
-		"usage":    {"usage"},
+		"budget":  {"gateway"},
+		"gateway": {"gateway"},
+		"groups":  {"routing", "groups"},
+		"library": {"library"},
+		"redact":  {"masking"},
+		"routing": {"routing", "groups"},
+		"usage":   {"usage"},
 	}
 	got := map[string]bool{}
 	for _, m := range pluginrt.Registered() {
@@ -233,18 +232,14 @@ func TestBuiltinOnBringsItsPagesBack(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"groups", "budget", "warmups"} {
+	for _, id := range []string{"groups", "budget"} {
 		flip(id, false)
 	}
 	if h := hidden(); !slices.Equal(h, useForPages) {
 		t.Fatalf("turning built-ins off showed pages: hidden %v", h)
 	}
-	flip("warmups", true) // used on Providers
-	if h := hidden(); !slices.Equal(h, useForPages) {
-		t.Fatalf("warm-ups brought a page: hidden %v", h)
-	}
 	flip("groups", true)
-	if h := hidden(); !slices.Equal(h, []string{"sessions", "library", "artifacts", "gateway", "usage", "masking"}) {
+	if h := hidden(); !slices.Equal(h, []string{"library", "gateway", "usage", "masking"}) {
 		t.Fatalf("routing groups on, yet hidden %v", h)
 	}
 	if s := settings.Load(); !slices.Equal(s.UseForLeft, []string{"usage"}) {

@@ -46,7 +46,6 @@ func TestClaudeRunsAskAnthropicsOwnModels(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	runs := map[string]func() error{
-		"warm-up":    func() error { return warmClaude(context.Background(), "") },
 		"model test": func() error { return askClaude(context.Background(), "", "claude-haiku-5-5") },
 		"/usage":     func() error { _, err := claudeUsage(context.Background(), ""); return err },
 	}

@@ -306,18 +306,6 @@ function gatewaySkewLine(list) {
   box.replaceChildren(card);
 }
 
-// openChatPage opens the gateway's chat page in the browser of whoever
-// looks at this page. On a page another computer opened (remotePage: the
-// app's Browser access, magpie web, the Docker image), 127.0.0.1 is that
-// computer's own, which has no magpie (GeorgeGogoC on X). Shared, the page
-// opens at the address this one was opened at (gwShown: pageAt), whose
-// port hands the chat page to the gateway, which asks a gateway key there.
-// Not shared, no address of magpie's answers that computer's browser, so
-// nothing opens and the line says to share it, on the switch below.
-function openChatPage(g) {
-  if (remotePage && !g.lan) return status(t("Another computer opens the chat page only while magpie is shared: choose Local network below"), "err");
-  return api("open", { url: gwShown(g) + "/deepseek-chat/" }).catch(statusErr);
-}
 
 // The status card: the gateway's mark, its state and what it does, and the
 // button that fixes what stands in its way.
@@ -357,18 +345,8 @@ function renderGateway() {
     : t("start it with magpie serve, or open magpie at login")));
   if (gatewayFix.err && gatewayFix.when === gatewayFixWhen(g)) who.append(el("div", "sub old err", gatewayFix.err));
   box.append(mark, who);
-  // DeepSeek's chat page, served by the gateway with its models, search
-  // and link reading (chatpage.go)
   const fix = gatewayFixButton(g, older);
-  if (g.running && !older && !g.paused) {
-    const chat = el("button", "text action gw-chat", t("Chat page"));
-    chat.onclick = () => openChatPage(g);
-    // the two together, so a narrow card wraps them as one
-    const acts = el("span", "gw-acts");
-    acts.append(chat);
-    if (fix) acts.append(fix);
-    box.append(acts);
-  } else if (fix) box.append(fix);
+  if (fix) box.append(fix);
 }
 
 // Share on local network, set on the page that hands out its keys (the

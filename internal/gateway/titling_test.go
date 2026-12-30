@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -110,28 +109,6 @@ func TestTitleRecordedAsTitle(t *testing.T) {
 			rows, _, _ := usage.Ledger(usage.All, usage.Filter{Purpose: usage.PurposeOf("thread_title")})
 			if tc.title != (len(rows) == 1) {
 				t.Fatalf("the Title purpose lists %d rows", len(rows))
-			}
-		})
-	}
-}
-
-// The conversation kept of it is marked the same, and one kept before
-// turns had a kind is told as a call the agent made for itself.
-func TestTitleTurnIsAside(t *testing.T) {
-	protos := map[string]provider.Protocol{"/v1/chat/completions": provider.Chat, "/v1/responses": provider.Responses, "/v1/messages": provider.Anthropic}
-	for _, tc := range titleCases {
-		t.Run(tc.name, func(t *testing.T) {
-			turn := conversationTurn(protos[tc.path], []byte(tc.body), []byte(`{}`))
-			want := ""
-			if tc.title {
-				want = "title"
-			}
-			if turn.Kind != want {
-				t.Fatalf("kept as kind %q, want %q", turn.Kind, want)
-			}
-			turn.Kind = ""
-			if got := sessions.GatewayAside(turn); got != tc.title {
-				t.Fatalf("an older turn is aside: %v, want %v", got, tc.title)
 			}
 		})
 	}

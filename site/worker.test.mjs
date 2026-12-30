@@ -2,7 +2,7 @@
 // (freecss on Discord). GitHub and the edge cache are stood in for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { served, goTarget, sponsorTarget, tablesAsLines, drawsTables, notes as feedNotes } from "./worker.js";
+import worker, { tablesAsLines, drawsTables, notes as feedNotes } from "./worker.js";
 import { readFileSync } from "node:fs";
 import { bucket, sha } from "./r2stub.mjs";
 import { ogImage, page as cardPage, titleOf, NAMES } from "./cards.js";
@@ -59,20 +59,8 @@ const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 &lt;/ul&gt;</content>
   </entry>
 </feed>`;
-// what the worker sent PostHog
-const captured = [];
-// what the worker passed on to PostHog for the pages' snippet (relay)
-const relayed = [];
 globalThis.fetch = async (u, init = {}) => {
   u = String(u);
-  if (u === "https://us.i.posthog.com/i/v0/e/") {
-    captured.push(JSON.parse(init.body));
-    return new Response("{}");
-  }
-  if (/^https:\/\/us(-assets)?\.i\.posthog\.com\//.test(u)) {
-    relayed.push({ u, method: init.method, headers: new Headers(init.headers), body: init.body && (await new Response(init.body).text()) });
-    return new Response("relayed");
-  }
   if (u.startsWith("https://api.github.com/")) {
     seen.push(new Headers(init.headers));
     if (apiDown) return new Response('{"message":"API rate limit exceeded"}', { status: 403 });
@@ -106,14 +94,6 @@ const get = async (path) => {
   assert.equal(res.status, 200, path);
   return { body: await res.json(), cc: res.headers.get("Cache-Control") };
 };
-
-test("shares: a path no handler knows is a 404, not an exception", async () => {
-  for (const p of ["/api/shares/aaaaaaaaaaaaaaaaaaaaaaaaaa/rt/live?t=x", "/api/shares/aaaaaaaaaaaaaaaa/nope", "/api/shares/x/session"]) {
-    const res = await worker.fetch(new Request("https://usemagpie.ai" + p, { method: "POST" }), { SHARES_DB: {}, SHARES: {}, LIVE: {}, LIVE_KEY: "k" }, ctx);
-    assert.ok(res instanceof Response, p);
-    assert.equal(res.status, 404, p);
-  }
-});
 
 test("latest: the English alone without lang, the Chinese with zh", async () => {
   for (const q of ["", "?lang=en", "?lang=fr"]) {
@@ -331,64 +311,6 @@ test("download: a platform's link goes to that asset of the latest release", asy
   assert.equal((await ask("/download/nothing-like-it")).status, 404);
 });
 
-test("download: each link followed is counted, with the platform, the country and a browser or a command", async () => {
-  captured.length = 0;
-  const req = new Request("https://usemagpie.ai/download/linux", { headers: { "User-Agent": "curl/8.7.1" } });
-  req.cf = { country: "BR" };
-  assert.equal((await worker.fetch(req, {}, ctx)).status, 302);
-  await new Promise((ok) => setTimeout(ok, 0));
-  assert.equal(captured.length, 1);
-  assert.equal(captured[0].event, "magpie site download");
-  assert.deepEqual(captured[0].properties, { link: "linux", file: "magpie-linux-amd64", client: "command", country: "BR", $process_person_profile: false });
-  captured.length = 0;
-  await worker.fetch(new Request("https://usemagpie.ai/download/linux", { headers: { "User-Agent": "Mozilla/5.0 (Macintosh)" } }), {}, ctx);
-  await new Promise((ok) => setTimeout(ok, 0));
-  assert.equal(captured[0].properties.client, "browser");
-  // a HEAD, or a file the release doesn't have, isn't counted
-  captured.length = 0;
-  await worker.fetch(new Request("https://usemagpie.ai/download/linux", { method: "HEAD" }), {}, ctx);
-  await ask("/download/nothing-like-it");
-  await new Promise((ok) => setTimeout(ok, 0));
-  assert.deepEqual(captured, []);
-});
-
-test("install.sh: each fetch is counted", async () => {
-  const env = { ASSETS: { fetch: async () => new Response("#!/bin/sh\n", { headers: { "Content-Type": "text/x-sh" } }) } };
-  captured.length = 0;
-  const res = await worker.fetch(new Request("https://usemagpie.ai/install.sh", { headers: { "User-Agent": "curl/8.7.1" } }), env, ctx);
-  assert.equal(await res.text(), "#!/bin/sh\n");
-  await new Promise((ok) => setTimeout(ok, 0));
-  assert.equal(captured.length, 1);
-  assert.equal(captured[0].event, "magpie site install script");
-  assert.equal(captured[0].properties.client, "command");
-});
-
-test("relay: the snippet's requests reach PostHog with the visitor's address and without the site's cookies", async () => {
-  relayed.length = 0;
-  const post = new Request("https://usemagpie.ai/r/e/?ip=0&ver=1.442.1", {
-    method: "POST",
-    body: "gzipped",
-    headers: { Cookie: "lang=zh", "CF-Connecting-IP": "203.0.113.7", "Content-Type": "text/plain", "User-Agent": "Mozilla/5.0" },
-  });
-  assert.equal(await (await worker.fetch(post, {}, ctx)).text(), "relayed");
-  await worker.fetch(new Request("https://usemagpie.ai/r/static/array.js"), {}, ctx);
-  await worker.fetch(new Request("https://usemagpie.ai/r/array/phc_x/config.js"), {}, ctx);
-  await worker.fetch(new Request("https://usemagpie.ai/r/flags/?v=2"), {}, ctx);
-  assert.deepEqual(relayed.map((r) => r.u), [
-    "https://us.i.posthog.com/e/?ip=0&ver=1.442.1",
-    "https://us-assets.i.posthog.com/static/array.js",
-    "https://us-assets.i.posthog.com/array/phc_x/config.js",
-    "https://us.i.posthog.com/flags/?v=2",
-  ]);
-  const [e] = relayed;
-  assert.equal(e.method, "POST");
-  assert.equal(e.body, "gzipped");
-  assert.equal(e.headers.get("X-Forwarded-For"), "203.0.113.7");
-  assert.equal(e.headers.get("Cookie"), null);
-  assert.equal(e.headers.get("User-Agent"), "Mozilla/5.0");
-});
-
-
 test("docs: an English docs page sends a browser that prefers Chinese or Japanese to its own, until a language is picked", async () => {
   const have = new Set(["/docs/start", "/docs/zh/start", "/docs/ja/start", "/docs/only-en"]);
   const env = { ASSETS: { fetch: async (r) => new Response(have.has(new URL(r.url).pathname) ? "<html></html>" : "nf", { status: have.has(new URL(r.url).pathname) ? 200 : 404, headers: { "Content-Type": "text/plain" } }) } };
@@ -412,152 +334,6 @@ test("docs: an English docs page sends a browser that prefers Chinese or Japanes
   // a language's own page is never moved
   const res = await worker.fetch(new Request("https://usemagpie.ai/docs/zh/start", { headers: { Cookie: "lang=en" } }), env, ctx);
   assert.equal(res.status, 200);
-});
-
-// /api/partners is partners.js, cached ten minutes; every entry keeps the
-// rules the app checks (internal/provider/partners.go), so none is dropped
-// there unseen.
-test("partners", async () => {
-  const { PARTNERS } = await import("./partners.js");
-  const res = await ask("/api/partners");
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get("Cache-Control"), "public, max-age=600");
-  const { partners } = await res.json();
-  assert.deepEqual(partners, served(PARTNERS, Date.now()));
-  // each kind, the add sheet's and the Plugins page's, at most 12
-  assert(partners.filter((p) => !p.plugin).length <= 12);
-  assert(partners.filter((p) => p.plugin).length <= 12);
-  const ids = new Set();
-  for (const p of PARTNERS) {
-    assert.match(p.id, /^[a-z0-9][a-z0-9-]{1,40}$/, p.id);
-    assert(!ids.has(p.id), p.id + " twice");
-    ids.add(p.id);
-    assert(p.name?.trim(), p.id + " has no name");
-    if (p.plugin) {
-      // a plugin's partner: an npm package's name and no endpoint
-      assert.match(p.plugin, /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/, p.id + ": " + p.plugin);
-      assert(p.plugin.length <= 214, p.id);
-      assert(!p.chat && !p.responses && !p.anthropic && !p.regions, p.id + " is a plugin's partner with an endpoint");
-    } else assert(p.chat || p.responses || p.anthropic || p.regions?.length, p.id + " has no endpoint");
-    const urls = [p.chat, p.responses, p.anthropic, p.website, p.keysUrl, p.iconUrl, ...(p.regions || []).flatMap((r) => [r.chat, r.responses, r.anthropic, r.keysUrl, r.website])];
-    for (const u of urls.filter(Boolean)) assert.equal(new URL(u).protocol, "https:", p.id + ": " + u);
-    for (const t of [p.from, p.until].filter(Boolean)) assert(!isNaN(Date.parse(t)), p.id + ": " + t);
-  }
-});
-
-// The website and key links the app gets go through /go, which counts the
-// click and sends the browser on; one whose term ended leaves the list but
-// its links, kept in the providers added from it, still go.
-const LIST = [
-  { id: "acme", name: "Acme", chat: "https://api.acme.example/v1", website: "https://acme.example/", keysUrl: "https://acme.example/keys", iconUrl: "https://acme.example/i.png",
-    regions: [{ id: "cn", name: "China", chat: "https://cn.acme.example/v1", keysUrl: "https://cn.acme.example/keys" }, { id: "us east", name: "US", chat: "https://us.acme.example/v1" }] },
-  { id: "plain", name: "Plain", chat: "https://api.plain.example/v1" },
-  { id: "gone", name: "Gone", chat: "https://api.gone.example/v1", keysUrl: "https://gone.example/keys", until: "2026-01-01T00:00:00Z" },
-];
-const NOW = Date.parse("2026-10-10T00:00:00Z");
-
-test("partners: links go through /go", () => {
-  const out = served(LIST, NOW);
-  assert.deepEqual(out.map((p) => p.id), ["acme", "plain"]);
-  const [acme, plain] = out;
-  assert.equal(acme.website, "https://usemagpie.ai/go/acme/site");
-  assert.equal(acme.keysUrl, "https://usemagpie.ai/go/acme/keys");
-  assert.equal(acme.iconUrl, LIST[0].iconUrl);
-  assert.equal(acme.chat, LIST[0].chat);
-  assert.equal(acme.regions[0].keysUrl, "https://usemagpie.ai/go/acme/keys/cn");
-  assert.equal(acme.regions[0].website, undefined);
-  // the editor names a /go website by the host it sends the browser to
-  assert.equal(acme.siteHost, "acme.example");
-  assert.equal(acme.regions[0].siteHost, undefined);
-  assert.equal(plain.siteHost, undefined);
-  assert.equal(acme.regions[1].keysUrl, undefined);
-  assert.deepEqual(plain, LIST[1]);
-  // partners.js itself is left as it is
-  assert.equal(LIST[0].keysUrl, "https://acme.example/keys");
-  assert.equal(served([{ ...LIST[0], until: "2026-10-10T00:00:01Z" }], NOW).length, 1);
-});
-
-// a plugin's partner is served as the rest: its website a /go link that
-// counts the click, its package as it is
-test("partners: a plugin's partner", () => {
-  const notes = { id: "notes", name: "Notes", plugin: "@notes/magpie-sync", website: "https://notes.example/?aff=1", iconUrl: "https://notes.example/i.png", notes: { en: "Notes" } };
-  const [p] = served([notes], NOW);
-  assert.equal(p.plugin, "@notes/magpie-sync");
-  assert.equal(p.website, "https://usemagpie.ai/go/notes/site");
-  assert.equal(p.siteHost, "notes.example");
-  assert.equal(goTarget([notes], "notes", "site"), "https://notes.example/?aff=1&ref=magpie");
-  assert.equal(goTarget([notes], "notes", "keys"), "");
-});
-
-test("partners: /go sends the browser on, saying it came from magpie", () => {
-  assert.equal(goTarget(LIST, "acme", "keys"), "https://acme.example/keys?ref=magpie");
-  assert.equal(goTarget(LIST, "acme", "site"), "https://acme.example/?ref=magpie");
-  assert.equal(goTarget(LIST, "acme", "keys", "cn"), "https://cn.acme.example/keys?ref=magpie");
-  // a region without its own page has the partner's
-  assert.equal(goTarget(LIST, "acme", "keys", "us east"), "https://acme.example/keys?ref=magpie");
-  assert.equal(goTarget(LIST, "acme", "site", "cn"), "https://acme.example/?ref=magpie");
-  // ended, still goes
-  assert.equal(goTarget(LIST, "gone", "keys"), "https://gone.example/keys?ref=magpie");
-  // the partner's own query and fragment stay; its own ref is its referral code and stays as it is
-  const own = [{ id: "own", keysUrl: "https://own.example/keys?aff=7#signup", website: "https://own.example/?ref=abc" }];
-  assert.equal(goTarget(own, "own", "keys"), "https://own.example/keys?aff=7&ref=magpie#signup");
-  assert.equal(goTarget(own, "own", "site"), "https://own.example/?ref=abc");
-  for (const [id, what, region] of [["nobody", "keys"], ["acme", "chat"], ["acme", "keys", "mars"], ["plain", "keys"], ["acme", "constructor"]])
-    assert.equal(goTarget(LIST, id, what, region), "", [id, what, region].join(" "));
-});
-
-test("partners: /go counts the click", async () => {
-  const { PARTNERS } = await import("./partners.js");
-  const p = PARTNERS.find((x) => x.keysUrl || x.website);
-  if (!p) {
-    // nobody listed: every /go is not found, and nothing is sent
-    captured.length = 0;
-    for (const path of ["/go/acme/keys", "/go/%E0/keys", "/go/"]) assert.equal((await ask(path)).status, 404, path);
-    assert.deepEqual(captured, []);
-    return;
-  }
-  const what = p.keysUrl ? "keys" : "site";
-  captured.length = 0;
-  const res = await worker.fetch(new Request("https://usemagpie.ai/go/" + p.id + "/" + what), {}, ctx);
-  assert.equal(res.status, 302);
-  assert.equal(res.headers.get("Location"), goTarget(PARTNERS, p.id, what));
-  assert.equal(new URL(res.headers.get("Location")).searchParams.has("ref"), true);
-  await Promise.resolve();
-  assert.equal(captured.length, 1);
-  assert.equal(captured[0].event, "magpie partner go");
-  assert.equal(captured[0].properties.id, p.id);
-  assert.equal(captured[0].properties.what, what);
-  assert.equal(captured[0].properties.$process_person_profile, false);
-  assert.equal(captured[0].properties.slot, p.plugin ? "plugins" : "providers");
-  // a HEAD goes on but isn't counted
-  captured.length = 0;
-  const head = await worker.fetch(new Request("https://usemagpie.ai/go/" + p.id + "/" + what, { method: "HEAD" }), {}, ctx);
-  assert.equal(head.status, 302);
-  assert.deepEqual(captured, []);
-  assert.equal((await ask("/go/nobody-at-all/keys")).status, 404);
-  assert.equal((await ask("/go/%E0/keys")).status, 404);
-});
-
-test("partners: the list's fetches are counted, one in ten", async () => {
-  const { PARTNERS } = await import("./partners.js");
-  const anyLive = PARTNERS.some((p) => (!p.from || Date.parse(p.from) <= Date.now()) && (!p.until || Date.now() < Date.parse(p.until)));
-  const random = Math.random;
-  try {
-    for (const [r, sent] of [[0.05, anyLive], [0.5, false]]) {
-      Math.random = () => r;
-      captured.length = 0;
-      const res = await ask("/api/partners");
-      assert.equal(res.status, 200);
-      await new Promise((ok) => setTimeout(ok, 0));
-      assert.equal(captured.length, sent ? 1 : 0, "random " + r);
-      if (sent) {
-        assert.equal(captured[0].event, "magpie partners fetch");
-        assert.equal(captured[0].properties.weight, 10);
-      }
-    }
-  } finally {
-    Math.random = random;
-  }
 });
 
 // /api/icon fetches a picture for the app so its host sees Cloudflare, not
@@ -602,98 +378,6 @@ test("icon proxy passes on a picture and nothing of the asker", async () => {
   } finally {
     globalThis.fetch = was;
   }
-});
-
-test("sponsors: /go/<id>/home and /readme send the browser to the sponsor's own link, counted per place", async () => {
-  const { SPONSORS } = await import("./sponsors.js");
-  const list = [{ id: "acme", home: "https://acme.example/r/HOME", readme: "https://acme.example/r/README?x=1" }, { id: "solo", home: "https://solo.example/" }];
-  assert.equal(sponsorTarget(list, "acme", "home"), "https://acme.example/r/HOME");
-  assert.equal(sponsorTarget(list, "acme", "readme"), "https://acme.example/r/README?x=1");
-  for (const [id, where] of [["solo", "readme"], ["acme", "keys"], ["acme", "id"], ["nobody", "home"]])
-    assert.equal(sponsorTarget(list, id, where), "", id + " " + where);
-  for (const s of SPONSORS) {
-    for (const where of ["home", "readme"]) {
-      if (!s[where]) continue;
-      assert.equal(new URL(s[where]).protocol, "https:");
-      captured.length = 0;
-      const res = await worker.fetch(new Request(`https://usemagpie.ai/go/${s.id}/${where}`), {}, ctx);
-      assert.equal(res.status, 302);
-      assert.equal(res.headers.get("Location"), s[where]);
-      await Promise.resolve();
-      assert.equal(captured.length, 1);
-      assert.equal(captured[0].event, "magpie sponsor go");
-      assert.equal(captured[0].properties.id, s.id);
-      assert.equal(captured[0].properties.where, where);
-      // a HEAD goes on but isn't counted
-      captured.length = 0;
-      assert.equal((await worker.fetch(new Request(`https://usemagpie.ai/go/${s.id}/${where}`, { method: "HEAD" }), {}, ctx)).status, 302);
-      assert.deepEqual(captured, []);
-    }
-    assert.equal((await ask(`/go/${s.id}/home/x`)).status, 404);
-  }
-  assert.equal((await ask("/go/nobody-at-all/home")).status, 404);
-});
-
-test("sponsors: the home page and the READMEs link every sponsor through /go", async () => {
-  const { readFileSync } = await import("node:fs");
-  const { SPONSORS } = await import("./sponsors.js");
-  const pages = { home: [new URL("./public/index.html", import.meta.url)], readme: [new URL("../README.md", import.meta.url), new URL("../README.zh-CN.md", import.meta.url)] };
-  for (const [where, files] of Object.entries(pages))
-    for (const f of files) {
-      const text = readFileSync(f, "utf8");
-      for (const s of SPONSORS) {
-        if (s[where]) assert.equal(text.includes(s[where]), false, `${f.pathname} links ${s.id} directly`);
-        // the home page links its own /go; a README, on GitHub, the site's
-        const go = (where === "home" ? "" : "https://usemagpie.ai") + `/go/${s.id}/${where}`;
-        // as an <a href> or a Markdown link (Kimi's thanks line, e6b9d1199)
-        if (text.includes(`/go/${s.id}/`)) assert.ok(s[where] && (text.includes(`href="${go}"`) || text.includes(`](${go})`)), `${f.pathname}: ${go}`);
-      }
-    }
-  const home = readFileSync(pages.home[0], "utf8");
-  for (const s of SPONSORS.filter((s) => s.home)) assert.equal(home.includes(`href="/go/${s.id}/home"`), !s.homeEnded, s.id);
-});
-
-// The home page's own script, run with a stand-in page;
-// site/sponsors.browser.mjs runs it in real browsers.
-test("sponsors: a home card is counted once when half of it has come on screen, and never without PostHog", async () => {
-  const { readFileSync } = await import("node:fs");
-  const vm = await import("node:vm");
-  const { SPONSORS } = await import("./sponsors.js");
-  const html = readFileSync(new URL("./public/index.html", import.meta.url), "utf8");
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).filter((s) => s.includes("magpie sponsor shown"));
-  assert.equal(scripts.length, 1);
-  const cards = [...html.matchAll(/<a class="card" href="([^"]+)"/g)].map((m) => ({ getAttribute: (a) => (a === "href" ? m[1] : null) }));
-  const run = (loaded) => {
-    const page = { sent: [], watched: new Set() };
-    const posthog = loaded ? { capture: (event, props) => page.sent.push([event, { ...props }]) } : undefined;
-    const context = {
-      addEventListener: (type, f) => { if (type === "DOMContentLoaded") page.ready = f; },
-      document: { querySelectorAll: (sel) => (sel === ".sponsor .card" ? cards : []) },
-      IntersectionObserver: class {
-        constructor(f, opts) { page.tell = f; assert.equal(opts.threshold, 0.5); }
-        observe(c) { page.watched.add(c); }
-        unobserve(c) { page.watched.delete(c); }
-      },
-    };
-    context.window = context;
-    vm.runInNewContext(scripts[0], context);
-    // the worker adds PostHog's snippet below this script
-    context.posthog = posthog;
-    page.ready();
-    return page;
-  };
-  const page = run(true);
-  assert.equal(page.watched.size, cards.length);
-  // an observer's first call names every card, one that only peeks in too
-  page.tell(cards.map((target) => ({ target, isIntersecting: true, intersectionRatio: 0.2 })));
-  assert.deepEqual(page.sent, []);
-  for (const target of cards) page.tell([{ target, isIntersecting: true, intersectionRatio: 0.5 }]);
-  const live = SPONSORS.filter((s) => s.home && !s.homeEnded).map((s) => s.id);
-  assert.deepEqual(page.sent.map(([event, props]) => [event, props.where]), live.map(() => ["magpie sponsor shown", "home"]));
-  assert.deepEqual(page.sent.map(([, props]) => props.id).sort(), live.sort());
-  assert.equal(page.watched.size, 0, "a card that was counted is still watched");
-  // Do Not Track, Global Privacy Control: there is no window.posthog
-  assert.equal(run(false).watched.size, 0);
 });
 
 // HTMLRewriter is Cloudflare's; this stands in for the two uses here: a
@@ -750,13 +434,12 @@ test("contributors: each language's page gets its own table, and keeps its line 
       assert.match(html, /<div id="wall"><div class="cw-find" hidden [^>]*><input id="cw-q" [^>]*><span class="cw-n" aria-live="polite"><\/span><\/div><div class="table-wrap cw-wrap" data-no-record><div class="cw-part" style="--h:\d+px"><table class="cw"><colgroup><col class="cw-c1"><col><\/colgroup><thead>/, path);
       // the table and the replay stay out of session recordings
       assert.ok(html.includes('<div id="replay" class="replay" data-no-record hidden>'), path);
-      assert.ok(html.includes('blockSelector:"[data-no-record]"'), path);
       // the finder's script, and the row a link lands on
       assert.ok(html.includes('<script src="/wall.js"></script>'), `${path} loads the finder`);
       assert.ok(html.includes('<tr id="packinggoodsllc_07668">'), path);
       assert.ok(html.includes(head), `${path} has the ${lang} table`);
       assert.ok(html.includes("packinggoodsllc_07668") && html.includes("v0.1.2581"), path);
-      assert.match(html, /posthog\.init\(/, `${path} keeps the analytics`);
+      assert.doesNotMatch(html, /posthog\.init\(/);
       assert.doesNotMatch(html, /cloudflareinsights/, `${path} leaves Cloudflare's beacon to Cloudflare`);
     }
     fragments = false;
@@ -1434,42 +1117,4 @@ test("notes: /api/notes takes the area headings out unless the app says areas=1"
 test("notes: the releases feed keeps a table, with its alignment", () => {
   const html = '<h3>性能</h3>\n<p>Before.</p>\n<markdown-accessiblity-table><table>\n<thead>\n<tr>\n<th>指标</th>\n<th align="right">优化前</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>a <code>x|y</code></td>\n<td align="right"><strong>−39%</strong></td>\n</tr>\n</tbody>\n</table></markdown-accessiblity-table>\n<ul>\n<li>after</li>\n</ul>';
   assert.equal(feedNotes(html), "### 性能\n\nBefore.\n\n| 指标 | 优化前 |\n| --- | ---: |\n| a `x\\|y` | **−39%** |\n\n- after");
-});
-
-// PostHog is told a page's address with its #, the links clicked and what
-// the page shows. An import link's # holds a provider's key.
-test("analytics: a page that can hold a key loads none, and no other page tells what follows its #", async () => {
-  const { readdirSync } = await import("node:fs");
-  const root = new URL("./public/", import.meta.url);
-  const pages = readdirSync(root, { recursive: true }).map((f) => String(f).replaceAll("\\", "/")).filter((f) => f.endsWith(".html"));
-  // the pages whose script makes an import link of what it was given
-  const keyed = pages.filter((f) => /import[#?]["'`]\s*\+/.test(readFileSync(new URL(f, root), "utf8"))).sort();
-  assert.deepEqual(keyed, ["docs/import.html", "docs/ja/import.html", "docs/zh/import.html", "import.html"]);
-  const env = {
-    ASSETS: {
-      fetch: async (r) => {
-        const f = new URL(r.url).pathname.slice(1).replace(/\.html$/, "") || "index";
-        try { return new Response(readFileSync(new URL(f + ".html", root), "utf8"), { headers: { "Content-Type": "text/html; charset=utf-8" } }); } catch { return new Response("nf", { status: 404 }); }
-      },
-    },
-  };
-  const was = globalThis.HTMLRewriter;
-  globalThis.HTMLRewriter = FakeRewriter;
-  try {
-    const get = async (path) => {
-      const res = await worker.fetch(new Request(`https://usemagpie.ai${path}`, { headers: { Cookie: "lang=en" } }), env, ctx);
-      assert.equal(res.status, 200, path);
-      return res.text();
-    };
-    for (const f of keyed)
-      for (const path of ["/" + f.replace(/\.html$/, ""), "/" + f])
-        assert.doesNotMatch(await get(path), /posthog|\/r\/static/i, path);
-    for (const path of ["/docs/start", "/docs/zh/start"]) {
-      const html = await get(path);
-      assert.match(html, /posthog\.init\(/, path);
-      assert.match(html, /[{,]disable_capture_url_hashes:true[,}]/, path);
-    }
-  } finally {
-    globalThis.HTMLRewriter = was;
-  }
 });

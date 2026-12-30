@@ -99,15 +99,11 @@ func secretEnv(key, label, where string) Input {
 // featured are the servers magpie offers first. Every one was checked: its
 // package is published, its endpoint answers.
 var featured = []MarketServer{
-	selfServer(),
 	browserServer(),
-	searchServer(),
 	visionServer(),
 	memoryServer(),
-	sessionsServer(),
 	settingsServer(),
 	mailboxServer(),
-	artifactsServer(),
 	evermeServer(),
 	nowledgeServer(),
 	hindsightServer(),
@@ -183,21 +179,6 @@ var featured = []MarketServer{
 // carried to another computer, which reads it as its own (self_here.go).
 const magpieCommand = "magpie"
 
-// selfServerName is the name magpie's own image generation server is written
-// under, in every agent's config.
-const selfServerName = "magpie-image"
-
-// selfServer is magpie's own image generation server: generate_image makes
-// an image with the model Settings → Models → Images → Image generation names, saved
-// in the project. It costs what the model does, so it is given only to the
-// agents picked for it.
-func selfServer() MarketServer {
-	m := localServer(selfServerName, "Magpie Image", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Generate and edit images with the image model set in Magpie (Settings › Models › Images), and make short videos with a video model set up in Magpie (Grok Imagine, Seedance), saved in the project.", magpieCommand, []string{"mcp", "image"})
-	m.OptIn = true
-	return m
-}
-
 // browserServerName is the name Magpie Browser's server is written under.
 const browserServerName = "magpie-browser"
 
@@ -208,24 +189,6 @@ const browserServerName = "magpie-browser"
 func browserServer() MarketServer {
 	m := localServer(browserServerName, "Magpie Browser", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
 		"Use your own browser: your tabs, signed in to the sites you use. Open pages, click, type, upload, read and take screenshots, through the Magpie Browser extension.", magpieCommand, []string{"mcp", "browser"})
-	m.OptIn = true
-	return m
-}
-
-// searchServerName is the name Magpie Web Search's server is written
-// under, the name the gateway's own search server goes by (ownMCP).
-const searchServerName = "magpie-web-search"
-
-// searchServer is Magpie Web Search: magpie's web search (Settings ›
-// Models › Web search) as a web_search and a web_fetch tool, through
-// `magpie mcp search`, which passes each call to the gateway's
-// SearchMCPPath. Settings named it, by its address only, and the Library
-// didn't have it (lutra_fs on Discord). A search costs what the searcher
-// or the search API it asks charges, and an agent mostly has a search of
-// its own, so it is given only to the agents picked for it.
-func searchServer() MarketServer {
-	m := localServer(searchServerName, "Magpie Web Search", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Search the web with the search set in Magpie (Settings › Models › Web search), and read a page by its URL.", magpieCommand, []string{"mcp", "search"})
 	m.OptIn = true
 	return m
 }
@@ -265,22 +228,6 @@ const memoryServerName = "magpie-memory"
 func memoryServer() MarketServer {
 	return localServer(memoryServerName, "Magpie Memory", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
 		"Memory shared by every agent: your preferences, rules and what each project needs, kept in Magpie. Agents search it when they start a task and before asking again, and save what you ask them to remember.", magpieCommand, []string{"mcp", "memory"})
-}
-
-// sessionsServerName is the name Magpie Sessions' server is written
-// under, the name the gateway's own sessions server goes by (ownMCP).
-const sessionsServerName = "magpie-sessions"
-
-// sessionsServer is Magpie Sessions: what was said in every agent's
-// sessions on this computer, as search_sessions and read_session, through
-// `magpie mcp sessions`, which passes each call to the gateway's
-// SessionsMCPPath (cryingLiu on X). An agent given it reads the user's
-// other conversations, so it is given only to the agents picked for it.
-func sessionsServer() MarketServer {
-	m := localServer(sessionsServerName, "Magpie Sessions", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Search and read what was said in every agent's sessions on this computer: an earlier conversation, decision or fix, from Claude Code, Codex or any agent Magpie reads.", magpieCommand, []string{"mcp", "sessions"})
-	m.OptIn = true
-	return m
 }
 
 // settingsServerName is the name Magpie Settings' server is written
@@ -647,7 +594,7 @@ func serverKey(s *Server) string {
 	if s.Remote() {
 		return strings.TrimSuffix(strings.ToLower(s.URL), "/")
 	}
-	if len(s.Args) == 2 && s.Args[0] == "mcp" && (s.Args[1] == "image" || s.Args[1] == "browser" || s.Args[1] == "search" || s.Args[1] == "vision" || s.Args[1] == "memory" || s.Args[1] == "sessions" || s.Args[1] == "settings" || s.Args[1] == "mailbox" || s.Args[1] == "artifacts") {
+	if len(s.Args) == 2 && s.Args[0] == "mcp" && (s.Args[1] == "browser" || s.Args[1] == "vision" || s.Args[1] == "memory" || s.Args[1] == "settings" || s.Args[1] == "mailbox") {
 		return "magpie mcp " + s.Args[1] // magpie's own, wherever its binary is
 	}
 	uv := progName(s.Command) == "uvx"
@@ -1348,9 +1295,6 @@ var featuredSkills = []MarketSkill{{
 }, {
 	Source: "magpie-community/plugins", SkillID: "magpie-quota", Name: "magpie-quota", Official: true, Featured: true,
 	Description: "Check how much is left of the user's AI subscriptions, coding plans and API key balances through magpie: each usage window's percent used and when it resets, each key's balance, and wait until a subscription has allowance again.",
-}, {
-	Source: "magpie-community/plugins", SkillID: "magpie-sessions", Name: "magpie-sessions", Official: true, Featured: true,
-	Description: "Search what was said in every coding agent's sessions on this computer through magpie, Claude Code's, Codex's and the others', and read the session a hit is in: find an earlier conversation, decision or fix.",
 }, {
 	Source: "magpie-community/plugins", SkillID: "magpie-api", Name: "magpie-api", Official: true, Featured: true,
 	Description: "Read magpie's own HTTP API from an agent: what is left of every subscription, coding plan and key balance, the models available now, and which model a routing group picked for a session and what it fell back from. For an agent orchestrating work across models.",

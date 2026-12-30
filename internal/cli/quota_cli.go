@@ -18,7 +18,7 @@ import (
 
 const quotaUsage = `usage: magpie quota [<provider>…] [--json]
        magpie quota reset [<codex account>|<provider>[/<account>]] [--card <n>] [--yes]
-       magpie quota auto-reset [<codex account>] [week|expiring] [on|off]
+       magpie quota auto-reset [<codex account>] [week] [on|off]
        magpie quota auto-reset lead [<minutes or hours, like 30m or 3h>|default]
        magpie quota auto-reset days [<least>-<most>, like 0-7|default]
        magpie quota auto-reset wait [<hours, like 24h>|off]
@@ -439,13 +439,10 @@ func ordinal(n int) string {
 	return strconv.Itoa(n) + suffix
 }
 
-// quotaAutoResetCmd: magpie quota auto-reset [<codex account>] [week|expiring]
+// quotaAutoResetCmd: magpie quota auto-reset [<codex account>] [week]
 // [on|off] — whether the account spends a reset by itself once its week is
 // used up, before one expires, or both (#2078).
 func quotaAutoResetCmd(args []string) error {
-	if len(args) > 0 && strings.EqualFold(args[0], "lead") {
-		return quotaResetLeadCmd(args[1:])
-	}
 	if len(args) > 0 && strings.EqualFold(args[0], "days") {
 		return quotaResetDaysCmd(args[1:])
 	}
@@ -457,7 +454,7 @@ func quotaAutoResetCmd(args []string) error {
 		switch strings.ToLower(a) {
 		case "on", "off":
 			set, on = true, strings.EqualFold(a, "on")
-		case provider.ResetCaseWeek, provider.ResetCaseExpiring:
+		case provider.ResetCaseWeek:
 			when = strings.ToLower(a)
 		case "help", "-h", "--help":
 			fmt.Println(quotaUsage)
@@ -506,63 +503,7 @@ func quotaAutoResetCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	switch week, expiring := provider.CodexAutoResetWhen(user); {
-	case week && expiring:
-		fmt.Println(green.Render("✓"), who+":", "uses a reset by itself once its week is used up and no other account can answer, or before its credits are spent, one a week at most, and the one about to expire "+leadWords(settings.Load().ResetLead())+" before it does, or at once when held up past then")
-	case week:
-		fmt.Println(green.Render("✓"), who+":", "uses a reset by itself once its week is used up and no other account can answer, or before its credits are spent, one a week at most; one about to expire is left to run out")
-	case expiring:
-		fmt.Println(green.Render("✓"), who+":", "uses the reset about to expire "+leadWords(settings.Load().ResetLead())+" before it does, or at once when held up past then; a week used up is waited out")
-	default:
-		fmt.Println(green.Render("✓"), who+":", "no longer uses a reset by itself")
-	}
-	return nil
-}
-
-// quotaResetLeadCmd: magpie quota auto-reset lead [<duration>|default] —
-// how long before a reset about to expire unused it is spent, for every
-// account with expiring on (the owner, 10-30).
-func quotaResetLeadCmd(args []string) error {
-	switch {
-	case len(args) > 1:
-		return fmt.Errorf("one lead at a time, like: magpie quota auto-reset lead 2h")
-	case len(args) == 0:
-		s := settings.Load()
-		say := "used " + leadWords(s.ResetLead()) + " before it expires"
-		if s.CodexResetLead == 0 {
-			say += " (the default)"
-		}
-		fmt.Println("a reset about to expire unused is", say)
-		return nil
-	}
-	a := strings.ToLower(strings.TrimSpace(args[0]))
-	minutes := 0
-	switch a {
-	case "help", "-h", "--help":
-		fmt.Println(quotaUsage)
-		return nil
-	case "default", "0":
-	default:
-		d, err := time.ParseDuration(a)
-		if err != nil {
-			n, nerr := strconv.Atoi(a)
-			if nerr != nil {
-				return fmt.Errorf("a lead looks like 30m or 3h, or default, not %q", args[0])
-			}
-			d = time.Duration(n) * time.Minute
-		}
-		if d%time.Minute != 0 {
-			return fmt.Errorf("a lead is whole minutes, not %v", d)
-		}
-		minutes = int(d / time.Minute)
-		if minutes <= 0 {
-			return fmt.Errorf("a lead is from %dm to %dh, not %q", settings.CodexResetLeadLeast, settings.CodexResetLeadMost/60, args[0])
-		}
-	}
-	if err := provider.SetCodexResetLead(minutes); err != nil {
-		return err
-	}
-	fmt.Println(green.Render("✓"), "a reset about to expire unused is used", leadWords(settings.Load().ResetLead()), "before it does, for every account with auto-reset's expiring on")
+	fmt.Println(green.Render("✓"), who, autoResetSay(user))
 	return nil
 }
 
@@ -679,26 +620,10 @@ func resetDaysWords() string {
 	}
 }
 
-// leadWords says a lead as 30m or 3h.
-func leadWords(d time.Duration) string {
-	if d%time.Hour == 0 {
-		return strconv.Itoa(int(d/time.Hour)) + "h"
-	}
-	if d > time.Hour {
-		return strconv.Itoa(int(d/time.Hour)) + "h" + strconv.Itoa(int(d%time.Hour/time.Minute)) + "m"
-	}
-	return strconv.Itoa(int(d/time.Minute)) + "m"
-}
-
 // autoResetSay says when user spends a reset by itself.
 func autoResetSay(user string) string {
-	switch week, expiring := provider.CodexAutoResetWhen(user); {
-	case week && expiring:
-		return "uses a reset by itself when its week runs out, or before one expires"
-	case week:
+	if provider.CodexAutoReset(user) {
 		return "uses a reset by itself when its week runs out"
-	case expiring:
-		return "uses a reset by itself before one expires"
 	}
 	return "uses its resets only when told to"
 }

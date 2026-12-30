@@ -45,9 +45,9 @@ func TestTopSessionsMarkWhatOnlyTheGatewaySaw(t *testing.T) {
 	usage.Append(usage.Record{Time: now.Add(-time.Minute), Agent: "pi", Session: "0199f1c2-subagent", Requested: "deepseek/deepseek-v4-pro", Provider: "deepseek", Model: "deepseek-v4-pro", Input: 2000, Output: 300, CacheRead: 60000, Status: 200})
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/sessions/overview?days=7", nil))
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/usage/sessions/overview?days=7", nil))
 	if w.Code != 200 {
 		t.Fatalf("overview: %d %s", w.Code, w.Body)
 	}

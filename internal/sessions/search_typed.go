@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // UserWords is what the user said in a text an agent sent as theirs: ""
@@ -133,7 +131,7 @@ func SearchGatewayTyped(ctx context.Context, agent, id, needle string) (Hit, boo
 	if agent == "" || id == "" {
 		return Hit{}, false, nil
 	}
-	cutoff := gatewayCutoff(settings.Shared(), time.Now())
+	cutoff := gatewayCutoff(time.Now())
 	var hit Hit
 	found := false
 	gatewayMu.Lock()

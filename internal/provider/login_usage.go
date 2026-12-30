@@ -434,7 +434,6 @@ func loginUsageParts(ctx context.Context, agent string, only func(user string) b
 			}
 		}
 	}
-	usageRead(agent, out) // a window not started: the warm-up looks now
 	// Switch automatically's reading is its own: no quota history shows it
 	if len(out) > 0 && !switching {
 		// the batch's readings are points of each account's quota history

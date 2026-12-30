@@ -33,7 +33,6 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/shortcut"
-	"github.com/yetone/magpie/internal/stats"
 	"github.com/yetone/magpie/internal/update"
 	"github.com/yetone/magpie/internal/webview2env"
 )
@@ -159,8 +158,6 @@ type host struct {
 	// the quick panel's shortcut bound now, "" for none (panelkey_app.go)
 	keyMu    sync.Mutex
 	panelKey string
-
-	sky skydiveHost // the window Skydive is asked in (skydive_darwin.go)
 }
 
 // whenReady runs fn once the main window can be shown safely.
@@ -338,7 +335,6 @@ func (h *host) zoomWindows() {
 	if page == 0 {
 		page = panelStart
 	}
-	h.zoomSkydive()
 	w, ht := panelFrame(page, z, h.panelRoom())
 	h.glides.Add(1)
 	h.panelHeight = ht
@@ -474,7 +470,6 @@ func Run(version string, showMain bool, link string) error {
 	// the app has started (applyZoom)
 	h.textSize.Store(int64(settings.Shared().TextSize))
 	zoom := h.zoom()
-	go stats.Run(version, "app")
 	handler := devShell(h)
 	ownPage := handler == nil
 	var gw *gateway.Server
@@ -568,7 +563,6 @@ func Run(version string, showMain bool, link string) error {
 	if Started != nil {
 		h.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { Started() })
 	}
-	h.installArtifactDesktopHost()
 
 	onDock = func(s settings.Settings) { h.dock(s, h.MainShown()) }
 	dockOnFullscreen()
@@ -781,7 +775,6 @@ func Run(version string, showMain bool, link string) error {
 	onTrayBusy = func() { go h.followTrayBusy() }
 	onTrayBusy()
 	h.startPanelKey(before)
-	h.startSkydive(before)
 	// Omarchy's bar shows magpie once: as its widget (Settings → Bar
 	// icon) or as the tray's item, not both
 	onBarIcon = h.setTrayInBar
@@ -1137,7 +1130,6 @@ func (h *host) leaveMenuBar() {
 		forgetTrayHiddenLater()
 		hideWebview(h.panel)
 		hideWebview(h.main)
-		h.leaveSkydive()
 		setDock(false, false)
 		// and its shortcut, for the new version to bind
 		go h.dropPanelKey()

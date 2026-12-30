@@ -19,18 +19,14 @@ import (
 // Routing page's own draws the panel's Routing tab too, and is read as that
 // tab is wanted; the rest, before a page of the window's opens in the panel.
 var windowScripts = []string{
-	"plugins/sessions/client.js",
-	"plugins/library/artifacts.js",
 	"plugins/library/abouts.js",
 	"plugins/library/client.js",
 	"plugins/routing/client.js",
-	"plugins/skydive/client.js",
 	"plugins.js",
 	"pluginpages.js",
 	"context.js",
 	"plugins/redact/page.js",
 	"plugins/redact/demo.js",
-	"plugins/skydive/page.js",
 	"plugins/routing/settings.js",
 	"plugins/routing/sharecard.js",
 	"plugins/routing/proof.js",
@@ -39,7 +35,6 @@ var windowScripts = []string{
 // pageScripts are the scripts that the window starts without, too: each is
 // read as a page of its own is first opened.
 var pageScripts = []string{
-	"plugins/library/artifacts.js",
 	"plugins/library/client.js",
 	"plugins/routing/client.js",
 }
@@ -61,9 +56,7 @@ var sharedStyles = []string{
 var pageStyles = []string{
 	"plugins/routing/routing.css",
 	"plugins/library/library.css",
-	"plugins/sessions/sessions.css",
 	"plugins/redact/redact.css",
-	"plugins/skydive/page.css",
 }
 
 // panelPage is the page, as servedPage gives it, for the panel: each of its

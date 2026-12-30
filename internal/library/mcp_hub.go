@@ -508,7 +508,7 @@ func hubAbouts(ss []*Server) []gateway.HubServer {
 // another magpie's router (keepsSession), and magpie's image, memory,
 // sessions, settings and mailbox servers.
 func hereOnly(s *Server) bool {
-	return keepsSession(s) || isSelf(s) || isMemory(s) || isSessions(s) || isSettings(s) || isMailbox(s)
+	return keepsSession(s) || isMemory(s) || isSettings(s) || isMailbox(s)
 }
 
 // isMailbox is whether s is magpie's own mailbox server (`magpie mcp
@@ -544,12 +544,8 @@ func ownRoute(s *Server) string {
 		return ""
 	}
 	switch s.Args[1] {
-	case "image":
-		return gateway.ImageMCPPath
 	case "vision":
 		return gateway.VisionMCPPath
-	case "search":
-		return gateway.SearchMCPPath
 	}
 	return ""
 }
@@ -580,7 +576,7 @@ func readsVideo(s *Server, tool string) bool {
 // Magpie Mailbox's post keeps the agent that posted and its folder, as
 // publish does; reading keeps nothing.
 func wantsCaller(s *Server, tool string) bool {
-	return isSelf(s) || isMemory(s) || (serverKey(s) == artifactsKey && slices.Contains(artifactsInFolder, tool)) || (isMailbox(s) && tool == "post")
+	return isMemory(s) || (isMailbox(s) && tool == "post")
 }
 
 // visitorServers are ss without those the hub's caller of ctx isn't
@@ -685,14 +681,6 @@ func (theHub) Call(ctx context.Context, agentID, server, tool string, args json.
 	var meta map[string]any
 	if wantsCaller(s, tool) {
 		meta = imageMeta(gateway.HubCallerOf(ctx))
-	}
-	if c := gateway.HubCallerOf(ctx); c.Base != "" && serverKey(s) == artifactsKey {
-		// an agent on another computer is given links at the address it
-		// reaches magpie at, not this computer's 127.0.0.1 (#7890)
-		if meta == nil {
-			meta = map[string]any{}
-		}
-		meta[gateway.HubBaseMeta] = c.Base
 	}
 	if c := gateway.HubCallerOf(ctx); c.Session != "" && keepsSession(s) {
 		if meta == nil {

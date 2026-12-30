@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Image input for DeepSeek, GLM and models that can't see, plus image and video generation in any agent · magpie</title>
-<meta name="description" content="magpie lets models that can't see images work with screenshots: an Image recognition model describes each image once and the description goes in its place. Picking that model, Automatic and Off, the analyze_image MCP server, and the Magpie Image tool that lets Claude Code, Codex and other agents generate images and videos into the project.">
+<title>Image recognition and the image API · magpie</title>
+<meta name="description" content="Use a vision model to describe screenshots or call the image API through the gateway.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa">
 <script>
@@ -34,8 +34,8 @@
 <link rel="canonical" href="https://usemagpie.ai/docs/images">
 <link rel="stylesheet" href="/docs.css">
 <meta property="og:site_name" content="magpie">
-<meta property="og:title" content="Image recognition and generation for any model">
-<meta property="og:description" content="magpie lets models that can't see images work with screenshots: an Image recognition model describes each image once and the description goes in its place. Picking that model, Automatic and Off, the analyze_image MCP server, and the Magpie Image tool that lets Claude Code, Codex and other agents generate images and videos into the project.">
+<meta property="og:title" content="Image recognition and the image API">
+<meta property="og:description" content="Use a vision model to describe screenshots or call the image API through the gateway.">
 <meta property="og:image" content="https://usemagpie.ai/img/og.png">
 <meta property="og:url" content="https://usemagpie.ai/docs/images">
 <meta name="twitter:card" content="summary_large_image">
@@ -45,8 +45,8 @@
  "@graph": [
   {
    "@type": "TechArticle",
-   "headline": "Image recognition and generation for any model",
-   "description": "magpie lets models that can't see images work with screenshots: an Image recognition model describes each image once and the description goes in its place. Picking that model, Automatic and Off, the analyze_image MCP server, and the Magpie Image tool that lets Claude Code, Codex and other agents generate images and videos into the project.",
+   "headline": "Image recognition and the image API",
+   "description": "Use a vision model to describe screenshots or call the image API through the gateway.",
    "inLanguage": "en",
    "url": "https://usemagpie.ai/docs/images",
    "about": {
@@ -82,14 +82,6 @@
     },
     {
      "@type": "Question",
-     "name": "How do I make Claude Code generate images?",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "Give Claude Code Magpie Image from the Library. It then has a generate_image tool that draws with the model under Settings › Models › Image generation and saves to the project's generated-images folder."
-     }
-    },
-    {
-     "@type": "Question",
      "name": "Can Cursor use magpie's image recognition?",
      "acceptedAnswer": {
       "@type": "Answer",
@@ -116,7 +108,7 @@
     {
      "@type": "ListItem",
      "position": 3,
-     "name": "Image recognition and generation for any model",
+     "name": "Image recognition and the image API",
      "item": "https://usemagpie.ai/docs/images"
     }
    ]
@@ -171,15 +163,13 @@
     <a href="#overview">How it works</a>
     <a href="#vision">Image recognition</a>
     <a href="#mcp">Image recognition MCP server</a>
-    <a href="#draw">Generating images and videos</a>
     <a href="#api">Image API</a>
-    <a href="#timeout">Image generation timeout</a>
   </aside>
 
   <article>
     <p class="eyebrow" id="overview">Docs · Guide</p>
-    <h1>Image recognition and generation for any model</h1>
-    <p class="lede">Many models can't see images: DeepSeek, GLM and others. Paste a screenshot in Claude Code or Codex, switch to such a model, and the request is usually turned away. Through magpie, a model that can see describes the image first, and the description goes in the image's place: in the current turn, older turns and tool results alike. So screenshots keep working whichever model you switch to. The other way round, agents can generate images and videos through the Magpie Image tool.</p>
+    <h1>Image recognition and the image API</h1>
+    <p class="lede">Use a vision model to describe screenshots or call the image API through the gateway.</p>
     <h2 id="vision"><a class="anchor" href="#vision">Image recognition</a></h2>
     <p>Pick the model that describes images under <span class="ui">Settings</span> › <span class="ui">Models</span> › <span class="ui">Image recognition</span>:</p>
     <ul><li><b><span class="ui">Automatic</span>:</b> the default. magpie picks one of your models that can see, one with allowance left first.</li><li><b>A model you pick:</b> always that one. If its provider is removed or turned off, the row says so and the automatic choice takes its place.</li><li><b>Off:</b> images are no longer described, and a model that can't see turns away a request with one in its latest message.</li></ul>
@@ -194,30 +184,20 @@
     </ol>
     <p>A file path works only for a caller on this computer. From another computer (with magpie shared on the local network), send a gateway key as <code>Authorization: Bearer &lt;key&gt;</code> and the image as a URL or data URL. With Image recognition off, or no model that sees, the tool answers with an error that says where to pick one.</p>
     <p><b>read_video</b> lets a model that can see look at a video file on this computer itself, when its agent can't send it one: a video dropped into Codex reaches the model as a path. It gives the model still frames with their times and the sound as audio, at most 32 frames and 60 seconds of sound a call; start, end and fps pick the part to look at. Some agents and models drop the sound. It needs no Image recognition model. macOS reads MP4 and MOV with H.264 or HEVC by itself, and WebM, MKV and AV1 when ffmpeg is installed; Windows and Linux need ffmpeg installed. Only an agent on the computer magpie runs on can use it.</p>
-    <h2 id="draw"><a class="anchor" href="#draw">Generating images and videos</a></h2>
-    <p>Magpie Image is magpie's own MCP tool (<code>magpie mcp image</code>, stdio). Give it to an agent from the <span class="ui">Library</span>, or with <span class="ui">Give agents Magpie Image…</span> under <span class="ui">Settings</span> › <span class="ui">Models</span> › <span class="ui">Image generation</span>. It has three tools:</p>
-    <ul><li><b>generate_image:</b> an image from a prompt, or an edit or combination of reference_images. Optional size (1024x1024 or 16:9, say), n (1 to 4), quality and background.</li><li><b>generate_video:</b> a short video of 1 to 15 seconds from a prompt, optionally from an image as its first frame, or with reference images.</li><li><b>generation_result:</b> waits for an image or video still being made, by the id it gave, and says where it was saved.</li></ul>
-    <p>Images go in the project's <code>generated-images</code> folder and videos in <code>generated-videos</code> unless a path is given, and an existing file is never written over. Images are drawn with the model picked under <span class="ui">Image generation</span> (with <span class="ui">Automatic</span>, magpie picks it), videos with the first video model magpie has.</p>
-    <p>Many agents wait only 30 to 60 seconds on a tool call, and an image often takes a minute or more. So a call waits at most 20 seconds: if the job isn't done, it answers with an id, and the job goes on and saves what it makes.</p>
     <h2 id="api"><a class="anchor" href="#api">Image API</a></h2>
     <p>The gateway also serves OpenAI's image endpoints, translated to the picked model's own image API:</p>
     <div class="code"><span class="lang">Terminal</span><button class="copy" data-copy="img-api">Copy</button><pre id="img-api">/v1/images/generations
 /v1/images/edits</pre></div>
     <p>magpie handles the differences between OpenRouter's, Volcengine Ark's and other providers' endpoints. A ChatGPT account's GPT Image, a Grok subscription's Grok Imagine and a WorkBuddy plan's image models aren't held back by an account's own list of models. A name that points to a routing group tries its members in the group's order, moving on when one fails.</p>
-    <h2 id="timeout"><a class="anchor" href="#timeout">Image generation timeout</a></h2>
-    <p><span class="ui">Settings</span> › <span class="ui">Models</span> › <span class="ui">Image generation timeout</span>: how long a provider is given to draw an image and send it, 1 to 60 minutes, 5 by default. A slow image endpoint may need longer.</p>
-
     <h2 id="faq"><a class="anchor" href="#faq">FAQ</a></h2>
     <h3>Can DeepSeek see images?</h3>
     <p>DeepSeek's models can't see images by themselves. Through magpie, the Image recognition model describes each image first and the description goes to DeepSeek in its place, so screenshots in Claude Code still work.</p>
     <h3>Does image recognition cost extra?</h3>
     <p>Describing an image uses the Image recognition model's allowance or price. Each image is described once and the result is cached.</p>
-    <h3>How do I make Claude Code generate images?</h3>
-    <p>Give Claude Code Magpie Image from the Library. It then has a generate_image tool that draws with the model under Settings › Models › Image generation and saves to the project's generated-images folder.</p>
     <h3>Can Cursor use magpie's image recognition?</h3>
     <p>Yes. Add /mcp/magpie/vision to Cursor as an MCP server (Streamable HTTP) and it has the analyze_image tool.</p>
 
-    <p style="margin-top:48px">Related: <a href="/docs/web-search">Web search for any model</a>, <a href="/docs/deepseek">DeepSeek in Claude Code, Codex, Gemini CLI and OpenCode</a>. Hit an error? See <a href="/docs/troubleshooting">Fixing common errors: 401, 429, 502, 504 and more</a>, or ask on <a href="https://discord.gg/vGSnD3ZKQF">Discord</a>.</p>
+    <p style="margin-top:48px">Related: <a href="/docs/deepseek">DeepSeek in Claude Code, Codex, Gemini CLI and OpenCode</a>. Hit an error? See <a href="/docs/troubleshooting">Fixing common errors: 401, 429, 502, 504 and more</a>, or ask on <a href="https://discord.gg/vGSnD3ZKQF">Discord</a>.</p>
   </article>
 </main>
 

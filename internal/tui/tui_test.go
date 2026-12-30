@@ -264,7 +264,7 @@ func TestPutRule(t *testing.T) {
 
 func TestLibraryPage(t *testing.T) {
 	h := home(t)
-	m := press(t, model{w: 120, h: 40}, "6")
+	m := press(t, model{w: 120, h: 40}, "5")
 	if m.page != pageLibrary || m.libErr != "" {
 		t.Fatalf("page %d: %s", m.page, m.libErr)
 	}
@@ -295,7 +295,7 @@ func TestLibraryPage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return slices.DeleteFunc(v.Servers, func(s library.ServerView) bool { return s.Name == library.ArtifactsServerName })
+		return v.Servers
 	}
 	if s := servers(); len(s) != 1 || !slices.Equal(s[0].Agents, []string{"claude"}) {
 		t.Fatalf("servers %+v, flash %q", s, m.flash)

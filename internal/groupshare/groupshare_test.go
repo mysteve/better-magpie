@@ -143,8 +143,6 @@ func (s *site) serve(w http.ResponseWriter, r *http.Request) {
 		send(200, page)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/groups/like":
 		send(200, map[string]any{"likes": 1})
-	case r.Method == http.MethodPost && r.URL.Path == "/api/groups/report":
-		send(200, map[string]any{"ok": true})
 	default:
 		send(404, map[string]any{"error": "no route"})
 	}
@@ -299,7 +297,7 @@ func TestPublishTakenDownIsGone(t *testing.T) {
 // and not again after the user passes it over.
 func TestUpdatesAfterImport(t *testing.T) {
 	home(t)
-	s := newSite(t)
+	newSite(t)
 	ctx := context.Background()
 	m, err := Publish(ctx, "mine", Meta{Title: "Theirs", Public: true})
 	if err != nil {
@@ -337,34 +335,6 @@ func TestUpdatesAfterImport(t *testing.T) {
 	}
 	if u, _ := Updates(ctx); len(u) != 0 {
 		t.Errorf("passed over, still told: %v", u)
-	}
-	if err := Report(ctx, strings.Repeat("ab", 16)); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(s.bodies["POST /api/groups/report"]), m.ID) {
-		t.Errorf("report %s", s.bodies["POST /api/groups/report"])
-	}
-	// the group removed, the next report says none is used here
-	if err := provider.DeleteGroup(res.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := Report(ctx, strings.Repeat("ab", 16)); err != nil {
-		t.Fatal(err)
-	}
-	if got := string(s.bodies["POST /api/groups/report"]); !strings.Contains(got, `"groups":[]`) {
-		t.Errorf("report after removing it: %s", got)
-	}
-}
-
-// A computer that never imported a shared group says nothing each day.
-func TestReportQuietWithNothingImported(t *testing.T) {
-	home(t)
-	s := newSite(t)
-	if err := Report(context.Background(), strings.Repeat("ab", 16)); err != nil {
-		t.Fatal(err)
-	}
-	if len(s.asked) != 0 {
-		t.Errorf("asked %v", s.asked)
 	}
 }
 

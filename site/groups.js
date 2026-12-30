@@ -38,10 +38,6 @@
 //     this week, the most liked, or the newest first;
 //     GET /api/groups?ids=a,b the version of each of these, listed or not,
 //     for the app to tell an imported group's author changed it.
-//   - POST /api/groups/report {id, groups} is the app's daily report of
-//     the shared groups it has imported and still has, under its random
-//     install id, as Discover's (pluginstats.js): a group's users are the
-//     ids that reported it in the last seven days.
 //   - POST /api/groups/like {id, group, on, web} likes one, once an id, or
 //     takes the like back. The app's like counts it as a user too; a like
 //     from the group's page (web: true, under a random id the browser
@@ -52,7 +48,7 @@
 // SHARES_DB (D1) holds the groups, their users and likes, and each
 // address's asks (the asks table shares.js keeps too, under its own
 // hashes), kept only hashed and for an hour, to hold each one to RATE
-// shares or updates an hour, and ASK_RATE reports and likes.
+// shares or updates an hour, and ASK_RATE likes.
 
 const SITE = "https://usemagpie.ai";
 export const MARK = "routing-group";
@@ -63,9 +59,9 @@ export const MAX_MEMBERS = 64;
 export const MAX_MODELS = 200;
 const MAX_UNNAMED = 1e5;
 export const RATE = 20; // shares and updates an address makes in an hour
-export const ASK_RATE = 60; // reports and likes an address makes in an hour
+export const ASK_RATE = 60; // likes an address makes in an hour
 export const PER_PAGE = 24;
-export const MOST = 50; // groups in one report or one ids= ask
+export const MOST = 50; // groups in one ids= ask
 const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 300;
 const MAX_AUTHOR = 40;
@@ -501,10 +497,6 @@ export async function api(req, env, ctx, now = Date.now()) {
     if (edge()) ctx.waitUntil(edge().put(key, res.clone()));
     return res;
   }
-  if (path === "/api/groups/report") {
-    if (req.method !== "POST") return refuse(405, "POST reports the groups an app has");
-    return report(req, db, now);
-  }
   if (path === "/api/groups/like") {
     if (req.method !== "POST") return refuse(405, "POST likes a group");
     return like(req, db, now);
@@ -575,37 +567,6 @@ async function create(req, env, db, now) {
     .bind(id, await sha256(token), v.title, v.description, v.author, v.public, v.body, v.models, now)
     .run();
   return json({ id, url: groupURL(id), token, version: 1 }, 201);
-}
-
-// report keeps the groups an app reported as used by it today, and drops
-// the ones it no longer has
-async function report(req, db, now) {
-  const b = await bodyOf(req);
-  if (!b || typeof b.id !== "string" || !DEVICE.test(b.id)) return refuse(400, "id is the app's install id, 32 hex digits");
-  const list = b.groups ?? [];
-  if (!Array.isArray(list) || list.length > MOST || list.some((g) => typeof g !== "string" || !ID.test(g)))
-    return refuse(400, `groups is at most ${MOST} shared groups' ids`);
-  if (await heldAsk(db, req, now)) return refuse(429, `at most ${ASK_RATE} asks an hour; try again later`);
-  const ids = [...new Set(list)];
-  let have = [];
-  if (ids.length) {
-    const { results } = await db
-      .prepare(`SELECT id FROM groups WHERE id IN (${ids.map((_, i) => "?" + (i + 1)).join(", ")})`)
-      .bind(...ids)
-      .all();
-    have = results.map((r) => r.id);
-  }
-  const today = day(now);
-  const steps = [
-    have.length
-      ? db.prepare(`DELETE FROM group_uses WHERE device = ?1 AND gid NOT IN (${have.map((_, i) => "?" + (i + 2)).join(", ")})`).bind(b.id, ...have)
-      : db.prepare("DELETE FROM group_uses WHERE device = ?1").bind(b.id),
-    ...have.map((g) =>
-      db.prepare("INSERT INTO group_uses (device, gid, day, first) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (device, gid) DO UPDATE SET day = ?3").bind(b.id, g, today),
-    ),
-  ];
-  await db.batch(steps);
-  return json({ ok: true });
 }
 
 // like likes a group for an app or a page's reader, or takes the like

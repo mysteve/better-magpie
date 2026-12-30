@@ -43,8 +43,7 @@ type Manifest struct {
 	// for the Optional ones
 	Essential bool
 	// Optional plugins aren't there until the user installs them, whatever
-	// the preset: one not everyone wants, and which asks for a lot
-	// (Skydive sees the screen and moves the mouse). The window has them
+	// the preset. The window has them
 	// on the Plugins page beside the community's, to Install and Remove,
 	// not under Built-in's switches.
 	Optional bool

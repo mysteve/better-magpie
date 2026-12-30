@@ -45,7 +45,7 @@ func TestWorkBuddyAISessionsListedUnderTheirName(t *testing.T) {
 	t.Cleanup(forgetStats)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	get := func(path string, v any) {
 		t.Helper()
@@ -65,7 +65,7 @@ func TestWorkBuddyAISessionsListedUnderTheirName(t *testing.T) {
 		Resume string `json:"resume"`
 	}
 	var list struct{ Sessions []named }
-	get("/api/sessions", &list)
+	get("/api/usage/sessions", &list)
 	n := 0
 	for _, s := range list.Sessions {
 		if s.Agent != "workbuddy-ai" {
@@ -83,32 +83,10 @@ func TestWorkBuddyAISessionsListedUnderTheirName(t *testing.T) {
 	if n != 3 {
 		t.Fatalf("want 3 WorkBuddy AI sessions, got %d: %+v", n, list.Sessions)
 	}
-	var manage struct {
-		Agents []struct {
-			named
-			Deletable bool `json:"deletable"`
-		}
-	}
-	get("/api/sessions/manage", &manage)
-	found := false
-	for _, a := range manage.Agents {
-		if a.Agent == "workbuddy-ai" {
-			found = true
-			if a.Name != "WorkBuddy AI" {
-				t.Errorf("the Sessions page's agent is %q, want WorkBuddy AI", a.Name)
-			}
-			if !a.Deletable {
-				t.Error("the Sessions page offers no trash for WorkBuddy AI's sessions")
-			}
-		}
-	}
-	if !found {
-		t.Fatalf("no workbuddy-ai among the Sessions page's agents: %+v", manage.Agents)
-	}
 	var stats struct {
 		Agents map[string]string `json:"agents"`
 	}
-	get("/api/sessions/stats?days=0", &stats)
+	get("/api/usage/sessions/stats?days=0", &stats)
 	if stats.Agents["workbuddy-ai"] != "WorkBuddy AI" {
 		t.Errorf("Usage > Sessions' agent strip names it %q: %v", stats.Agents["workbuddy-ai"], stats.Agents)
 	}

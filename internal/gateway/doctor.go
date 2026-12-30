@@ -540,7 +540,7 @@ func memberGone(id string, known map[string]bool) bool {
 func (d *doctorLook) picks(ps []provider.Provider) []Finding {
 	var out []Finding
 	for _, s := range []struct{ name, gone string }{
-		{"Image recognition", VisionMissing()}, {"Images", DrawerMissing()}, {"Videos", VideomakerMissing()},
+		{"Image recognition", VisionMissing()},
 		{"Speech", AudioMissing(catalog.ServesSpeech)}, {"Dictation", AudioMissing(catalog.ServesTranscription)},
 	} {
 		if s.gone != "" {

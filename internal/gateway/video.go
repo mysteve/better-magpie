@@ -25,7 +25,6 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -308,13 +307,6 @@ func markedKey(p provider.Provider, by string) (provider.Provider, bool) {
 // the Settings turned video generation off, or image generation, which
 // turns video off with it. None when it is off or no provider makes videos.
 func videomaker() (string, bool) {
-	st := settings.Load()
-	if st.ImageGen == "off" || st.VideoGen == "off" {
-		return "", false
-	}
-	if v := st.VideoGen; v != "" && VideomakerMissingOf(v) == "" {
-		return v, true
-	}
 	m := AutoVideomaker()
 	return m, m != ""
 }
@@ -325,12 +317,6 @@ func Videomaker() string {
 	m, _ := videomaker()
 	return m
 }
-
-// VideomakerMissing is the model Settings › Models › Images › Video generation
-// names when magpie can't make videos with it any more, so that
-// AutoVideomaker's makes them in its place, as DrawerMissing is Image
-// generation's. "" when none is named or it resolves.
-func VideomakerMissing() string { return VideomakerMissingOf(provider.HeldSettings().VideoGen) }
 
 // VideomakerMissingOf is v, a Video generation pick, when magpie can't
 // make videos with it: its provider is gone, off or decide-only, or no
@@ -1239,11 +1225,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 	if f.Model == "" {
 		m, ok := videomaker()
 		if !ok {
-			if st := settings.Ref(); st.VideoGen == "off" && st.ImageGen != "off" {
-				refuse(400, videoOffSays+", or name one")
-				return
-			}
-			refuse(400, "no model to make videos with: sign in to a Grok subscription or set up a provider that makes videos (a MiniMax API key makes them with MiniMax-H3), and leave Settings → Models → Images → Image generation on, or name one")
+			refuse(400, "no model to make videos with: sign in to a Grok subscription or set up a provider that makes videos (a MiniMax API key makes them with MiniMax-H3), or name a supported video model")
 			return
 		}
 		f.Model, call.Model = m, m

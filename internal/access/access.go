@@ -277,12 +277,6 @@ type Key struct {
 	// SessionIdle. A request that would open one more is refused; one of
 	// an active conversation goes on. 0 for no limit.
 	MaxSessions int `json:"maxSessions,omitempty"`
-	// SkydiveMinutes is how long the key's Skydive sessions may go on in a
-	// day, together, of the days a "day" limit counts; one going on is
-	// ended when it is used up. 0 for no limit, but a key with a limit of
-	// another kind then gets no session, since ChatGPT doesn't say what
-	// one spends.
-	SkydiveMinutes int `json:"skydiveMinutes,omitempty"`
 	// ServiceTier is the service tier the key's OpenAI-API requests (Chat
 	// and Responses) are sent at whatever the client asked (JackyFill on
 	// X): settings.CodexTierStandard for none, "priority" (Codex's Fast)
@@ -389,9 +383,6 @@ const MaxKeyConcurrency = 1000
 // MaxKeySessions is the most MaxSessions a key may have.
 const MaxKeySessions = 1000
 
-// MaxSkydiveMinutes is the most SkydiveMinutes a key may have: a day.
-const MaxSkydiveMinutes = 24 * 60
-
 // SessionIdle is how long a conversation counts as active after its last
 // request, for a MaxSessions (a key's, a provider's accounts').
 const SessionIdle = 30 * time.Minute
@@ -453,9 +444,6 @@ type Identity struct {
 	// (Key.MaxSessions), 0 for none; an issued key is held to its
 	// issuer's too.
 	MaxSessions int
-	// SkydiveMinutes is the key's own (Key.SkydiveMinutes), 0 for none
-	// set; an issued key's sessions use its issuer's up too.
-	SkydiveMinutes int
 	// ServiceTier is Key.ServiceTier.
 	ServiceTier string
 	// Efforts are the thinking levels its requests may use (Key.EffortMin
@@ -737,9 +725,6 @@ type Change struct {
 	// MaxSessions is what "sessions-key" sets: how many conversations
 	// the key may have active at once, 0 for no limit.
 	MaxSessions int `json:"maxSessions,omitempty"`
-	// SkydiveMinutes is what "skydive-key" sets: how many minutes a day
-	// the key's Skydive sessions may go on, 0 for no limit.
-	SkydiveMinutes int `json:"skydiveMinutes,omitempty"`
 	// ServiceTier is what "tier-key" sets (Key.ServiceTier), "" to follow
 	// the request.
 	ServiceTier string `json:"serviceTier,omitempty"`
@@ -973,11 +958,6 @@ func Update(action string, in Change) (string, error) {
 				return "", fmt.Errorf("Sessions at once: a whole number from 0 to %d", MaxKeySessions)
 			}
 			keys[i].MaxSessions = in.MaxSessions
-		case "skydive-key":
-			if in.SkydiveMinutes < 0 || in.SkydiveMinutes > MaxSkydiveMinutes {
-				return "", fmt.Errorf("Skydive a day: a whole number of minutes from 0 to %d", MaxSkydiveMinutes)
-			}
-			keys[i].SkydiveMinutes = in.SkydiveMinutes
 		case "tier-key":
 			tier, err := CleanTier(in.ServiceTier)
 			if err != nil {
@@ -1141,7 +1121,7 @@ func Update(action string, in Change) (string, error) {
 		if groupShared[action] {
 			shareGroup(keys, i, Now().Round(0))
 		}
-		if defaultKey && action != "group-key" && action != "remove-key" && action != "rename-key" && action != "icon-key" && action != "limit-key" && action != "reset-limit-key" && action != "models-key" && action != "aliases-key" && action != "accounts-key" && action != "mcp-key" && action != "quotas-key" && action != "kinds-key" && action != "concurrency-key" && action != "sessions-key" && action != "skydive-key" && action != "tier-key" && action != "efforts-key" && action != "routing-key" && action != "redact-key" && action != "access-key" && action != "issuer-key" && action != "admin-key" && action != "memory-key" && action != "library-key" && action != "usage-key" && action != "move-key" {
+		if defaultKey && action != "group-key" && action != "remove-key" && action != "rename-key" && action != "icon-key" && action != "limit-key" && action != "reset-limit-key" && action != "models-key" && action != "aliases-key" && action != "accounts-key" && action != "mcp-key" && action != "quotas-key" && action != "kinds-key" && action != "concurrency-key" && action != "sessions-key" && action != "tier-key" && action != "efforts-key" && action != "routing-key" && action != "redact-key" && action != "access-key" && action != "issuer-key" && action != "admin-key" && action != "memory-key" && action != "library-key" && action != "usage-key" && action != "move-key" {
 			mirror = &keys[i]
 		}
 	}

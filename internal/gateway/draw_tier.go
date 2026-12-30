@@ -41,7 +41,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // tierOf is s as a resolution tier, "1K", "2K" or "4K", in any case; "" for
@@ -102,7 +101,7 @@ func ImageTier(arg, size string) (string, error) {
 	if size = strings.TrimSpace(size); size != "" && !strings.EqualFold(size, "auto") && !strings.Contains(size, ":") {
 		return "", nil
 	}
-	return tierOf(settings.Ref().ImageResolution), nil
+	return tierOf(""), nil
 }
 
 // codexAskedTier is the tier Codex's own image tool call (its
@@ -135,7 +134,7 @@ func codexAskedTier(body []byte) string {
 	if size, named := given("size"); named && !strings.EqualFold(size, "auto") {
 		return ""
 	}
-	return tierOf(settings.Ref().ImageResolution)
+	return tierOf("")
 }
 
 // codexTierSize is the size Codex's images call body at tier t goes to

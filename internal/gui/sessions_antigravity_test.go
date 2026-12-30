@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/sessions"
@@ -30,7 +29,7 @@ func TestSessionAntigravityConversation(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 	const id = "a9b3e500-3594-49ed-b821-3418225e1990"
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	get := func(path string) []byte {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -46,37 +45,19 @@ func TestSessionAntigravityConversation(t *testing.T) {
 			Transcript bool
 		}
 	}
-	if err := json.Unmarshal(get("/api/sessions"), &list); err != nil {
+	if err := json.Unmarshal(get("/api/usage/sessions"), &list); err != nil {
 		t.Fatal(err)
 	}
 	listed := false
 	for _, s := range list.Sessions {
 		if s.Agent == "antigravity" && s.ID == id {
 			listed = true
-			if !s.Transcript {
-				t.Fatalf("listed with no conversation to show: %+v", s)
+			if s.Transcript {
+				t.Fatalf("usage exposed a conversation: %+v", s)
 			}
 		}
 	}
 	if !listed {
 		t.Fatalf("not listed: %+v", list.Sessions)
-	}
-	var tr sessions.Transcript
-	if err := json.Unmarshal(get("/api/sessions/transcript?agent=antigravity&id="+id), &tr); err != nil {
-		t.Fatal(err)
-	}
-	var said []string
-	for _, p := range tr.Parts {
-		said = append(said, p.Role+"/"+p.Kind+"/"+p.Name+": "+p.Text)
-	}
-	want := []string{
-		"user/text/: read a.txt",
-		"assistant/text/: Let me read it.",
-		`assistant/tool_use/read_file: {"Path":"C:\\Users\\yeton\\agyss\\e2e4\\home\\proj\\a.txt"}`,
-		"tool/tool_result/: Showing lines 1-1 of 1\n1: hi",
-		"assistant/text/: a.txt says hi.",
-	}
-	if strings.Join(said, "\n|") != strings.Join(want, "\n|") {
-		t.Fatalf("transcript\n%s\nwant\n%s", strings.Join(said, "\n|"), strings.Join(want, "\n|"))
 	}
 }

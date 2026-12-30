@@ -2,7 +2,6 @@ package sessions
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -11,77 +10,6 @@ import (
 	"testing"
 	"time"
 )
-
-func enableGatewayRecording(b *testing.B) {
-	b.Helper()
-	b.Setenv("XDG_CONFIG_HOME", b.TempDir())
-	b.Setenv("XDG_CACHE_HOME", b.TempDir())
-	Reset()
-	b.Cleanup(Reset)
-	if err := SetGatewayRecording(true, false); err != nil {
-		b.Fatal(err)
-	}
-}
-
-func BenchmarkGatewayTitlerWarm(b *testing.B) {
-	enableGatewayRecording(b)
-	now := time.Now()
-	const n = 200
-	for i := range n {
-		id := fmt.Sprintf("ses_%04d", i)
-		if err := SaveGatewayTurn(GatewayTurn{
-			Agent:   "pi",
-			Session: id,
-			Time:    now.Add(-time.Duration(i) * time.Second),
-			Input:   []Part{{Role: "user", Kind: "text", Text: fmt.Sprintf("Refactor module %d parser", i)}},
-		}); err != nil {
-			b.Fatal(err)
-		}
-	}
-	// Warm title cache.
-	warm := GatewayTitler()
-	for i := range n {
-		if warm("pi", fmt.Sprintf("ses_%04d", i)) == "" {
-			b.Fatalf("empty title for %d", i)
-		}
-	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
-		title := GatewayTitler()
-		for i := range n {
-			if title("pi", fmt.Sprintf("ses_%04d", i)) == "" {
-				b.Fatalf("empty title for %d", i)
-			}
-		}
-	}
-}
-
-func BenchmarkSearchGatewayMiss(b *testing.B) {
-	enableGatewayRecording(b)
-	now := time.Now()
-	body := strings.Repeat("The quick brown fox jumps over the lazy dog in parser.go. ", 40)
-	for i := range 120 {
-		if err := SaveGatewayTurn(GatewayTurn{
-			Agent:   "pi",
-			Session: "ses_big",
-			Time:    now.Add(time.Duration(i) * time.Second),
-			Input:   []Part{{Role: "user", Kind: "text", Text: fmt.Sprintf("turn %d: %s", i, body)}},
-			Output:  []Part{{Role: "assistant", Kind: "text", Text: fmt.Sprintf("reply %d: %s", i, body)}},
-		}); err != nil {
-			b.Fatal(err)
-		}
-	}
-	ctx := context.Background()
-	needle := NeedleOf("nonexistent_quantum_token_xyz")
-	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
-		if _, found, err := SearchGateway(ctx, "pi", "ses_big", needle); err != nil || found {
-			b.Fatalf("found=%v err=%v", found, err)
-		}
-	}
-}
 
 func openBenchSQLite(b *testing.B, name, schema string) (*sql.DB, string) {
 	b.Helper()

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1 as stub } from "./d1stub.mjs";
-import { api, page, prune, RATE, ASK_RATE, PER_PAGE, MAX_TEXT, MAX_PATHS, MOST_REPORT } from "./libshares.js";
+import { api, page, prune, RATE, ASK_RATE, PER_PAGE, MAX_TEXT, MAX_PATHS } from "./libshares.js";
 import worker from "./worker.js";
 
 // d1 is d1stub's, holding a statement to D1's 100 bound values
@@ -223,8 +223,8 @@ test("library: an address shares or updates at most RATE times an hour", async (
   // another address, and the next hour, are not held
   assert.equal((await api(req("POST", "/api/library/rules", { body: meta("rules"), ip: "203.0.113.9" }), s.env, s.ctx, now)).status, 201);
   assert.equal((await api(req("POST", "/api/library/rules", { body: meta("rules") }), s.env, s.ctx, now + 36e5)).status, 201);
-  // reports and likes are counted apart from shares
-  assert.equal((await api(req("POST", "/api/library/report", { body: { id: DEV(1), items: [first.id] } }), s.env, s.ctx, now)).status, 200);
+  // likes are counted apart from shares
+  assert.equal((await api(req("POST", "/api/library/like", { body: { id: DEV(1), item: first.id, on: true } }), s.env, s.ctx, now)).status, 200);
   assert.equal(JSON.stringify(s.env.SHARES_DB.raw.prepare("SELECT * FROM asks").all()).includes("198.51.100.7"), false);
 });
 
@@ -236,7 +236,7 @@ test("library: each kind's list has its own listed items alone, the most used or
   const hidden = await share(s, "rules", { title: "Hidden one", public: false });
   const ins = await share(s, "instructions", { title: "Gamma", item: withText({ text: "Talk like a pirate. ZEBRA" }) });
   for (const [d, ids] of [[1, [b.id]], [2, [b.id, a.id, hidden.id, ins.id]]])
-    assert.equal((await api(req("POST", "/api/library/report", { body: { id: DEV(d), items: ids } }), s.env, s.ctx, now)).status, 200);
+    for (const id of ids) seedUse(s, d, id, now);
   const list = async (kind, q) => {
     store.clear();
     const r = await api(req("GET", `/api/library/${kind}` + q), s.env, s.ctx, now);
@@ -301,15 +301,14 @@ test("library: Most popular is the most new users and likes this week, Most like
   const rising = await share(s, "rules", { title: "Rising" });
   const loved = await share(s, "rules", { title: "Loved" });
   // Old was shared a month ago: three users began twenty days ago and
-  // still report it, so it is the most used, but none of them is new
+  // have a recent use, so it is the most used, but none of them is new
   for (const sid of [old.id, rising.id, loved.id]) s.env.SHARES_DB.raw.prepare("UPDATE lib_shares SET created = ? WHERE id = ?").run(now - 30 * DAY, sid);
-  const report = (d, items, t) => api(req("POST", "/api/library/report", { body: { id: DEV(d), items } }), s.env, s.ctx, t);
   for (const d of [1, 2, 3]) {
-    assert.equal((await report(d, [old.id], now - 20 * DAY)).status, 200);
-    assert.equal((await report(d, [old.id], now)).status, 200);
+    seedUse(s, d, old.id, now - 20 * DAY);
+    seedUse(s, d, old.id, now);
   }
   // Rising has one user and one like, both this week
-  assert.equal((await report(4, [rising.id], now)).status, 200);
+  seedUse(s, 4, rising.id, now);
   const like = (d, item, t, web = true) => api(req("POST", "/api/library/like", { body: { id: DEV(d), item, on: true, web } }), s.env, s.ctx, t);
   assert.equal((await like(5, rising.id, now - DAY)).status, 200);
   // Loved has three likes, all from before this week
@@ -374,32 +373,6 @@ test("library: the list is kept at the edge, apart for each kind; the version ch
   assert.equal(store.size, 2);
 });
 
-test("library: a report replaces what an app had, both kinds at once, and names nothing that isn't shared", async () => {
-  const s = setup();
-  const now = Date.UTC(2026, 11, 3, 10);
-  const a = await share(s, "rules"), b = await share(s, "instructions");
-  const rep = (items, id = DEV(7)) => api(req("POST", "/api/library/report", { body: { id, items } }), s.env, s.ctx, now);
-  assert.equal((await rep([a.id, b.id, "aaaaaaaaaaaa"])).status, 200);
-  const rows = () => s.env.SHARES_DB.raw.prepare("SELECT sid FROM lib_uses WHERE device = ? ORDER BY sid").all(DEV(7)).map((r) => r.sid);
-  assert.deepEqual(rows(), [a.id, b.id].sort());
-  assert.equal((await (await get(s, "instructions", b.id, now)).json()).uses, 1);
-  await rep([b.id]);
-  assert.deepEqual(rows(), [b.id]);
-  await rep([]);
-  assert.deepEqual(rows(), []);
-  // a hundred items is one report, whatever D1's bound values
-  const many = [];
-  for (let i = 0; i < 30; i++) many.push((await share(s, i % 2 ? "rules" : "instructions", {}, "203.0.113." + (i % 3))).id);
-  const all = [...many, ...Array.from({ length: MOST_REPORT - many.length }, (_, i) => FAKE(i))];
-  assert.equal(all.length, MOST_REPORT);
-  assert.equal((await rep(all)).status, 200);
-  assert.equal(rows().length, 30);
-  assert.equal((await rep([a.id], "not-an-id")).status, 400);
-  assert.equal((await rep(["UPPER"])).status, 400);
-  assert.equal((await rep(Array.from({ length: MOST_REPORT + 1 }, () => a.id))).status, 400);
-  assert.equal((await api(req("GET", "/api/library/report"), s.env, s.ctx)).status, 405);
-});
-
 test("library: a like is once an app, taken back, and counts the app as a user", async () => {
   const s = setup();
   const now = Date.UTC(2026, 11, 3, 10);
@@ -418,7 +391,7 @@ test("library: a like is once an app, taken back, and counts the app as a user",
   assert.equal(one.uses, 2);
   assert.equal((await api(req("POST", "/api/library/like", { body: { id: DEV(1), item: "aaaaaaaaaaaa", on: true } }), s.env, s.ctx, now)).status, 404);
   assert.equal((await api(req("POST", "/api/library/like", { body: { id: DEV(1), group: a.id, on: true } }), s.env, s.ctx, now)).status, 400);
-  // reports and likes are held to ASK_RATE an hour
+  // likes are held to ASK_RATE an hour
   for (let i = 0; i < ASK_RATE; i++) await api(req("POST", "/api/library/like", { body: { id: DEV(3), item: a.id, on: true }, ip: "192.0.2.1" }), s.env, s.ctx, now);
   assert.equal((await api(req("POST", "/api/library/like", { body: { id: DEV(3), item: a.id, on: true }, ip: "192.0.2.1" }), s.env, s.ctx, now)).status, 429);
 });
@@ -440,7 +413,7 @@ test("library: a use counts for a week, and is pruned after a month", async () =
   const s = setup();
   const now = Date.UTC(2026, 11, 3, 10);
   const a = await share(s, "rules");
-  await api(req("POST", "/api/library/report", { body: { id: DEV(1), items: [a.id] } }), s.env, s.ctx, now);
+  seedUse(s, 1, a.id, now);
   const uses = async (t) => (await (await get(s, "rules", a.id, t)).json()).uses;
   assert.equal(await uses(now + 6 * 864e5), 1);
   assert.equal(await uses(now + 8 * 864e5), 0);
@@ -578,7 +551,7 @@ test("library: each market lists its kind's listed items, finds and pages", asyn
   assert.equal(await page(req("GET", "/rulesx"), s.env), null);
 });
 
-test("library: the worker routes the pages and the API, and leaves PostHog's /r/ paths to the relay", async () => {
+test("library: the worker routes the pages and the API", async () => {
   const s = setup();
   const r = await worker.fetch(req("POST", "/api/library/rules", { body: meta("rules", { title: "Via worker" }) }), s.env, s.ctx);
   assert.equal(r.status, 201);
@@ -591,7 +564,7 @@ test("library: the worker routes the pages and the API, and leaves PostHog's /r/
   assert.equal((await worker.fetch(req("GET", `/api/library/rules/${got.id}`), s.env, s.ctx)).status, 200);
   assert.equal((await worker.fetch(req("GET", "/api/library/instructions"), s.env, s.ctx)).status, 200);
   assert.equal((await worker.fetch(req("POST", "/api/library/like", { body: { id: DEV(1), item: got.id, on: true } }), s.env, s.ctx)).status, 200);
-  assert.equal((await worker.fetch(req("POST", "/api/library/report", { body: { id: DEV(1), items: [got.id, i.id] } }), s.env, s.ctx)).status, 200);
+  assert.equal((await worker.fetch(req("POST", "/api/library/report", { body: { id: DEV(1), items: [got.id, i.id] } }), s.env, s.ctx)).status, 404);
   assert.equal((await worker.fetch(req("GET", "/api/library/rules/nope"), s.env, s.ctx)).status, 404);
   assert.equal((await worker.fetch(req("GET", "/api/library"), s.env, s.ctx)).status, 404);
   // no database: sharing says so, and an item's page is gone
@@ -619,24 +592,10 @@ test("library: the worker routes the pages and the API, and leaves PostHog's /r/
   } finally {
     globalThis.fetch = real;
   }
-  // PostHog's own paths under /r/ go on to the relay, never to a page
-  const relayed = [];
-  globalThis.fetch = async (u) => {
-    relayed.push(String(u));
-    return new Response("relayed");
-  };
-  try {
-    for (const p of ["/r/static/array.js", "/r/e/", "/r/flags/", "/r/i/v0/e/", "/r/decide/"]) {
-      const res = await worker.fetch(req("GET", p), s.env, s.ctx);
-      assert.equal(await res.text(), "relayed", p);
-    }
-    const post = await worker.fetch(req("POST", `/r/${got.id}`, { body: "{}" }), s.env, s.ctx);
-    assert.equal(await post.text(), "relayed");
-  } finally {
-    globalThis.fetch = real;
-  }
-  assert.equal(relayed.length, 6);
-  assert.ok(relayed.every((u) => u.startsWith("https://us")));
+  // Unknown paths fall through to static assets without a third-party request.
+  s.env.ASSETS = {fetch: () => new Response("not found", {status: 404})};
+  assert.equal((await worker.fetch(req("GET", "/r/flags/"), s.env, s.ctx)).status, 404);
+
 });
 
 test("library: shared instructions keep sub-rules in order, validate and scan them, migrate old tables, and show them on /i/<id>", async () => {
@@ -714,3 +673,9 @@ test("library: shared instructions keep sub-rules in order, validate and scan th
   await bad(withText({ subs: [{ name: "a.md", text: "OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwx" }] }), /looks like a key or token/);
   await bad(withText({ text: "a".repeat(MAX_TEXT - 5), subs: [{ name: "a.md", text: "b".repeat(10) }] }), /at most 100000/);
 });
+
+// Historical use counts remain readable after retiring daily reports.
+function seedUse(s, device, id, at) {
+  s.env.SHARES_DB.raw.prepare("INSERT INTO lib_uses (device, sid, day, first) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (device, sid) DO UPDATE SET day = excluded.day")
+    .run({ 1: DEV(device), 2: id, 3: new Date(at).toISOString().slice(0, 10) });
+}

@@ -21,8 +21,6 @@ func TestModelIDMovesJobReferences(t *testing.T) {
 	}
 	s.CodexTitles = "magpie/relay-a/grok-4.6"
 	s.CodexDescriptions = "relay-b/grok-4.6"
-	s.Searcher = "magpie/relay-a/grok-4.6"
-	s.SearcherThen = []string{"relay-a/grok-4.6", "relay-a/renamed", "magpie/relay-a/grok-4.6", "relay-a", "relay-b/grok-4.6"}
 	s.DisabledModels = []string{"relay-a/grok-4.6", "magpie/relay-a/grok-4.6", "relay-a/*", "grok-4.6", "relay-a/grok-4.6-extra"}
 	s.AgentContexts = map[string]map[string]int{
 		"codex":  {"relay-a/grok-4.6": 64000, "relay-a/renamed": 128000, "relay-a/*": 32000},
@@ -44,12 +42,6 @@ func TestModelIDMovesJobReferences(t *testing.T) {
 		if got := reflect.ValueOf(s).FieldByName(name).String(); got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
-	}
-	if s.Searcher != "magpie/relay-a/renamed" {
-		t.Errorf("Searcher = %q", s.Searcher)
-	}
-	if want := []string{"relay-a/renamed", "relay-a", "relay-b/grok-4.6"}; !slices.Equal(s.SearcherThen, want) {
-		t.Errorf("SearcherThen = %v, want %v", s.SearcherThen, want)
 	}
 	if want := []string{"relay-a/renamed", "magpie/relay-a/renamed", "relay-a/*", "grok-4.6", "relay-a/grok-4.6-extra"}; !slices.Equal(s.DisabledModels, want) {
 		t.Errorf("DisabledModels = %v, want %v", s.DisabledModels, want)

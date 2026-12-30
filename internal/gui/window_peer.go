@@ -57,7 +57,7 @@ const (
 func appPageOnly(key string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Header.Get(windowNameHeader) {
-		case "main", "panel", skydiveWindow:
+		case "main", "panel":
 		default:
 			http.Error(w, "this window's page isn't magpie's own", http.StatusForbidden)
 			return
@@ -92,7 +92,7 @@ func windowPage(key string, next http.Handler) http.Handler {
   };
 })()</script>`)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/" && r.URL.Path != skydiveAsset {
+		if r.Method != http.MethodGet || r.URL.Path != "/" {
 			next.ServeHTTP(w, r)
 			return
 		}

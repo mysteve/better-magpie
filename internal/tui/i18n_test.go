@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/agent"
-	"github.com/yetone/magpie/internal/provider"
 )
 
 // tuiWords is every word the TUI hands tr or trf, read from its source:
@@ -90,14 +89,11 @@ func tuiWords(t *testing.T) (all []string, fmts map[string]bool) {
 	for _, n := range mediaKindWords {
 		add(n)
 	}
-	for _, r := range sessRanges {
-		add(r.name)
-	}
 	for _, api := range customAPIs {
 		add(api.name)
 	}
 	// sessions' stats tables and chart unit, shown through tr(head) and tr(…[byCost])
-	for _, s := range []string{allModels, allFolders, "models", "folders", "tokens", "cost", ruleHint, provider.TraeRefusedWords} {
+	for _, s := range []string{"models", "folders", "tokens", "cost", ruleHint} {
 		add(s)
 	}
 	for _, a := range agent.All() {
@@ -212,8 +208,5 @@ func TestPagesInChinese(t *testing.T) {
 	m := model{page: pageProviders, w: 100, h: 30}
 	if got := m.header(); !strings.Contains(got, "供应商") || !strings.Contains(got, "路由") {
 		t.Errorf("header in zh: %q", got)
-	}
-	if got := sessAgo(time.Now().Add(-3*time.Hour), time.Now()); got != "3小时前" {
-		t.Errorf("sessAgo in zh: %q", got)
 	}
 }

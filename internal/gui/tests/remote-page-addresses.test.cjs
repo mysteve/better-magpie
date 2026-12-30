@@ -88,7 +88,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await fits("About");
         // Settings' MCP server address
         await settingsTab("models");
-        assert.equal(await shown("#searchMcpRow code"), AT + "/mcp/magpie/web-search");
+        assert.equal(await shown("#visionMcpRow code"), AT + "/mcp/magpie/vision");
         assert.deepEqual(errors, []);
       });
 
@@ -108,7 +108,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.match(await shown("#about"), /203\.0\.113\.7:8080/);
         assert.doesNotMatch(await shown("#about"), /127\.0\.0\.1/);
         await settingsTab("models");
-        assert.equal(await shown("#searchMcpRow code"), AT + "/mcp/magpie/web-search");
+        assert.equal(await shown("#visionMcpRow code"), AT + "/mcp/magpie/vision");
         assert.deepEqual(errors, []);
       });
 
@@ -153,7 +153,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await fits("About");
 
         await settingsTab("models");
-        assert.equal(await shown("#searchMcpRow code"), AT + "/mcp/magpie/web-search");
+        assert.equal(await shown("#visionMcpRow code"), AT + "/mcp/magpie/vision");
         assert.deepEqual(errors, []);
       });
     }

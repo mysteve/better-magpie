@@ -89,7 +89,7 @@ func TestColdTurnGoneReaderReadsNothing(t *testing.T) {
 	for range 64 {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		page(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/sessions/stats?days=0", nil).WithContext(ctx))
+		page(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/usage/sessions/stats?days=0", nil).WithContext(ctx))
 	}
 	if n := read.Load(); n != 0 {
 		t.Fatalf("%d of 64 reads were made for a reader gone", n)

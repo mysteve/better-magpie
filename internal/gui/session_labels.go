@@ -1,8 +1,6 @@
 package gui
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"sync"
 
@@ -79,41 +77,6 @@ func titleRequests(l *usageapi.Ledger) {
 // labelRoutes: a label is put on sessions, or taken off them, each given by
 // every key it goes by (managedJSON.Keys); every label in use is answered.
 func labelRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/sessions/labels", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Sessions []struct {
-				Agent string   `json:"agent"`
-				ID    string   `json:"id"`
-				Keys  []string `json:"keys"`
-			} `json:"sessions"`
-			Label string `json:"label"`
-			On    bool   `json:"on"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		var all [][]labels.Ref
-		for _, s := range in.Sessions {
-			refs := []labels.Ref{{Agent: s.Agent, ID: s.ID}}
-			for _, k := range s.Keys {
-				if ref, ok := labels.RefOf(k); ok {
-					refs = append(refs, ref)
-				}
-			}
-			all = append(all, refs)
-		}
-		if len(all) == 0 {
-			fail(rw, fmt.Errorf("no session is given"))
-			return
-		}
-		name, err := labels.Set(all, in.Label, in.On)
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]any{"label": name, "labels": sessionLabels().Counts()})
-	})
 }
 
 // labelStats keeps the last few ranges summed under a label. They are made

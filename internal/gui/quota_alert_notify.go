@@ -103,11 +103,6 @@ const (
 func (n *notifier) send(title, body string) { n.sendAs("magpie-alert-", title, body) }
 
 func (n *notifier) sendAs(kind, title, body string) {
-	// every alert goes to Bark, Telegram, Discord, Pushover, DingTalk,
-	// ServerChan and ntfy too, each that is set, whether or not the system
-	// lets this computer notify (EV_John_Liu, gandli, VersunPan, yingxianyu,
-	// KFCMacdonald_s on X)
-	alertPush(title, body)
 	if !n.allowed() {
 		return
 	}
@@ -178,9 +173,6 @@ func clickView(goos string, r notifications.NotificationResponse) string {
 	if rest, ok := strings.CutPrefix(r.ID, signInNotice); ok {
 		return signInView(rest)
 	}
-	if rest, ok := strings.CutPrefix(r.ID, checkinNotice); ok {
-		return checkinView(rest)
-	}
 	return "usage"
 }
 
@@ -218,23 +210,13 @@ func (h *host) watchAlerts() {
 			title, body := turnDoneText(trayLang(settings.Shared().Lang, systemLang), agentName(t.Agent), t)
 			n.sendAs(turnNotice, title, body)
 		}
-		// an account in use signed out, or a Claude sign-in about to end
-		// (steven_4422 on Discord): always on, as the account's Sign in
-		// again is
-		go watchBarkDaily(backendCtx)
 		keepReaching(func(ctx context.Context) {
 			provider.WatchSignIns(ctx, func(a provider.SignInAlert) {
 				title, body := signInText(trayLang(settings.Shared().Lang, systemLang), a, time.Now())
 				n.sendAs(signInKind(a.Provider), title, body)
 			})
 		})
-		// accounts whose daily check-in magpie couldn't make (join_xin on X)
-		keepReaching(func(ctx context.Context) {
-			provider.WatchCheckins(ctx, func(as []provider.CheckinAlert) {
-				title, body := checkinText(trayLang(settings.Shared().Lang, systemLang), as)
-				n.sendAs(checkinKind(as), title, body)
-			})
-		})
+
 		// until this one hands the gateway to the new version, which
 		// alerts from then on (#4938, reaching.go)
 		keepReaching(func(ctx context.Context) {

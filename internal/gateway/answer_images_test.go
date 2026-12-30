@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/tidwall/gjson"
@@ -79,25 +78,6 @@ func TestAnswersImagesAreFetchedWithinBounds(t *testing.T) {
 				`{"model":"relay/gpt-image-2.5-sunburst","prompt":"a magpie","response_format":"b64_json"}`)
 			judge("/v1/images", raw, len(px.got())-n)
 
-			asked := 0
-			client := publicClient
-			publicClient = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
-				asked++
-				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(pngBytes))), Request: r}, nil
-			})}
-			t.Cleanup(func() { publicClient = client })
-			rec := &replyRecorder{header: http.Header{}}
-			io.WriteString(&rec.body, manyURLs(named))
-			said, _ := json.Marshal(s.imageMCPDrawn(rec, "", "http://127.0.0.1:3425", ""))
-			if asked != c.want {
-				t.Errorf("generate_image: %d images were asked for, not %d", asked, c.want)
-			}
-			for i := range named {
-				at := fmt.Sprintf("keeps it at http://files.test/bird.png?i=%d for", i)
-				if told := strings.Contains(string(said), at); told != (i >= c.want) {
-					t.Errorf("generate_image: image %d, told of its URL: %v", i, told)
-				}
-			}
 		})
 	}
 }

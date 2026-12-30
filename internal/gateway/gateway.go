@@ -30,7 +30,6 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/artifact"
 	"github.com/yetone/magpie/internal/awake"
 	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/catalog"
@@ -733,9 +732,6 @@ type Call struct {
 	// maskIn: the request went as written (unredactedRoute) with masking
 	// on, so an observer is handed its body masked here, not as it went
 	maskIn *laterMasked
-	// told: what a Skydive session says as it goes on, for its reply
-	// (skydive_open.go)
-	told *skydiveNotes
 	// refused: magpie answered the call itself before any provider was
 	// asked (a model disabled or left unticked, one it doesn't know, a
 	// key's limits), so app.log has its line once an hour at most
@@ -788,10 +784,9 @@ type Server struct {
 	refusedThinking map[string]bool
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
-	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore imageMCPStore
 	// browser is the Magpie Browser extensions connected (browser.go)
 	browser      browserRelay
+	recordings   recordingStore
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
@@ -841,7 +836,6 @@ type Server struct {
 	// signedIn is the artifact runtime ServeArtifactSignedIn serves,
 	// built once
 	signedInOnce sync.Once
-	signedIn     http.Handler
 	// handedOff: another magpie serves the port now, and this one's end
 	// waits for its requests in flight to finish (handover.go)
 	handedOff atomic.Bool
@@ -861,8 +855,6 @@ type Server struct {
 	sockets clientSockets
 	// realtimes are the Realtime API sessions being served (realtime.go)
 	realtimes realtimeSessions
-	// skydives are the Skydive sessions carried (skydive_relay.go)
-	skydives skydiveRelays
 	// what it serves other computers TLS with, nil without (tls.go)
 	tls *tlsServer
 	// the images described for models that can't see them (vision.go);
@@ -964,7 +956,7 @@ func (s *Server) RouteCall(route int64) (Call, bool) {
 	}
 	for i := len(s.recent) - 1; i >= 0; i-- {
 		if route != 0 && s.recent[i].Route == route {
-			return s.recent[i].withTold(), true
+			return s.recent[i], true
 		}
 	}
 	return Call{}, false
@@ -980,7 +972,7 @@ func (s *Server) RecentCall(id uint64) (Call, bool) {
 	}
 	for _, c := range s.recent {
 		if c.ID == id {
-			return c.withTold(), true
+			return c, true
 		}
 	}
 	return Call{}, false
@@ -1269,29 +1261,12 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		// and has the Codex app read its provider again as magpie becomes it
 		// for a used-up ChatGPT account, and after (its Send greys otherwise)
 		work.Go("provider.KeepCodexAppOnItsProvider", func() { provider.KeepCodexAppOnItsProvider(ctx, s.CodexBusy) })
-		// and, when settings say to, starts its accounts' next windows as the last reset
-		work.Go("provider.KeepCodexWindowsWarm", func() { provider.KeepCodexWindowsWarm(ctx) })
-		work.Go("provider.KeepClaudeWindowsWarm", func() { provider.KeepClaudeWindowsWarm(ctx, warmClaude) })
 		// and signs agy in to its next account when the one it is on runs
 		// low, when the user turned that on (#1908)
 		work.Go("provider.KeepAgyOnAnAccountWithRoom", func() { provider.KeepAgyOnAnAccountWithRoom(ctx) })
 		// and keeps Antigravity's fast-tools plugin starting a magpie that
 		// is there, once it is on
 		work.Go("keepFastTools", keepFastTools)
-		// and spends a Codex reset about to run out unused, for the accounts
-		// that let it
-		work.Go("provider.KeepResetsFromRunningOut", func() { provider.KeepResetsFromRunningOut(ctx) })
-		// and checks the WorkBuddy accounts in for the day's credits
-		work.Go("provider.KeepWorkBuddyCheckedIn", func() { provider.KeepWorkBuddyCheckedIn(ctx) })
-		// and the Trae CN accounts (#694), and the MiniMax Code ones (#811)
-		work.Go("provider.KeepTraeCheckedIn", func() { provider.KeepTraeCheckedIn(ctx) })
-		work.Go("provider.KeepMiniMaxCheckedIn", func() { provider.KeepMiniMaxCheckedIn(ctx) })
-		// and the Qoder ones' daily credits
-		work.Go("provider.KeepQoderCheckedIn", func() { provider.KeepQoderCheckedIn(ctx) })
-		// and the accounts of the plugins that check in themselves
-		work.Go("provider.KeepPluginsCheckedIn", func() { provider.KeepPluginsCheckedIn(ctx) })
-		// and the relays' accounts whose daily check-in the user turned on
-		work.Go("provider.KeepRelaysCheckedIn", func() { provider.KeepRelaysCheckedIn(ctx) })
 		// and counts the calls those plugins' accounts made outside magpie
 		// (Cursor's editor and cursor-agent) on the Usage page
 		work.Go("usage.KeepOutsideCallsRead", func() { usage.KeepOutsideCallsRead(ctx) })
@@ -1306,14 +1281,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		work.Go("provider.RaiseUnsafe", func() { provider.RaiseUnsafe(ctx) })
 		// and moves the built-in subscriptions being retired onto their plugins
 		work.Go("provider.KeepRetiringMoved", func() { provider.KeepRetiringMoved(ctx) })
-		// and makes a signed-in plugin's search API the web search's while
-		// none was ever set up (#7632)
-		work.Go("provider.KeepSearchAdopted", func() { provider.KeepSearchAdopted(ctx) })
 		// and looks up which region the Claude accounts' way out to the
 		// internet is in, through each of their proxies (internal/egress)
 		work.Go("egress.Keep", func() { egress.Keep(ctx, provider.ClaudeProxies) })
-		// and fetches the partner list every hour, asked for or not
-		work.Go("provider.KeepPartnersFresh", func() { provider.KeepPartnersFresh(ctx) })
 		work.Go("provider.KeepPluginsListed", func() { provider.KeepPluginsListed(ctx) }) // models a plugin's vendor drops or adds, while magpie runs
 		work.Go("provider.KeepNewListed", func() { provider.KeepNewListed(ctx) })         // accounts signed in after the gateway started
 		// and renews the plugins' sign-ins as they come due, used or not (#5080)
@@ -1329,10 +1299,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		// and keeps the community's plugins up to date, noting others' updates, and the Bun they run on
 		work.Go("plugin.KeepUpdated", func() { plugin.KeepUpdated(ctx) })
 		work.Go("plugin.KeepBunUpdated", func() { plugin.KeepBunUpdated(ctx) })
-		// and executes declarative endpoints.schedules for active local artifacts
-		work.Go("artifact.KeepEndpointSchedules", func() { artifact.KeepEndpointSchedules(ctx) })
-		// the pages shared on the local network, on a port of their own
-		work.Go("artifact.KeepLAN", func() { artifact.KeepLAN(ctx) })
 		for _, f := range WhileServing {
 			work.Go(loopName(f), func() { f(ctx) })
 		}
@@ -1385,10 +1351,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		}
 		cutsNothing := s.handingOver() || s.grace.Load() > 0
 		if !cutsNothing {
-			// before Shutdown, which would wait for the requests these
-			// agents have in flight, and for a page's command
-			stopArtifactWork(errQuitEarly)
-			stopDesktopCommands()
 		}
 		// a socket's connection was taken from the server (hijacked), so
 		// Shutdown doesn't wait for it: each ends after its turn in flight
@@ -1399,28 +1361,13 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		go func() { defer close(sockets); s.sockets.drain(c); s.realtimes.wait(c) }()
 		s.shutdownServer(srv, c)
 		<-sockets
-		// nor has a Skydive session: it goes on while anything else does
-		s.skydives.end()
 		// An inline description may still have to save after its request
 		// ended, or was canceled: wait for every such description to save or
 		// give up, rather than have the next start describe the images again.
 		if !s.waitSightSaves(c) {
 			log.Printf("gateway: ending before image descriptions could all be saved; the next start may describe them again")
 		}
-		// an agent at work on a page's comment ends with the magpie its
-		// answer goes to, and its thread says so
-		if cutsNothing {
-			artifactWork.wait(c)
-		}
-		stopArtifactWork(errQuitEarly)
-		w, stopWaiting := context.WithTimeout(context.Background(), shortDrain)
-		defer stopWaiting()
-		if still := artifactWork.wait(w); still != nil {
-			log.Printf("gateway: ending before %s", strings.Join(still, ", "))
-		}
-		if n := endDesktopCommands(w); n > 0 {
-			log.Printf("gateway: ending before %d commands of its pages have", n)
-		}
+
 		s.subscription.abortAll()
 		close(s.sessionsSaved)
 		provider.FlushServed()       // what answered last, kept for the next start and the CLI
@@ -1431,7 +1378,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		// the MCP servers the hub started end with the gateway, and so do the
 		// browsers an agent left open at an artifact
 		StopHub()
-		CloseAllReplSessions()
 	}()
 	// ended waits for the drain and what it writes, then for every loop
 	// started beside the server, once ctx has ended: none writes into the
@@ -1505,44 +1451,6 @@ func (s *Server) Handler() http.Handler {
 	// (routingUntold); a voice call's id is out of the address before
 	// any of it can log one (takeVoiceCall)
 	return socketEntry(s.dumpFirst(voiceCallTaken(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(routingUntold(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(remoteHeld(agentHeld(s.keySessions(mux, s.keySlots(mux, mux)))))))))))))))))))
-}
-
-// artifactAPIRoutes are an artifact page's runtime (its _api), which
-// routes serves to this computer's browser and ServeArtifactSignedIn to
-// one signed in to magpie web.
-func (s *Server) artifactAPIRoutes(mux interface {
-	HandleFunc(string, func(http.ResponseWriter, *http.Request))
-}) {
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"db", s.artifactDB)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"events", s.artifactEvents)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"live", s.artifactLive)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"publish", s.artifactPublish)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"meta", s.artifactMeta)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"search", s.artifactSearch)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"upload", s.artifactUpload)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"assets", s.artifactAssets)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"sample", s.artifactSample)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"comments", s.artifactComments)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"comment-image", s.artifactCommentImageUpload)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"comment-image/{img}", s.artifactCommentImage)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"tts", s.artifactTTS)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"dictation", s.artifactDictation)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"mcp", s.artifactMCP)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"files", s.artifactFiles)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"reads", s.artifactReads)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"reads/events", s.artifactReadsEvents)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"session", s.artifactSession)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"session/events", s.artifactSessionEvents)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"endpoints", s.artifactEndpoints)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"server", s.artifactServer)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"server/events", s.artifactServerEvents)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"call", s.artifactCall)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"call/ws", s.artifactCallWS)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"desktop", s.artifactDesktop)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"desktop/events", s.artifactDesktopEvents)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"shell", s.artifactShellEvents)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"shell", s.artifactShellAction)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"telemetry", s.artifactTelemetry)
 }
 
 // routes are the client APIs, each by its pattern: readOnlyGuard reads
@@ -1629,16 +1537,6 @@ func (s *Server) routes() *routeMux {
 	// another magpie looking for it at a new address (remote_prove.go)
 	mux.HandleFunc("POST "+provider.RemoteProvePath, s.prove)
 	mux.HandleFunc("GET "+KeyPagePath, s.keyPage)
-	// DeepSeek's chat page (deepseek-ai/chat-demo), served with any of
-	// magpie's models, its search and link reading magpie's (chatpage.go)
-	mux.HandleFunc("GET "+ChatPagePath, s.chatPage)
-	mux.HandleFunc("GET "+ChatPagePath+"/{path...}", s.chatPage)
-	mux.HandleFunc("GET "+ChatPagePath+"/models", s.chatPageModels)
-	mux.HandleFunc("POST "+ChatPagePath+"/anthropic/v1/messages", s.chatMessages)
-	mux.HandleFunc("POST "+ChatPagePath+"/anthropic/v1/files", s.chatFileUpload)
-	mux.HandleFunc("DELETE "+ChatPagePath+"/anthropic/v1/files/{id}", s.chatFileDelete)
-	mux.HandleFunc("POST "+ChatPagePath+"/v1/tools/asr", s.chatASR)
-	mux.HandleFunc("POST "+ChatPagePath+"/v1/tools/tts", s.chatTTS)
 	mux.HandleFunc("GET "+CAPath, s.caFile)
 	mux.HandleFunc("GET "+keyPageData, s.keyInfo)
 	// the join page, where another computer that knows the join password
@@ -1678,9 +1576,6 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /v1/messages", keepsSignIn(s.handle(provider.Anthropic)))
 	mux.HandleFunc("POST /messages", keepsSignIn(s.handle(provider.Anthropic)))
 	mux.HandleFunc("POST /v1/systemone", s.serveSystemOne)
-	// Codex's web.run tool (anton on Discord)
-	mux.HandleFunc("POST /v1"+AlphaSearchPath, s.alphaSearch)
-	mux.HandleFunc("POST "+AlphaSearchPath, s.alphaSearch)
 	mux.HandleFunc("POST /v1/messages/count_tokens", keepsSignIn(s.countTokens))
 	mux.HandleFunc("POST /v1/images/generations", s.imagesAsked(false))
 	mux.HandleFunc("POST /images/generations", s.imagesAsked(false))
@@ -1700,9 +1595,6 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("GET /realtime", s.realtime)
 	// Codex joining a voice call, whose id takeVoiceCall took off the path
 	mux.HandleFunc("GET "+voiceLivePath, s.codexVoice)
-	// ChatGPT's desktop sessions, their signalling alone (skydive.go)
-	mux.HandleFunc("POST /v1/realtime/sd", s.skydive)
-	mux.HandleFunc("POST /realtime/sd", s.skydive)
 	mux.HandleFunc("POST /v1/audio/translations", s.transcribe("/audio/translations", "translations"))
 	mux.HandleFunc("POST /audio/translations", s.transcribe("/audio/translations", "translations"))
 	mux.HandleFunc("POST /v1/audio/speech", s.speak)
@@ -1718,30 +1610,16 @@ func (s *Server) routes() *routeMux {
 		mux.HandleFunc(m+" "+NativePath+"{provider}/{path...}", s.native)
 	}
 	mux.HandleFunc("POST "+claudeMCPPath+"{token}", s.subscription.mcpCall)
-	mux.HandleFunc("POST "+visitorRunPath+"{run}/v1/messages", s.visitorRunMessages)
-	mux.HandleFunc(visitorRunPath+"{run}/mcp", visitorRunMCP)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc("/mcp/run/{name}", runMCP)
-	mux.HandleFunc(SearchMCPPath, s.searchMCP)
-	mux.HandleFunc("POST "+FirecrawlSearchPath, s.firecrawlSearch)
-	mux.HandleFunc(FirecrawlPath+"/", firecrawlOther)
 	mux.HandleFunc(VisionMCPPath, s.visionMCP)
 	mux.HandleFunc(MemoryMCPPath, s.memoryMCP)
-	mux.HandleFunc(SessionsMCPPath, s.sessionsMCP)
 	mux.HandleFunc(SettingsMCPPath, s.settingsMCP)
 	mux.HandleFunc(MailboxMCPPath, s.mailboxMCP)
-	mux.HandleFunc(ArtifactsMCPPath, s.artifactsMCP)
-	// an artifact's page and files, in a sandbox of their own (artifacts_mcp.go)
-	mux.HandleFunc("GET "+ArtifactLibsPath+"{name}", s.artifactLib)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}", s.artifactPage)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/{path...}", s.artifactPage)
-	s.artifactAPIRoutes(mux)
-	mux.HandleFunc("GET "+artifactBlobPath+"{id}", s.artifactBlob)
-	mux.HandleFunc(ImageMCPPath, s.imageMCP)
+	mux.HandleFunc(BrowserFiles+"{name}", s.recordingFile)
 	mux.HandleFunc(BrowserMCPPath, s.browserMCP)
 	mux.HandleFunc("GET "+BrowserExtensionPath, s.browserExtension)
 	mux.HandleFunc("GET "+BrowserStatusPath, s.browserStatus)
-	mux.HandleFunc(ImageMCPFiles+"{name}", s.imageMCPFile)
 	mux.HandleFunc(ToolsMCPPath, s.toolsMCP)
 	mux.HandleFunc(ToolsMCPOne+"{plugin}", s.toolsMCPOne)
 	mux.HandleFunc(HubMCPPath+"{agent}", s.hubMCP)
@@ -1753,7 +1631,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST "+interactionsPath, s.interactions)
 	mux.HandleFunc("POST "+interactionsQuotaPath, s.interactions)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1/live (Codex's voice, WebSocket), /v1/realtime/sd, /v1beta/models/*, /v1beta/interactions, /v1beta/interactions:createPerUserQuota and /firecrawl/v2/search")
+		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1/live (Codex's voice, WebSocket), /v1beta/models/*, /v1beta/interactions, /v1beta/interactions:createPerUserQuota")
 	})
 	return mux
 }
@@ -1782,7 +1660,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", voiceLivePath, "/v1/realtime/sd", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", provider.RemoteUsagePath, "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", DoctorPath, OwnMCPPath, SearchMCPPath, FirecrawlSearchPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", voiceLivePath, "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", provider.RemoteUsagePath, "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", DoctorPath, OwnMCPPath, VisionMCPPath, MemoryMCPPath, SettingsMCPPath, MailboxMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -2799,7 +2677,6 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 			if magpie {
 				vendors = provider.VendorLabels(agent, shown, labels)
 			}
-			searches := magpie && canSearch()
 			// for another magpie, what each model costs here, so its usage
 			// there is counted at the same price: told only to this computer
 			// and to one this magpie is shared with by a gateway key, as the
@@ -2937,7 +2814,7 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 				}
 				if magpie {
 					namedForMagpie(m, e, vendors[i], labels[i])
-					if how := webSearchOf(e, searches); how != "" {
+					if how := webSearchOf(e); how != "" {
 						m["web_search"] = how
 					}
 					// the magpies it goes through, this one last, so a
@@ -3968,8 +3845,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	r = r.WithContext(s.countBytes(r.Context()))
 	defer func() { watched.end(call, time.Since(start).Milliseconds()) }()
 	switch call.Kind {
-	case "web_search":
-		call.For = searchFor(r.Context())
 	case "vision":
 		call.For = describedFor(r.Context())
 	}
@@ -9207,13 +9082,6 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	r = r.WithContext(p.Via(provider.WithModel(r.Context(), p.ID, model)))
 	// the reply says who answered it (#822)
 	noteMember(w, r, p, model)
-	// A Claude Code subscription must run through the genuine binary. Direct
-	// OAuth HTTP requests are content-classified as third-party traffic when
-	// they carry another agent's harness (Pi, OpenCode, and others).
-	if heldFromVisitors(r, p) {
-		msg := nameOnce(p, visitorHeldWords+": it goes to no Claude subscription")
-		return writeError(w, from, http.StatusBadGateway, msg), msg
-	}
 	if p.Account != nil && p.Account.Agent == "claude" {
 		call.To = provider.Anthropic
 		// the user asked for no Claude request to leave while its way out
@@ -9292,25 +9160,9 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// on every turn, and on a provider serving Responses each went out as
 	// Chat (#997, Xiaomi MiMo)
 	ownAPI := false
-	// except a subagent's task its lead sealed (#1109): only the server
-	// that sealed it reads it, and a translation would drop it; and Codex's
-	// turn to a relay that takes it as Codex sent it (codexAsSent): the
-	// translation merged the developer message into instructions, sent
-	// apply_patch as a function, left web_search out and added
-	// max_output_tokens, the shape such a relay turns away (maralica on
-	// Discord). Its web_search goes to the relay as sent.
-	if relay && searchedForIt(r.Context(), p, from, model, body) && !(sealed || codexAsSent(p, r.Header)) {
-		relay, ownAPI = false, true
-	}
 	// Claude Code's advisor, which magpie runs for a model whose upstream
 	// can't (advisor_serve.go): a relay would leave it out (advisorTools)
 	if relay && advisedHere(r, p, from, from, model, body, wiresOf(r.Context())) {
-		relay, ownAPI = false, true
-	}
-	// DeepSeek's own Anthropic API search turns that can't swap to native web
-	// tools (client tools present or thinking off) leave relay so searchReply
-	// can offer web_fetch backed solely by DeepSeek's Fetch API (search_deepseek.go)
-	if relay && s.deepseekFetchRelay(r.Context(), p, from, model, provider.UpstreamNameIn(wiresOf(r.Context()), p.ID, model), body) {
 		relay, ownAPI = false, true
 	}
 	// Copilot seals an argument the tools mark "encrypted" (spawn_agent's
@@ -10218,7 +10070,6 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		req.Header.Set("User-Agent", magpieUA())
 		passOnCaller(ctx, req)
 		passOnUA(req, ua)
-		markSearching(ctx, req)
 		if err := passOnHold(ctx, req, p); err != nil {
 			return nil, err
 		}
@@ -10619,7 +10470,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// web_search_tool_result blocks into a stream alone, and answered
 	// stream:false with the text, so the pages found were lost (#8772);
 	// others turn stream:false away or answer it with nothing
-	wholeMessages := proto == provider.Anthropic && (p.IsRemoteMagpie() || searching(r.Context())) && !streamOf(body)
+	wholeMessages := proto == provider.Anthropic && p.IsRemoteMagpie() && !streamOf(body)
 	if wholeMessages {
 		body = withFields(body, map[string]any{"stream": true})
 	}
@@ -14364,7 +14215,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		request.Advisor = advisorNamed(r, request.Advisor)
 	}
 	upstream := provider.UpstreamNameIn(wiresOf(r.Context()), p.ID, model)
-	if request.WebSearch && !magpieSearches(r.Context(), p) {
+	if request.WebSearch {
 		// an API on which the provider searches by itself comes first;
 		// without one, its model is given magpie's search. A searcher
 		// asked for another model goes there too: on its first API
@@ -14423,24 +14274,12 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		zenPrompt(request, p, model, askerElsewhere(r.Context()))
 		request.openCodeOut = p.OpenCodeOutput(model)
 	}
-	search := request.WebSearch && !searching(r.Context()) && canSearchFor(p) && (!searchesFor(p, to, model, request) || magpieSearches(r.Context(), p))
-	var fetchFn fetchRoundFunc
-	if s.deepseekFetches(r.Context(), p, from, to, model, upstream, request, body, search) {
-		who := access.Caller(r.Context())
-		fetchFn = func(ctx context.Context, a fetchArgs) (string, error) {
-			return s.runDeepSeekFetch(ctx, p, who, a)
-		}
-	}
-	if search || fetchFn != nil || request.Advisor != "" {
+	if request.Advisor != "" {
 		ask := antigravityRound(w, p, s.askTranslated(p, to, model, r.Header, w.Header()))
 		if zen != nil {
 			ask = zenRound(zen.z, ask)
 		}
-		if search {
-			// a Kimi Code plan's own searches stay on it
-			r = r.WithContext(searchingOn(r.Context(), p))
-		}
-		return s.searchReplyWith(w, r, from, p, request, u, ask, search, fetchFn)
+		return s.advisorReply(w, r, from, p, request, u, ask)
 	}
 	if msg := unportableVideo(to, request); msg != "" {
 		// told, not left out for the model to answer the words alone (#6135)

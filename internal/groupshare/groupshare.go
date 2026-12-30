@@ -6,8 +6,7 @@
 //
 // What goes out is provider.PublicShare: no key, account, folder or name
 // of a provider the user added; the user sees it before it goes. The user
-// shares, never an agent, and nothing is sent by itself but the ids of the
-// shared groups imported here (Report, with the usage stats).
+// shares explicitly.
 //
 // shared-groups.json, in magpie's folder and readable by the user alone,
 // keeps the link of each group the user shared and the token that updates
@@ -64,7 +63,7 @@ var ErrOff = errors.New("sharing is off here")
 const bodyMost = 64 << 10
 
 // ErrGone is a shared group usemagpie.ai doesn't have: taken down by its
-// author, or on a report.
+// author.
 var ErrGone = errors.New("this shared group was taken down on usemagpie.ai")
 
 // Meta is what the user says of a group they share.
@@ -126,9 +125,6 @@ type record struct {
 	// Patterns is what each group here has for a pattern of its share whose
 	// provider isn't here (provider.WithPatterns), by group and pattern
 	Patterns map[string]map[string]string `json:"patterns,omitempty"`
-	// Ever: a group was imported from a link here once, so the daily
-	// report goes on, saying none is used when those were removed
-	Ever bool `json:"ever,omitempty"`
 	// Liked are the shared groups liked here, by their ids
 	Liked []string `json:"liked,omitempty"`
 }
@@ -675,7 +671,6 @@ func Imported(gid string, page Page, own Own) error {
 			r.From = map[string]From{}
 		}
 		r.From[gid] = From{ID: page.ID, Version: page.Version, Title: page.Title, At: time.Now().UTC(), Here: here}
-		r.Ever = true
 	})
 }
 
@@ -846,35 +841,6 @@ func Liked() []string {
 		return []string{}
 	}
 	return r.Liked
-}
-
-// Report tells usemagpie.ai the shared groups imported here that are
-// still here, from install, for the gallery's counts: with the usage
-// stats, and never when the user turned those off.
-func Report(ctx context.Context, install string) error {
-	site := Site()
-	if site == "" {
-		return nil
-	}
-	mu.Lock()
-	r, err := read()
-	mu.Unlock()
-	if err != nil || len(r.From) == 0 && !r.Ever {
-		// nothing ever imported here: nothing to say, every day
-		return err
-	}
-	ids := []string{}
-	for _, f := range Sources() {
-		if !slices.Contains(ids, f.ID) && len(ids) < 50 {
-			ids = append(ids, f.ID)
-		}
-	}
-	// none left is said too: the site counts this computer out of the
-	// groups it removed
-	slices.Sort(ids)
-	body, _ := json.Marshal(map[string]any{"id": install, "groups": ids})
-	_, err = ask(ctx, http.MethodPost, site+"/api/groups/report", "", body, nil)
-	return err
 }
 
 var idRe = lazyre.New(`^[a-z2-7]{12}$`)

@@ -137,11 +137,9 @@ type Route struct {
 	// weighed as those are (candidate.media): by the requests answered,
 	// not the tokens, and by no speed, as nothing times them
 	Media bool `json:"media,omitempty"`
-	// Skydive: a session's offer, its accounts asked by their plans first
-	// (skydiveOrder), whatever routing Order's rows say
-	Skydive bool      `json:"skydive,omitempty"`
-	Left    []Weighed `json:"left,omitempty"`
-	Tries   []Try     `json:"tries"`
+
+	Left  []Weighed `json:"left,omitempty"`
+	Tries []Try     `json:"tries"`
 	// Masked: what masking swapped in the request before it went, nil
 	// for nothing (noteMasked)
 	Masked *Masked `json:"masked,omitempty"`
@@ -863,16 +861,11 @@ func weighedAt(c *candidate, p *provider.Provider, wg *weighing, fallback bool, 
 			due := l.due
 			w.Due = &due
 			switch {
-			case l.dueRestart:
-				w.DueBy = "reset"
 			case l.dueExpiry:
 				w.DueBy = "expiry"
 			case l.dueShort:
 				w.DueBy, w.DueLeft = "short", l.dueLeft
 			}
-		}
-		if rs := l.restarts; !rs.IsZero() && len(l.soon) > 0 && rs.Equal(l.soon[0]) {
-			w.Restarts = &rs
 		}
 	} else if wg.lefts != nil {
 		w.Learns = learns(c, wg.lefts)

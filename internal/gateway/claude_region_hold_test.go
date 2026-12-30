@@ -72,10 +72,6 @@ func TestClaudeRegionHoldKeepsTheRequest(t *testing.T) {
 			t.Fatalf("a held try read as the account's failure: %+v", try)
 		}
 	}
-	// a warm-up or a usage read starts no Claude Code either
-	if err := warmClaude(context.Background(), ""); err == nil || !strings.Contains(err.Error(), egress.HeldWords) {
-		t.Fatalf("warm-up while held: %v", err)
-	}
 	if _, err := os.Stat(log); err == nil {
 		t.Fatal("Claude Code started for a held warm-up")
 	}

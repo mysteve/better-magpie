@@ -2,7 +2,6 @@ package provider
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -10,7 +9,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
-	"net/http/httptest"
 	"runtime"
 	"strings"
 	"sync"
@@ -125,32 +123,6 @@ func TestCodexCompressedLargeImageTurn(t *testing.T) {
 	defer d.Close()
 	if out, err := d.DecodeAll(wire, nil); err != nil || !bytes.Equal(out, body) {
 		t.Fatalf("decoded %d bytes, want original %d bytes, err %v", len(out), len(body), err)
-	}
-}
-
-// The warm-up "hi" is a turn as Codex's are, and goes compressed too.
-func TestCodexWarmGoesZstd(t *testing.T) {
-	t.Cleanup(CodexZstdForTests(true))
-	var enc string
-	var got map[string]any
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		enc = r.Header.Get("Content-Encoding")
-		d, _ := zstd.NewReader(r.Body)
-		defer d.Close()
-		json.NewDecoder(d).Decode(&got)
-		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, "event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n")
-	}))
-	defer fake.Close()
-	was := CodexBase
-	CodexBase = fake.URL + "/backend-api/codex"
-	t.Cleanup(func() { CodexBase = was })
-
-	if err := warmCodex(context.Background(), func(context.Context, *http.Request, []byte) error { return nil }, "gpt-6-luna", ""); err != nil {
-		t.Fatal(err)
-	}
-	if enc != "zstd" || got["model"] != "gpt-6-luna" || got["input"] == nil {
-		t.Fatalf("warmed %q: %v", enc, got)
 	}
 }
 

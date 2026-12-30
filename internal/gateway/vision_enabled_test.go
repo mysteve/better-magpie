@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -51,21 +50,5 @@ func TestAutoVisionPicksOnlyAnEnabledModel(t *testing.T) {
 	routerUp(t, "text", "anthropic/claude-haiku-5.5")
 	if m := AutoVision(); m != "router/anthropic/claude-haiku-5.5" {
 		t.Fatalf("AutoVision = %q", m)
-	}
-}
-
-// The web-search side request's own pick is the same: a model the user
-// enabled.
-func TestSearcherModelIsAnEnabledModel(t *testing.T) {
-	routerUp(t, "text")
-	p, err := provider.Find("router")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m := searcherModel(*p); m != "text" {
-		t.Fatalf("searcherModel = %q, want the only enabled model", m)
-	}
-	if picked := slices.ContainsFunc(p.Exposed(), func(m catalog.Model) bool { return m.ID == "google/gemini-3-flash" }); picked {
-		t.Fatal("gemini is enabled")
 	}
 }

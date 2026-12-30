@@ -42,7 +42,7 @@ const (
 // Hidden are the settings whose values are never read here: a proxy's
 // address may carry its password, OpenTelemetry's headers a token, and
 // the words to mask are the user's secrets by design.
-var Hidden = []string{"proxy", "pluginProxy", "updateProxy", "syncProxy", "otel", "redactWords"}
+var Hidden = []string{"proxy", "pluginProxy", "updateProxy", "syncProxy", "redactWords"}
 
 // Writable are the settings set_setting changes, each with what it is:
 // Settings › Models' choices, which the gateway reads on each request and
@@ -61,21 +61,13 @@ var Writable = map[string]string{
 	"translate":        "the model the Plugins page's and the Library's listings are translated with: a model id, \"off\" to show them as written, or empty for magpie's pick, which the user is asked for first",
 	"groupDraft":       "the model that drafts routing groups from a description: a model id, or empty for magpie's pick",
 	"groupDraftEffort": "how hard the model that drafts routing groups thinks, empty for thinking off where the model can go without",
-	"imageGen":         "the model an image request that names none is drawn with: a model id, \"off\", or empty for magpie's pick",
-	"videoGen":         "the model a video request that names none is made with, empty for magpie's pick",
 	"speechToText":     "the model speech is turned into text with when a request names none (voice input, dictation, /v1/audio/transcriptions): a model id, \"off\", or empty for magpie's pick",
 	"textToSpeech":     "the model text is read aloud with when a request names none (read-aloud, /v1/audio/speech): a model id, \"off\", or empty for magpie's pick",
-	"imageTimeout":     "minutes a vendor is given to draw an image, 0 for the default",
-	"imageResolution":  "the resolution an image is drawn at when the request names no size, empty for the model's own",
 	"classifyTimeout":  "seconds a routing group's classifier is given, 0 for the default",
 	"groupSink":        "whether a routing group sends a request on past a member that is busy, for groups that say nothing of their own",
 	"groupFirstToken":  "seconds a group member may take to its first token, 0 to wait, for groups that say nothing of their own",
 	"groupPatience":    "seconds a request is kept while every member of a group is busy, 0 for the default, -1 for off",
 	"fallback":         "where every provider's requests go on to, in order, once the provider and its own fallbacks can't take them: model ids and routing groups (group/<id>) from list_models",
-	"searcher":         "the provider or model a model that can't search the web is searched for with, \"off\" for search APIs only, empty for magpie's pick",
-	"searcherThen":     "the searchers tried next, in order, when the first fails",
-	"searcherEffort":   "how hard the searcher's model thinks, empty for none",
-	"searchFirst":      "what is searched with first when both a provider and a search API can",
 }
 
 type tools struct{}

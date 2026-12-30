@@ -18,9 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
-	"github.com/yetone/magpie/internal/redact"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -29,18 +27,12 @@ const gatewayTurnMax = 1 << 20
 // gatewaySessionMax is the default store limit (256 MiB), kept for quota tests.
 // A session's own day file follows settings.GatewayKeepBytes() rather than
 // staying capped at this default when the user raises or removes the limit.
-const gatewaySessionMax = settings.GatewayKeepMBDefault << 20
+const gatewaySessionMax = 256 << 20
 
 // gatewayCutoff is the oldest a recorded turn may be at now, as the user
 // set (settings.GatewayKeepDays); the zero time when they are kept for
 // ever.
-func gatewayCutoff(s settings.Settings, now time.Time) time.Time {
-	keep, ok := s.GatewayKeep()
-	if !ok {
-		return time.Time{}
-	}
-	return now.Add(-keep)
-}
+func gatewayCutoff(now time.Time) time.Time { return now.Add(-7 * 24 * time.Hour) }
 
 // gatewayDayGone says whether a day's folder (its UTC date) is all
 // before cutoff.
@@ -73,7 +65,6 @@ func gatewayDays(root string, cutoff time.Time) ([]string, error) {
 }
 
 var gatewayMu sync.Mutex
-var gatewayGeneration uint64 = 1
 
 // GatewayTurn is one captured client-facing exchange. Input may include replayed
 // history; Output is only this request's reply. It is not a native session.
@@ -107,235 +98,6 @@ func gatewayIdentity(agent, id string) string {
 // cannot crowd out the reply.
 const gatewayPartBudget = 64 << 10
 
-// gatewayAsked is where the request's own user text is: the text parts of
-// the user message it ends on, the run of user parts at its end. A request
-// that ends on a tool's result (a "tool" part) carries on a turn and asks
-// nothing new: the question that started it was the end of the request
-// before, and was kept there. Kept again here, with the history before it
-// left out, the transcript couldn't tell it was history and showed it
-// twice (choco9527, #6541).
-func gatewayAsked(parts []Part) []int {
-	var asked []int
-	said := false
-	for i := len(parts) - 1; i >= 0 && parts[i].Role == "user"; i-- {
-		if parts[i].Kind == "text" {
-			asked = append(asked, i)
-			said = said || strings.TrimSpace(parts[i].Text) != ""
-		}
-	}
-	if !said {
-		return nil
-	}
-	return asked
-}
-
-// gatewayBound scrubs parts and keeps them within gatewayPartBudget, in
-// their own order. With asked, the request's own user text is kept first
-// and what is left goes to the rest in order: a system prompt and tool list
-// over the budget would otherwise leave a short new question out, so it
-// could be neither read nor searched (#6541). Every message is the end of
-// the request sent right after it, so each is recorded at least once.
-// Several asked parts over the budget share it evenly, smallest first, so a
-// long reminder beside the question cannot take it all.
-func gatewayBound(parts []Part, asked bool) ([]Part, bool) {
-	out, cut, _ := gatewayBoundHistory(parts, asked)
-	return out, cut
-}
-
-func gatewayBoundHistory(parts []Part, asked bool) ([]Part, bool, int) {
-	const each = 128 // a part's own cost beside its text and name
-	left := gatewayPartBudget
-	cut := false
-	kept := make([]bool, len(parts))
-	out := make([]Part, len(parts))
-	take := func(i, n int) {
-		p := parts[i]
-		p.Text = string(redact.ScrubJSON([]byte(p.Text)))
-		p.Name = redact.Scrub(p.Name)
-		n = max(n, 0)
-		if len(p.Text) > n {
-			for n > 0 && !utf8.ValidString(p.Text[:n]) {
-				n--
-			}
-			p.Cut += utf8.RuneCountInString(p.Text[n:])
-			p.Text = p.Text[:n]
-			cut = true
-		}
-		left -= len(p.Text) + len(p.Name) + each
-		kept[i], out[i] = true, p
-	}
-	start := 0
-	if asked {
-		idx := gatewayAsked(parts)
-		// Locate the final user message before truncation can make two
-		// separate questions look like one run of user parts.
-		if len(idx) != 0 {
-			start = idx[len(idx)-1]
-			for start > 0 && parts[start-1].Role == "user" {
-				start--
-			}
-		}
-		size := func(i int) int { return len(parts[i].Text) + len(parts[i].Name) }
-		slices.SortStableFunc(idx, func(a, b int) int { return size(a) - size(b) })
-		for k, i := range idx {
-			take(i, max(left, 0)/(len(idx)-k)-len(parts[i].Name)-each)
-		}
-	}
-	for i := range parts {
-		if kept[i] {
-			continue
-		}
-		if left <= 0 {
-			cut = true
-			continue
-		}
-		take(i, left)
-	}
-	history := 0
-	res := []Part{}
-	for i, ok := range kept {
-		// an asked part given no room at all is left out, not kept empty
-		if ok && (out[i].Text != "" || parts[i].Text == "") {
-			if cut && i < start && parts[i].Role != "system" {
-				history++
-			}
-			res = append(res, out[i])
-		}
-	}
-	return res, cut, history
-}
-
-// SaveGatewayTurn keeps a bounded, scrubbed exchange. Recording is checked again
-// under the same lock as disable-and-clear, so in-flight requests cannot refill it.
-func SaveGatewayTurn(turn GatewayTurn) error {
-	return saveGatewayTurn(turn, GatewayRecordingGeneration())
-}
-
-// GatewayRecordingGeneration returns the current consent generation. A
-// request captures it when recording starts and must present the same value
-// when saving, so clearing and re-enabling recording cannot resurrect old data.
-func GatewayRecordingGeneration() uint64 {
-	gatewayMu.Lock()
-	defer gatewayMu.Unlock()
-	return gatewayGeneration
-}
-
-func SaveGatewayTurnGeneration(turn GatewayTurn, generation uint64) error {
-	return saveGatewayTurn(turn, generation)
-}
-
-func saveGatewayTurn(turn GatewayTurn, generation uint64) error {
-	gatewayMu.Lock()
-	allowed := settings.Shared().GatewayConversations && generation == gatewayGeneration
-	gatewayMu.Unlock()
-	if !allowed || turn.Agent == "" || turn.Session == "" {
-		return nil
-	}
-	if turn.Time.IsZero() {
-		turn.Time = time.Now()
-	}
-	if cutoff := gatewayCutoff(settings.Shared(), time.Now()); turn.Time.Before(cutoff) {
-		return nil
-	}
-	var cut bool
-	turn.Input, cut, turn.History = gatewayBoundHistory(turn.Input, true)
-	turn.Cut = turn.Cut || cut
-	turn.Output, cut = gatewayBound(turn.Output, false)
-	turn.Cut = turn.Cut || cut
-	b, err := json.Marshal(turn)
-	if err != nil {
-		return err
-	}
-	if len(b) > gatewayTurnMax {
-		return errors.New("gateway conversation exceeds storage limit")
-	}
-	gatewayMu.Lock()
-	defer gatewayMu.Unlock()
-	if generation != gatewayGeneration || !settings.Shared().GatewayConversations {
-		return nil
-	}
-	dir := filepath.Join(gatewayDir(), turn.Time.UTC().Format(time.DateOnly), gatewayIdentity(turn.Agent, turn.Session))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	// Append one bounded line; the cost is independent of other sessions and
-	// of this session's earlier turns. Cleanup runs outside the request path.
-	// Not O_APPEND: on Windows that opens the file for appending only, and
-	// the truncate below, which drops a cut-off last line, is refused
-	// ("Access is denied"), so every later turn of the session failed.
-	// The line is written at the end found instead; gatewayMu keeps
-	// another save from writing between.
-	path := filepath.Join(dir, "turns.jsonl")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	end, err := gatewayCompleteSize(f, info.Size())
-	if err != nil {
-		return err
-	}
-	// no more than the store limit the user set; unlimited (-1) has no cap
-	if most, ok := settings.Shared().GatewayKeepBytes(); ok && end+int64(len(b))+1 > most {
-		return errors.New("gateway session exceeds storage limit")
-	}
-	// A process interrupted mid-append must not poison all later turns.
-	if end != info.Size() {
-		if err := f.Truncate(end); err != nil {
-			return err
-		}
-	}
-	_, err = f.WriteAt(append(b, '\n'), end)
-	return errors.Join(err, f.Close())
-}
-
-// Ignore at most one unfinished turn; earlier complete lines remain intact.
-func gatewayCompleteSize(f *os.File, size int64) (int64, error) {
-	if size == 0 {
-		return 0, nil
-	}
-	var last [1]byte
-	if _, err := f.ReadAt(last[:], size-1); err != nil {
-		return 0, err
-	}
-	if last[0] == '\n' {
-		return size, nil
-	}
-	n := min(size, int64(gatewayTurnMax+1))
-	tail := make([]byte, int(n))
-	if _, err := f.ReadAt(tail, size-n); err != nil {
-		return 0, err
-	}
-	if i := bytes.LastIndexByte(tail, '\n'); i >= 0 {
-		return size - n + int64(i) + 1, nil
-	}
-	if n == size {
-		return 0, nil
-	}
-	return 0, errors.New("unreadable gateway conversation")
-}
-
-// SetGatewayRecording changes only this machine's consent. Clear disables first.
-func SetGatewayRecording(on, clear bool) error {
-	gatewayMu.Lock()
-	defer gatewayMu.Unlock()
-	if clear || !on {
-		gatewayGeneration++
-	}
-	if err := settings.SetGatewayConversations(on && !clear); err != nil {
-		return err
-	}
-	if clear {
-		// deleted sessions' text in magpie's trash is recorded text too
-		return errors.Join(os.RemoveAll(gatewayDir()), clearGatewayTrash(nil))
-	}
-	return nil
-}
-
 // HasGatewayConversations says whether any gateway conversation text is kept,
 // so the Sessions page offers to delete it only when there is something to
 // delete. A folder that can't be read counts as holding some: the reader can
@@ -355,92 +117,6 @@ func HasGatewayConversations() bool {
 		return nil
 	})
 	return err != nil && !errors.Is(err, os.ErrNotExist)
-}
-
-// PruneGatewayConversations removes expired date buckets even while recording is
-// off, and the oldest files while the store takes more than its limit, both
-// as the user set them (settings.GatewayKeepDays, GatewayKeepMB): kept for
-// ever, nothing expires, and with no limit nothing is removed for its size.
-// Reads enforce the exact cutoff too, between periodic cleanup passes.
-func PruneGatewayConversations(now time.Time) error {
-	s := settings.Shared()
-	cutoff := gatewayCutoff(s, now)
-	limit, limited := s.GatewayKeepBytes()
-	gatewayMu.Lock()
-	root, generation := gatewayDir(), gatewayGeneration
-	// a deleted session's text in magpie's trash expires as it would have
-	trashErr := clearGatewayTrash(func(d string) bool { return gatewayDayGone(d, cutoff) })
-	gatewayMu.Unlock()
-	if trashErr != nil {
-		return trashErr
-	}
-	type saved struct {
-		path    string
-		info    os.FileInfo
-		expired bool
-	}
-	var files []saved
-	var total int64
-	// Walking and sorting never hold the lock needed by a response's save.
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		info, err := d.Info()
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		expired := gatewayDayGone(strings.Split(rel, string(filepath.Separator))[0], cutoff)
-		files = append(files, saved{path, info, expired})
-		total += info.Size()
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	sort.Slice(files, func(i, j int) bool {
-		if files[i].expired != files[j].expired {
-			return files[i].expired
-		}
-		return files[i].info.ModTime().Before(files[j].info.ModTime())
-	})
-	for _, f := range files {
-		if !f.expired && (!limited || total <= limit) {
-			continue
-		}
-		gatewayMu.Lock()
-		if generation != gatewayGeneration || root != gatewayDir() {
-			gatewayMu.Unlock()
-			return nil
-		}
-		current, err := os.Stat(f.path)
-		if err == nil && os.SameFile(current, f.info) && current.Size() == f.info.Size() && current.ModTime().Equal(f.info.ModTime()) {
-			err = os.Remove(f.path)
-			if err == nil {
-				total -= f.info.Size()
-				_ = os.Remove(filepath.Dir(f.path))
-				_ = os.Remove(filepath.Dir(filepath.Dir(f.path)))
-			}
-		}
-		gatewayMu.Unlock()
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
 }
 
 // gatewayHistoryMatch reports whether kept is a prefix of previous, allowing
@@ -593,7 +269,7 @@ func readGatewayParts(agent, id string, fn func(in bool, p Part) bool) (captured
 	if agent == "" || id == "" {
 		return 0, false, errors.New("no such session")
 	}
-	cutoff := gatewayCutoff(settings.Shared(), time.Now())
+	cutoff := gatewayCutoff(time.Now())
 	gatewayMu.Lock()
 	defer gatewayMu.Unlock()
 	var previous, system []Part
@@ -761,4 +437,44 @@ func GatewayCounted(agent, id string, t Transcript) (Transcript, error) {
 	}
 	t.Turns, t.TurnsBefore = all, before
 	return t, nil
+}
+
+func gatewayCompleteSize(f *os.File, size int64) (int64, error) {
+	if size == 0 {
+		return 0, nil
+	}
+	var last [1]byte
+	if _, err := f.ReadAt(last[:], size-1); err != nil {
+		return 0, err
+	}
+	if last[0] == '\n' {
+		return size, nil
+	}
+	n := min(size, int64(gatewayTurnMax+1))
+	tail := make([]byte, int(n))
+	if _, err := f.ReadAt(tail, size-n); err != nil {
+		return 0, err
+	}
+	if i := bytes.LastIndexByte(tail, '\n'); i >= 0 {
+		return size - n + int64(i) + 1, nil
+	}
+	if n == size {
+		return 0, nil
+	}
+	return 0, errors.New("unreadable gateway conversation")
+}
+
+func gatewayAsked(parts []Part) []int {
+	var asked []int
+	said := false
+	for i := len(parts) - 1; i >= 0 && parts[i].Role == "user"; i-- {
+		if parts[i].Kind == "text" {
+			asked = append(asked, i)
+			said = said || strings.TrimSpace(parts[i].Text) != ""
+		}
+	}
+	if !said {
+		return nil
+	}
+	return asked
 }

@@ -140,7 +140,6 @@
     <a href="#requests">リクエスト</a>
     <a href="#signin-state">サインイン状態</a>
     <a href="#usage">使用量</a>
-    <a href="#checkin">チェックイン</a>
     <a href="#card-actions">カードのアクション</a>
     <a href="#load">モデルの負荷</a>
     <a href="#input">プラグインに渡されるもの</a>
@@ -170,7 +169,6 @@
         <li><code>provider.models</code> はアカウントごとのモデルを列挙します。</li>
         <li><code>auth.usage</code> はプランをどれだけ使ったかを返します。magpie 独自のフックで、OpenCode は無視します。</li>
         <li><code>auth.refresh</code> はアカウントのトークンを期限切れ前に、一度にひとつずつ更新します。これも magpie 独自のフックです。</li>
-        <li><code>auth.checkin</code> はアカウントのためにベンダーの毎日のチェックインを押します。これも magpie 独自の hook です。</li>
         <li><code>auth.action</code> は、アカウントの使用量カードが示すボタンを、ユーザーがクリックしたときに実行します。これも magpie 独自の hook です。</li>
       </ul>
       エージェントはどの API で送ってきても構いません。ゲートウェイはリクエストをモデルが話す API（chat completions、Responses、Anthropic Messages、Gemini）に変換し、プラグインの <code>fetch</code> に渡して、応答をストリームで返します。</div>
@@ -368,7 +366,6 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>プロバイダの <code>api</code> が magpie にプリセットのあるベンダーの API（<code>https://api.mistral.ai/v1</code>、<code>https://api.deepseek.com/v1</code>、<code>https://openrouter.ai/api/v1</code> など）なら、magpie はそのベンダーと同じようにリクエストを整えてから <code>fetch</code> に渡します。<code>reasoning_content</code> の代わりに Mistral の thinking パーツ、DeepSeek や xAI のスキーマ規則、OpenRouter の無料枠などです。追加の設定は要りません。読むのはすでに渡している base URL で、loader の <code>baseURL</code> が別の場所を指していても同じです。どのプリセットのホストでもない、<code>localhost</code> やローカルネットワーク上のベースには、どのベンダーの処理も適用されません。</p>
 
         <h3 id="searches">自分でウェブ検索する上流</h3>
-    <p>プラグインが Anthropic や OpenAI 自身の API（ホスト型のウェブ検索ツールを自分で実行する）の前に立つ場合は、<code>config</code> フックでプロバイダに <code>searches: true</code> を設定します。するとクライアントのウェブ検索（Claude Code の WebSearch、Codex の <code>web_search</code>）は、そのプロバイダの Anthropic または Responses のモデルでは送られたまま <code>fetch</code> に届き、magpie 自身の検索を通りません。Chat のモデルは変わりません。magpie が他のモデルのために自動でこれを使って検索することはありませんが、設定で検索モデルとして指定できます。</p>
     <p>一部のモデルだけがウェブ検索ツールを実行する場合は、そのモデルに印を付けます。<code>config</code> フックか <code>models</code> フックのリストで、モデルに <code>searchTool: true</code> を設定します。印の付いたモデルへのクライアントのウェブ検索は、そのモデルの Anthropic または Responses の API（<code>npm</code> か <code>also</code>）で送られたまま <code>fetch</code> に届きます。他のモデルと Chat は magpie の検索のままです。magpie は印の付いたモデルで他のモデルのために検索することもあります。</p>
 
         <h3 id="passthrough">エージェントのリクエストをそのまま求める上流</h3>
@@ -456,7 +453,7 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>失敗の原因がサインインなら、<code>signIn: "expired"</code> を付けたエラーを投げてください。するとアカウントは再サインインが必要と記録されます（<a href="#signin-state">サインイン状態</a>を参照）。</p>
 
     <h2 id="signin"><a class="anchor" href="#signin">サインイン</a></h2>
-    <p><code>auth</code> フックは <code>{ provider, methods, loader, usage?, refresh?, refreshLead?, checkin?, action?, icon?, keysUrl?, maxConcurrency? }</code> です。各メソッドはユーザーが選べるサインイン方法です。アプリではメソッドがボタンになり、ターミナルでは <code>magpie plugin login &lt;id&gt; [&lt;method&gt;]</code> がどれを使うか尋ねます。</p>
+    <p><code>auth</code> フックは <code>{ provider, methods, loader, usage?, refresh?, refreshLead?, action?, icon?, keysUrl?, maxConcurrency? }</code> です。各メソッドはユーザーが選べるサインイン方法です。アプリではメソッドがボタンになり、ターミナルでは <code>magpie plugin login &lt;id&gt; [&lt;method&gt;]</code> がどれを使うか尋ねます。</p>
     <h3>API キー</h3>
     <div class="code">
       <span class="lang">api メソッド</span>
@@ -676,33 +673,6 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p><code>balance</code> のあるウィンドウはプリペイドの残高です。magpie は「残り 6,291 ポイント」と表示し、ルーティングはその数値で決まります。残りの多いアカウントが先に使われ、0 のものは使い切りとして扱われます。ウィンドウ名がすでに残りを示している場合（「积分」など）は、表示したい形の数値を <code>balanceText</code> で一緒に送ってください（「6,291」）。magpie は自分の表記の代わりにそれを表示し、ルーティングは引き続き <code>balance</code> で決まります。このために数値を <code>display</code> だけに入れないでください。<code>used</code>、数値、<code>balance</code> のどれもないウィンドウは文字だけになり、ルーティングは読みません。</p>
     <p>ウィンドウは <code>marker</code>（0〜100 の使用率）を送れます。メーターのその位置に細い線が引かれ、経過時間の目盛りとは別に表示されます。プランの超過前に付与されるクレジットなど、ベンダーが枠内で示す位置に使います。表示だけで、ルーティングは読みません。比率のないウィンドウ（<code>display</code> だけ）が送った場合は、空のメーターにその線が引かれます。</p>
 
-    <h2 id="checkin"><a class="anchor" href="#checkin">チェックイン</a></h2>
-    <p>毎日のチェックインでクレジットをくれるベンダーなら、プラグインが <code>auth.checkin</code> で押せます。magpie 独自の hook です（OpenCode は無視します）。ユーザーがそのプロバイダーのチェックインをオンにしている間、magpie はサインイン済みの各アカウントについて北京時間の 1 日に 1 回呼び、結果をアカウントの使用量カードと設定に表示します。</p>
-    <div class="code">
-      <span class="lang">auth hook</span>
-      <pre>auth: {
-  provider: <span class="s">"acme"</span>,
-  <span class="k">async</span> checkin(getAuth, provider) {
-    <span class="k">const</span> auth = <span class="k">await</span> getAuth()
-    <span class="k">const</span> r = <span class="k">await</span> claim(auth.access)
-    <span class="k">if</span> (r.already) <span class="k">return</span> { outcome: <span class="s">"done"</span> }
-    <span class="k">return</span> { outcome: <span class="s">"claimed"</span>, credit: r.points, streak: r.days, message: r.text }
-  },
-}</pre>
-    </div>
-    <p>返すのは <code>{ outcome, credit?, streak?, message? }</code> です：</p>
-    <div class="table-wrap"><table>
-      <tr><th><code>outcome</code></th><th>意味</th></tr>
-      <tr><td><code>claimed</code></td><td>今チェックインした。<code>credit</code> はもらえた量。</td></tr>
-      <tr><td><code>done</code></td><td>今日はチェックイン済み。受け取るものがなく 2xx を返すベンダーは <code>failed</code> ではなく <code>done</code> です。</td></tr>
-      <tr><td><code>ineligible</code></td><td>このアカウントは参加できない。</td></tr>
-      <tr><td><code>inactive</code></td><td>チェックインが実施されていない。</td></tr>
-      <tr><td><code>captcha</code></td><td>ベンダーが CAPTCHA を求めている。解かないでください：ユーザーが自分で答えます。どこで答えるか（アプリやページ、期限）を <code>message</code> に書くと、magpie は「公式アプリでチェックインしてください」の代わりにそれを表示します。</td></tr>
-      <tr><td><code>action_required</code></td><td>受け取れるものがあるが、ベンダーのページでユーザーにしか完了できない（支払いアカウントを選んで規約に同意するなど）。ユーザーの代わりに行わないでください。何をどこで行うかを <code>message</code> に書くと、magpie は「ユーザーの操作が必要です」とともに表示し、チェックイン済みとも失敗とも数えず、ユーザーが<em>今すぐチェックイン</em>を押したときにもう一度問い合わせます。<code>magpie?.checkinActionRequired</code> が <code>true</code> のときだけ返してください。古い magpie はこれを <code>failed</code> として扱うので、その場合は同じ <code>message</code> で <code>inactive</code> を返します。</td></tr>
-      <tr><td><code>failed</code></td><td>うまくいかなかった。magpie はその日のうちにもう一度試します。</td></tr>
-    </table></div>
-    <p><code>streak</code> は連続日数、<code>message</code> はプレーンテキストとして 300 文字までそのまま表示されます。例外を投げた hook や、上の表にない outcome を返したものは <code>failed</code> です。アカウントのスコープで実行されるので、<code>client.auth.set</code> で更新したトークンはそのアカウントに保存されます。</p>
-
     <h2 id="card-actions"><a class="anchor" href="#card-actions">カードのアクション</a></h2>
     <p>アカウントの使用量カードには、プラグイン独自のボタンを付けられます。たとえばベンダーの貯めたリセットを 1 回使う、ベンダーのチャージページを開く、などです。<code>auth.usage</code> が <code>actions</code> でそれを示し、magpie 独自の hook である <code>auth.action</code>（OpenCode は無視します）が、ユーザーのクリックでひとつを実行します。magpie はそれを自分のカードのボタンと同じ場所に表示します：使用量ページ、メニューバーのパネル、ターミナルの使用量ページ（<kbd>a</kbd>）、そして <code>magpie quota action &lt;provider&gt;[/&lt;account&gt;] [&lt;id&gt;]</code>。アクションはユーザーのクリックでだけ実行され、タイマーや使用量の読み取り、リクエストで実行されることはありません。</p>
     <div class="code">
@@ -793,9 +763,8 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
       <tr><td><code>magpie.option</code>、<code>.options</code>、<code>.load</code>、<code>.tag</code></td><td>magpie 独自：ユーザーが設定したプラグインのオプションと、<a href="#load">モデルの負荷と tag</a>。</td></tr>
       <tr><td><code>magpie.proxy(url)</code></td><td>いまここで <code>url</code> を <code>fetch</code> したときに通るプロキシを返します（Promise）。アカウント自身のもの、なければ magpie のもの、通らないときは <code>""</code>。<code>fetch</code>、<code>http2.connect</code>、起動したプログラムはもともとこれを通ります。WebSocket、<code>node:https</code>、SDK の接続プール、CLI の <code>--proxy</code> には自分で渡してください。アカウントごとに違うので、フックのたびに尋ね、アカウントをまたいで同じクライアントを使い回さないでください。値は必ず <code>http://</code> か <code>https://</code> のアドレスで（SOCKS プロキシはこのコンピューター上の HTTP プロキシとして渡されます）、ログイン情報を含むことがあります。ログには、それを隠す <code>magpie.proxy(url, { redact: true })</code> を使ってください。</td></tr>
       <tr><td><code>magpie.cardActions</code></td><td>magpie がカードの<a href="#card-actions">アクション</a>を表示するとき <code>true</code>。</td></tr>
-      <tr><td><code>magpie.checkinActionRequired</code></td><td>magpie が <a href="#checkin">チェックイン</a>の結果 <code>action_required</code> を受け付けるとき <code>true</code>。</td></tr>
     </table></div>
-    <p>magpie が呼び出すフックは <code>config</code>、<code>auth</code>（そのメソッド、<code>loader</code>、<code>usage</code>、<code>refresh</code>、<code>checkin</code>、<code>action</code>）、<code>provider.models</code>、<code>chat.headers</code> です。プラグインのほかのフック（<code>tool</code>、<code>event</code>、<code>chat.params</code>、…）は呼び出されません。ツールはエージェント自身が実行します。</p>
+    <p>magpie が呼び出すフックは <code>config</code>、<code>auth</code>（そのメソッド、<code>loader</code>、<code>usage</code>、<code>refresh</code>、<code>action</code>）、<code>provider.models</code>、<code>chat.headers</code> です。プラグインのほかのフック（<code>tool</code>、<code>event</code>、<code>chat.params</code>、…）は呼び出されません。ツールはエージェント自身が実行します。</p>
 
     <h2 id="ids"><a class="anchor" href="#ids">プロバイダ id</a></h2>
     <ul>

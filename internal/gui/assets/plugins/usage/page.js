@@ -499,7 +499,7 @@ function typedTime(v, end) {
 // one button that grants it for the agents found.
 async function readsNote(host) {
   let r;
-  try { r = await api("sessions/reads"); } catch { return; }
+  try { r = await api("usage/history"); } catch { return; }
   if (!r || r.asked || r.gateway || !r.found?.length || !host.isConnected) return;
   const box = el("div", "reads-note");
   const names = r.found.map((x) => x.name).join(t(", "));
@@ -511,7 +511,7 @@ async function readsNote(host) {
     const agents = {};
     for (const x of r.found) agents[x.agent] = true;
     try {
-      await api("sessions/reads", { all: false, agents });
+      await api("usage/history", { all: false, agents });
       await loadUsage();
     } catch (e) { status(e.message, "err"); go.disabled = false; }
   };
@@ -532,7 +532,7 @@ async function readsLater() {
   if (!box) return;
   if (Date.now() - readsLaterAt > 60e3) {
     readsLaterAt = Date.now();
-    try { readsLaterGot = await api("sessions/reads"); } catch { readsLaterGot = null; }
+    try { readsLaterGot = await api("usage/history"); } catch { readsLaterGot = null; }
   }
   const r = readsLaterGot;
   const found = r?.asked && !r.gateway ? (r.found || []).filter((x) => x.new) : [];
@@ -551,7 +551,7 @@ async function readsLater() {
     const agents = {};
     for (const x of found) agents[x.agent] = on;
     try {
-      readsLaterGot = await api("sessions/reads", { agents });
+      readsLaterGot = await api("usage/history", { agents });
       readsLaterAt = Date.now();
       readsLater();
       if (on) await loadLedger();
@@ -987,44 +987,6 @@ function quotaWho(q) {
   return out;
 }
 
-// quotaWarm is Warm up on the card of a Codex or Claude account whose
-// 5-hour window isn't running (01huadalang on Discord, who looked here, not
-// in Settings): the request Settings › Usage's Warm up now sends (POST
-// /api/warm-now {agent, user}), for this account. Idle is as the
-// warm-up tells it (idle in codex_warmup.go): nothing used and its reset a
-// whole window away, or gone by; or not read at all, which a Claude account
-// never read is, while an account read with no 5-hour window (a Codex
-// plan's, a Claude Ultra's, shangyuan0818 on X) has none to start. One just warmed reads the
-// same for warmSlack, so it waits that out.
-const quotaWarmed = new Map();
-function quotaWarm(q) {
-  const agent = q.provider, user = q.user, key = agent + "\n" + user?.toLowerCase();
-  if (!user || q.error || !(state.settings?.[agent + "Users"] || []).some((u) => u.toLowerCase() === user.toLowerCase())) return null;
-  const w = q.windows?.find((x) => x.name === "5 hours"), now = Date.now(), at = w?.resetsAt ? Date.parse(w.resetsAt) : 0;
-  if (w ? !(at && at <= now) && (w.used > 0 || at && at - now < 5 * 3600e3 - 600e3) : agent !== "claude" || q.windows?.length) return null;
-  const busy = quotaWarmed.get(key);
-  if (busy && busy !== true && now - busy < 600e3) return null;
-  const b = el("button", "text acct-warm" + (busy === true ? " busy" : ""), t("Warm up"));
-  b.type = "button";
-  b.disabled = busy === true;
-  b.title = t("The 5-hour window hasn't started: one tiny request starts it now");
-  b.onclick = async (e) => {
-    e.stopPropagation();
-    quotaWarmed.set(key, true);
-    renderQuotas();
-    try {
-      await api("warm-now", { agent, user });
-      quotaWarmed.set(key, Date.now());
-      status(t("Warmed up {who}", { who: user }), "ok");
-    } catch (err) {
-      quotaWarmed.delete(key);
-      status(t("Couldn't warm up {who}: {why}", { who: user, why: err.message }), "err");
-    }
-    renderQuotas();
-    loadQuotas(); // the window it started
-  };
-  return b;
-}
 
 function ownCalls(n) {
   return t("{n} by magpie itself", { n: fmtN(n) });
@@ -1304,7 +1266,7 @@ function holdsUnknownLine(why) {
 // says them (here and ownline.js), and this file is loaded beside app.js in
 // every window, so they live with it, out of the core's budget.
 function ownWhy() {
-  return t("Requests magpie made by itself, not an agent: a routing group's classifier, a web search, an image description, or the Plugins page's and the Library's listings translated. They count against the key or account like any other request.");
+  return t("Routing, image descriptions and translations can use the selected account or key.");
 }
 // ownAsk: what one of magpie's own requests was for, and the setting that
 // picks its model or turns it off, null for an agent's. freefcw on X saw a
@@ -1318,8 +1280,6 @@ const OWN_ASKS = {
   translate: ["models", "#translateRow", "Advanced", "Translation"],
   group_draft: ["models", "#groupDraftRow", "Advanced", "Group drafting"],
   vision: ["models", "#visionRow", "Image recognition"],
-  web_search: ["models", "#searcherRow", "Web search"],
-  web_fetch: ["models", "#searchReaderRow", "Advanced", "Read pages with"],
 };
 function ownAsk(r) {
   // a page whose feature is switched off has no link
@@ -2518,7 +2478,6 @@ function hiddenQuotas() {
 function renderQuotaHid() {
   foldCards = [];
   if (quotaView === "table") drawFoldAll();
-  renderQuotaOff();
   const hb = $("#quotaHid");
   const cards = hiddenQuotas(), rowList = hiddenRowList();
   const hidden = [...cards, ...rowList];
@@ -2571,129 +2530,6 @@ function renderQuotaHid() {
 // the page leaves their cards out and the daily check-in leaves them
 // alone, so each is checked in here by hand, which switches nothing on.
 // Asked again whenever the cards come in.
-let offCards = [], offFor = null, offOpen = false, ciAllAt = "";
-function loadOffCards() {
-  return api("usage/checkins/off").then((qs) => { offCards = Array.isArray(qs) ? qs : []; renderQuotaOff(); }, () => {});
-}
-// offSay: an off account's check-in, never saying the daily check-in
-// will ask again, which it doesn't for a switched-off provider
-function offSay(q) {
-  // an action_required says what the user is to do, though a press may
-  // ask again (#9960)
-  if (!checkinDue({ ...q, checkinOff: false }) || q.checkin?.day === wbToday() && q.checkin.outcome === "action_required") return checkinRow(q, false, offCards);
-  const r = q.checkin, bad = r?.day === wbToday() && r.outcome === "failed";
-  const row = el("div", "wb-checkin"), say = el("span", "ci-say");
-  say.append(el("i", "ci-dot" + (bad ? " bad" : "")), el("span", "", t(bad ? "Check-in failed" : "Not checked in yet today") + (bad && r.msg ? " · " + r.msg : "")));
-  row.append(say);
-  return row;
-}
-function renderQuotaOff() {
-  if (quotas && quotas !== offFor) { offFor = quotas; loadOffCards(); }
-  const hb = $("#quotaOff");
-  hb.hidden = !offCards.length;
-  if (offCards.length) $("#quotaHead").hidden = false;
-  renderCheckinAll();
-  if (!offCards.length) return;
-  const line = hb.querySelector(".us-hidline"), hl = hb.querySelector(".list");
-  line.replaceChildren(el("span", "", t("Switched off · {n}", { n: offCards.length })), svg(CHEV, 11, 1.6));
-  line.title = t("Providers you switched off: magpie doesn't check them in by itself. Checking in here leaves them off.");
-  line.setAttribute("aria-expanded", String(offOpen));
-  line.onclick = () => { offOpen = !offOpen; renderQuotaOff(); };
-  hl.hidden = !offOpen;
-  hl.replaceChildren();
-  if (!offOpen) return;
-  for (const q of offCards) {
-    const r = el("div", "row stat acts us-offrow");
-    r.dataset.key = q.checkinKey;
-    r.append(icon(q.icon));
-    const who = el("div", "who");
-    who.append(el("div", "name", quotaName(q)), shownEl("div", "sub", quotaShown(q)), offSay(q));
-    r.append(who);
-    if (checkinDue({ ...q, checkinOff: false })) {
-      const b = el("button", "text ci-acct", t("Check in"));
-      b.type = "button";
-      b.onclick = async (e) => {
-        e.stopPropagation();
-        try { window.ciNowSend || await import(new URL("checkinnow.js", document.baseURI).href); } catch (err) { return statusErr(err); }
-        ciNowSend({ key: q.checkinKey, user: q.user, name: quotaShown(q).text }, q.checkinBy || "", (o) => {
-          b.disabled = !!o.busy;
-          b.classList.toggle("busy", !!o.busy);
-          if (!o.busy) loadOffCards();
-        });
-      };
-      r.append(b);
-    }
-    hl.append(r);
-  }
-}
-// renderCheckinAll: Check in all at the allowances' head, for every
-// account any check-in reaches, a switched-off provider's too; it shows
-// how far a press has got
-function renderCheckinAll() {
-  const b = $("#usageCheckinAll");
-  b.hidden = ![...(quotas || []), ...offCards].some((q) => q.checkins && !q.from);
-  b.textContent = ciAllAt || t("Check in all");
-  b.disabled = !!ciAllAt;
-  b.classList.toggle("busy", !!ciAllAt);
-  b.title = t("Check in every account not checked in today, those of switched-off providers too; no provider is switched on");
-  b.onclick = (e) => { e.stopPropagation(); checkinAll(); };
-}
-// checkinPressSaid: what a press came to, a count per kind (#3326), for
-// this page's Check in all and a card's Check in now (app.js)
-function checkinPressSaid(rs) {
-  const n = {};
-  let cr = 0;
-  for (const r of rs || []) {
-    const o = r.outcome, k = r.again || o === "inactive" || o === "ineligible" ? "Not available yet: {n}"
-      : o === "claimed" && r.asked ? "Claimed: {n}"
-      : o === "claimed" || o === "done" ? "Already checked in today: {n}"
-      : o === "captcha" || o === "own-app" ? "Check in in its own app: {n}"
-      : o === "action_required" ? "Needs your action: {n}" : "Check-in failed for {n} account(s)";
-    n[k] = (n[k] || 0) + 1;
-    if (r.asked && o === "claimed") cr += r.credit || 0;
-  }
-  const bad = n["Check-in failed for {n} account(s)"] || 0;
-  return { bad, text: Object.keys(n).map((k) => t(k === "Claimed: {n}" && cr ? "Claimed: {n} (+{credits} credits)" : k, { n: n[k], credits: Math.round(cr * 100) / 100 })).join(" · ") || t("Check-in status refreshed") };
-}
-
-// checkinAll checks in, three at a time, each account not checked in
-// today, once each, leaving every switch as it is; what came of it is
-// said once all have answered
-async function checkinAll() {
-  if (ciAllAt) return;
-  const seen = new Set(), due = [], s = state.settings || {};
-  // a vendor or an account the user left out of Check in all (#9907,
-  // wxkwxk666 on X: 参与一键签到; ciAllFill in checkinnow.js), which its
-  // own Check in now still checks in
-  const out = (q) => (s.checkinAllOffBy || []).includes(q.checkinBy || "workbuddy") || (s.checkinAllOff || []).includes(q.checkinKey);
-  let skipped = 0;
-  for (const q of [...(quotas || []), ...offCards]) {
-    const k = (q.checkinBy || "") + "\0" + q.checkinKey;
-    if (q.from || !q.checkinKey || seen.has(k) || !checkinDue({ ...q, checkinOff: false })) continue;
-    seen.add(k);
-    if (out(q)) skipped++;
-    else due.push(q);
-  }
-  if (!due.length) return status(t(skipped ? "Every account left in Check in all is checked in today" : "Every account is checked in today"), "ok");
-  const rs = [];
-  let n = 0;
-  const step = () => { ciAllAt = t("Checking in {i}/{n}…", { i: rs.length, n: due.length }); renderCheckinAll(); };
-  step();
-  const next = async () => {
-    while (n < due.length) {
-      const q = due[n++];
-      try { rs.push(await api("usage/checkin-account", { by: q.checkinBy || "", key: q.checkinKey })); } catch { rs.push({ outcome: "failed" }); }
-      step();
-    }
-  };
-  await Promise.all([next(), next(), next()]);
-  ciAllAt = "";
-  const said = checkinPressSaid(rs);
-  status(said.text, said.bad ? "err" : "ok");
-  renderCheckinAll();
-  loadQuotas();
-  loadOffCards();
-}
 // hideQuotaRows hides a card's rows from the Overview, or has them back:
 // drawn at once, put back if the save fails
 async function hideQuotaRows(keys, hide) {
@@ -5398,7 +5234,7 @@ const sessModelNames = (models) => [...new Set(models.map((m) => m || t("a model
 // \\wsl.localhost; its resume command runs it there through wsl.exe
 function wslBadge(s) {
   const b = el("span", "badge wsl", "WSL " + s.wsl);
-  b.title = t("In WSL {distro}: resumed there through wsl.exe", { distro: s.wsl });
+  b.title = t("WSL · {distro}", { distro: s.wsl });
   return b;
 }
 
@@ -5448,40 +5284,6 @@ function sessCtxLine(s, shown) {
   return box;
 }
 
-// sessWorkLines adds what a session did to its details (cheez_ai on X): how
-// many requests it made, and its tool calls by tool, the most called first.
-// Asked of the server when the details are drawn, and again once the session
-// went on; what was answered before is drawn at once. A line with nothing
-// to say isn't shown: a session only the gateway saw has no tools, and
-// some agents' files don't say each request.
-const sessWorks = new Map(); // agent/id -> { at, w, wait }
-const SESS_TOOLS = 8; // named in the line; every one is in its title
-function sessWorkLines(d, s) {
-  const row = (label) => {
-    const l = el("div", "sess-line sess-work");
-    l.append(el("span", "k", label), el("span", "v"));
-    l.hidden = true;
-    d.append(l);
-    return (text, title) => { l.hidden = !text; l.lastChild.textContent = text; l.lastChild.title = title; };
-  };
-  const requests = row(t("Requests")), tools = row(t("Tool calls"));
-  const draw = (w) => {
-    requests(w.requests ? ledNum(w.requests) : "", "");
-    const all = (w.tools || []).map((x) => x.name + " " + ledNum(x.calls));
-    const more = all.length > SESS_TOOLS + 1 ? all.length - SESS_TOOLS : 0;
-    const named = more ? [...all.slice(0, SESS_TOOLS), t("+{n} more", { n: more })] : all;
-    tools(all.length ? ledNum(w.tool_calls) + " · " + named.join(", ") : "", more ? all.join(", ") : "");
-  };
-  const k = s.agent + "/" + s.id, via = (s.via || []).reduce((n, v) => n + v.calls, 0), at = s.last + "|" + via;
-  let got = sessWorks.get(k);
-  if (got?.w) draw(got.w);
-  if (got?.at !== at) {
-    const ask = got = { at, w: got?.w, wait: null };
-    ask.wait = api("sessions/work?" + new URLSearchParams({ agent: s.agent, id: s.id, via })).then((w) => { ask.w = w; }, () => { ask.at = ""; });
-    sessWorks.set(k, ask);
-  }
-  got.wait.then(() => { if (got.w) draw(got.w); });
-}
 
 // sessUsageDetail adds to a session's details what it spent by model, and
 // what the gateway sent its calls to, at what reasoning; line(label, value)
@@ -5504,7 +5306,6 @@ function sessUsageDetail(d, s, line) {
     d.append(m);
   }
   (s.via || []).forEach((v, i) => line(i ? "" : t("Routed"), viaText(v) + " · " + t("{n} tokens", { n: fmtN(v.tokens) }) + (v.credited ? " · " + ledCredits(v).textContent : "")));
-  sessWorkLines(d, s);
   // how full its context was, request by request
   if (s.via?.length && window.ctxSpark) {
     const l = el("div", "sess-line sess-ctx");
@@ -5559,7 +5360,7 @@ function ledSaid(p, model) {
   }
   return part;
 }
-
+let sessions = null;
 const USAGE_TABS = [["usage", "Overview"], ["requests", "Requests"], ["sessions", "Sessions"], ["context", "Context"]];
 let usageTab = "usage";
 try { const k = localStorage.getItem("magpie.usageTab"); if (USAGE_TABS.some(([id]) => id === k)) usageTab = k; } catch {}
@@ -5654,9 +5455,7 @@ function sessPlaces(st) {
 let sessOver = null;
 let sessOverAt = "";
 let sessOverLoading = "";
-let sessTopOpen = ""; // the top session opened to its details
-let sessListOpen = ""; // with the Sessions page switched off, the listed session opened here to its details (#2311)
-const sessFull = new Map(); // a top session's key → the session read whole, or "…" while it is read
+let sessListOpen = "";
 
 // What the Overview counts, said where its figures begin, with a switch
 // between all calls (including local agents' own session files, matching
@@ -5761,7 +5560,7 @@ async function readSessions() {
   const signal = rangeSignal("sessions", range);
   let s, st, o;
   try {
-    [s, st, o] = await Promise.all([readOnce("sessions?effort=0"), readOnce("sessions/stats?days=" + sessDays() + (label && "&label=" + encodeURIComponent(label)), signal), sessOverview(q, signal)]);
+    [s, st, o] = await Promise.all([readOnce("usage/sessions?effort=0"), readOnce("usage/sessions/stats?days=" + sessDays() + (label && "&label=" + encodeURIComponent(label)), signal), sessOverview(q, signal)]);
   } catch (e) {
     if (range !== sessRange || label !== sessLabel || ledAborted(e)) return;
     throw e;
@@ -5797,7 +5596,7 @@ function readOnce(path, signal) {
 // sessOverview reads a query's overview, once while a read of it is under
 // way: the page's reload, a filter's and a range's each asked for their
 // own (#2278)
-const sessOverview = (q, signal) => readOnce("sessions/overview?" + q + "&effort=0", signal);
+const sessOverview = (q, signal) => readOnce("usage/sessions/overview?" + q + "&effort=0", signal);
 
 // the overview's query: the range and the filters
 const sessOverQ = () => new URLSearchParams({ days: sessDays(), agent: sessAgent === "all" ? "" : sessAgent, model: sessModel, [sessIsRepo(sessFolder) ? "repo" : "cwd"]: sessFolder, ...(sessLabel && { label: sessLabel }) }).toString();
@@ -5860,7 +5659,7 @@ function sessWatchIndex() {
   const tick = async () => {
     if (!on) return;
     let p = null;
-    try { p = await api("sessions/progress"); } catch {}
+    try { p = await api("usage/sessions/progress"); } catch {}
     if (!on) return;
     // only a real indexing run is shown: a read of the kept index, however
     // long, keeps the skeleton, and so does the catch-up read of the few
@@ -6221,7 +6020,7 @@ function renderSessions() {
     stats.classList.remove("six");
     stats.classList.add("empty");
     const filtered = sessAgent !== "all" || sessModel || sessFolder || sessLabel || q;
-    stats.append(el("div", "none", !all.length && !rows.length ? t("No sessions yet. Claude Code's, Codex's, Hermes, OpenCode's and Pi's sessions on this computer show up here, with what each cost and the command that resumes it.") : filtered ? t("No session matches.") : t("Nothing in this range.")));
+    stats.append(el("div", "none", !all.length && !rows.length ? t("No session usage yet.") : filtered ? t("No session matches.") : t("Nothing in this range.")));
     if (from && all.some((s) => byAgent(s) && byFolder(s) && (!sessLabel || s.labels?.includes(sessLabel)) &&
       (!sessModel || s.models.some((m) => m.model === sessModel)) &&
       (!q || [s.title, s.cwd, s.id, s.name, ...s.models.map((m) => m.model)].some((x) => (x || "").toLowerCase().includes(q))))) {
@@ -6713,8 +6512,7 @@ function renderSessTop() {
   const icons = new Map((sessions?.sessions || []).map((s) => [s.app || s.agent, s.icon]));
   const names = sessStats?.agents || {};
   for (const s of list) {
-    const open = sessTopOpen === s.key;
-    const item = el("div", "sess-item" + (open ? " open" : ""));
+    const item = el("div","sess-item");
     const r = el("div", "row sess sess-top");
     r.append(icon(icons.get(s.agent) || "generic"));
     const who = el("div", "who");
@@ -6723,28 +6521,12 @@ function renderSessTop() {
     // unless gateway conversations are recorded: say so, not "(no prompt)"
     who.append(el("div", "name", s.title || t(s.gateway ? "(prompt not recorded)" : "(no prompt)")));
     const sub = el("div", "sub", [s.cwd ? baseName(s.cwd) : s.gateway ? t("Gateway session") : "", names[s.agent] || s.agent, s.models?.[0], ago(s.last)].filter(Boolean).join(" · "));
-    sub.title = s.cwd || (s.gateway ? t("Seen only through the gateway: the agent kept no session file magpie can read. Turn on Record gateway conversations in Sessions to keep its prompts.") : "");
     who.append(sub);
     r.append(who);
     const fc = fmtCost({ cost: s.cost, unpriced: !s.priced });
     const v = sessTopBy === "cost" ? (fc || "—") : sessTopBy === "active" ? fmtDur(s.active) : fmtN(usageTokens(s));
     r.append(el("div", "v", v));
-    r.onclick = () => {
-      if (window.getSelection()?.toString()) return;
-      sessTopOpen = open ? "" : s.key;
-      const had = sessFull.get(s.key);
-      if (!open && (!had || had.error)) {
-        sessFull.set(s.key, "…");
-        api("sessions/one?key=" + encodeURIComponent(s.key) + "&effort=0").then((full) => sessFull.set(s.key, full), (e) => sessFull.set(s.key, { error: e.message }))
-          .then(() => { if (sessTopOpen === s.key && view === "usage" && usageTab === "sessions") renderSessTop(); });
-      }
-      renderSessTop();
-    };
     item.append(r);
-    if (open) {
-      const full = sessFull.get(s.key);
-      item.append(!full || full === "…" ? el("div", "sess-detail sess-wait", t("Reading the session…")) : full.error ? el("div", "sess-detail sess-wait", full.error) : sessionDetail(full));
-    }
     body.append(item);
   }
   box.append(body);
@@ -7072,28 +6854,15 @@ function sessSpent(s) {
   return [num, cost];
 }
 
-// A row of the Usage page's list: what the session spent. It opens on the
-// Sessions page, where it is resumed, read in full and deleted (#752: the
-// two lists were one done twice, each lacking half).
-// A row opens its session on the Sessions page. With that page switched off
-// (Plugins › Built-in) there is nowhere to open it, so the row unfolds the
-// session's details in place, as a top session's do, instead of looking like
-// a link and doing nothing when clicked (#2311, betacatZ).
 function sessionItem(s) {
   const item = el("div", "sess-item");
   item.sess = s;
   const r = el("div", "row sess sess-link");
   const key = s.agent + ":" + s.id;
-  const here = featuresOff.has("sessions");
-  const unfolded = here && sessListOpen === key;
+  const unfolded = sessListOpen === key;
   r.tabIndex = 0;
-  if (here) {
     r.setAttribute("role", "button");
     r.setAttribute("aria-expanded", String(unfolded));
-  } else {
-    r.setAttribute("role", "link");
-    r.title = t("Open in Sessions");
-  }
   r.append(icon(s.icon || "generic"));
   const who = el("div", "who");
   who.append(el("div", "name", s.title || t("(no prompt)")));
@@ -7104,12 +6873,11 @@ function sessionItem(s) {
   who.append(sub);
   r.append(who, ...sessSpent(s));
   const go = el("span", "sess-go");
-  go.append(svg(here ? CHEV : CHEV_R, 12, 1.6));
+  go.append(svg(CHEV, 12, 1.6));
   if (unfolded) go.classList.add("up");
   r.append(go);
   const open = (e) => {
     if (window.getSelection()?.toString()) return;
-    if (!featuresOff.has("sessions")) return magpie.call("sessions", "reveal", s, e);
     // Sessions is switched off: there is no page to open it on
     sessListOpen = sessListOpen === key ? "" : key;
     // one open at a time: the one that was folds
@@ -7142,36 +6910,11 @@ function sessionDetail(s) {
   if (s.wsl) line("WSL", s.wsl);
   if (s.cwd) line(t("Folder"), s.cwd);
   line(t("Session ID"), s.id, copyBtn(s.id, t("Session id")));
-  if (s.resume) {
-    const code = el("code", "", s.resume);
-    const l = el("div", "sess-line");
-    l.append(el("span", "k", t("Resume")), code, copyBtn(s.resume, t("Resume command")));
-    d.append(l);
-  }
   sessUsageDetail(d, s, line);
-  if (s.path) line(t("File"), s.path);
   return d;
 }
 
 // All sessions: the Sessions page, on the agent picked here if one is
-$("#sessAll").onclick = (e) => magpie.call("sessions", "reveal", sessAgent === "all" ? {} : { agent: sessAgent }, e);
-// Search filters once typing pauses, at Enter, and never while an input
-// method is still composing its words (suetfungsit on X: pinyin filtered
-// a long history before its characters were picked)
-{
-  const q = $("#sessQ");
-  let typing = 0, composing = false;
-  const by = () => { clearTimeout(typing); if (sessQuery === q.value) return; sessQuery = q.value; if (sessions) renderSessions(); };
-  const later = () => { clearTimeout(typing); typing = setTimeout(by, 200); };
-  q.oninput = (e) => { if (e.isComposing || composing) clearTimeout(typing); else later(); };
-  q.addEventListener("compositionstart", () => { composing = true; clearTimeout(typing); });
-  q.addEventListener("compositionend", () => { composing = false; later(); });
-  q.onkeydown = (e) => {
-    if (e.isComposing || e.keyCode === 229) return; // the input method's own Enter or Escape
-    if (e.key === "Enter") by();
-    else if (e.key === "Escape" && q.value) { e.stopPropagation(); q.value = ""; by(); }
-  };
-}
 
 // ---------- settings ----------
 //

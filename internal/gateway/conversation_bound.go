@@ -187,9 +187,7 @@ func keepStick(key string, st stick, now time.Time) {
 
 func trimSticks(now time.Time) {
 	trimMap(&sticks.bound, sticks.m, now, func(st stick) time.Time { return st.at }, func(k string, _ stick) bool {
-		// the accounts' turns at Skydive are one an account, not a
-		// conversation each, and are what puts them in line (skydiveTook)
-		return strings.HasPrefix(k, skydiveTurnScope) || turnHeld(k)
+		return turnHeld(k)
 	})
 }
 

@@ -41,7 +41,6 @@ func slowDrawer(t *testing.T, minutes int, wait time.Duration) *Server {
 	}
 	if minutes > 0 {
 		s := settings.Load()
-		s.ImageTimeout = minutes
 		if err := settings.Save(s); err != nil {
 			t.Fatal(err)
 		}

@@ -235,10 +235,6 @@ func TestRenameMovesDisabledAndModelPicks(t *testing.T) {
 	s.DisabledModels = []string{"relay4/m1", "relay4/*", "other/m1"}
 	s.Vision = "relay4/m1"
 	s.Translate = "relay4/m2"
-	s.ImageGen = "relay4/img"
-	s.VideoGen = "relay4/vid"
-	s.Searcher = "relay4"
-	s.SearcherThen = []string{"relay4/m2", "other/m1"}
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
@@ -255,17 +251,5 @@ func TestRenameMovesDisabledAndModelPicks(t *testing.T) {
 	}
 	if got.Translate != "relay5/m2" {
 		t.Errorf("Translate = %q, want relay5/m2", got.Translate)
-	}
-	if got.ImageGen != "relay5/img" {
-		t.Errorf("ImageGen = %q, want relay5/img", got.ImageGen)
-	}
-	if got.VideoGen != "relay5/vid" {
-		t.Errorf("VideoGen = %q, want relay5/vid", got.VideoGen)
-	}
-	if got.Searcher != "relay5" {
-		t.Errorf("Searcher = %q, want relay5", got.Searcher)
-	}
-	if !slices.Equal(got.SearcherThen, []string{"relay5/m2", "other/m1"}) {
-		t.Errorf("SearcherThen = %v, want [relay5/m2 other/m1]", got.SearcherThen)
 	}
 }

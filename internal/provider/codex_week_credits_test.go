@@ -59,13 +59,12 @@ func TestWeekUsedUpCreditsGoingSpendsReset(t *testing.T) {
 		balances []string
 		spent    int32
 	}{
-		"credits going":                   {ResetCaseWeek, []string{"28263.2358130000", "28250.1000000000"}, 1},
-		"credits going, both cases on":    {"both", []string{"28263.2358130000", "28263.2"}, 1},
-		"credits holding":                 {ResetCaseWeek, []string{"28263.2358130000", "28263.2358130000"}, 0},
-		"credits bought":                  {ResetCaseWeek, []string{"100", "28263.2358130000"}, 0},
-		"one reading":                     {ResetCaseWeek, []string{"28263.2358130000"}, 0},
-		"kept to the one about to expire": {ResetCaseExpiring, []string{"28263.2358130000", "28250"}, 0},
-		"not set to":                      {"", []string{"28263.2358130000", "28250"}, 0},
+		"credits going":                {ResetCaseWeek, []string{"28263.2358130000", "28250.1000000000"}, 1},
+		"credits going, both cases on": {"both", []string{"28263.2358130000", "28263.2"}, 1},
+		"credits holding":              {ResetCaseWeek, []string{"28263.2358130000", "28263.2358130000"}, 0},
+		"credits bought":               {ResetCaseWeek, []string{"100", "28263.2358130000"}, 0},
+		"one reading":                  {ResetCaseWeek, []string{"28263.2358130000"}, 0},
+		"not set to":                   {"", []string{"28263.2358130000", "28250"}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := signIn(t)

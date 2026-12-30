@@ -23,7 +23,7 @@ var (
 	// ~/.codex: AGENTS.md, hooks.json, agents/<name>.toml, rtk's RTK.md,
 	// and in config.toml the MCP servers, the variables and the sandbox's
 	// root for rtk's folder (sandbox_workspace_write.writable_roots)
-	codexSynced     = []string{"AGENTS.md", "hooks.json", "agents/", "RTK.md"}
+	codexSynced     = []string{"AGENTS.md", "hooks.json", "agents/"}
 	codexSyncedKeys = map[string][]string{"config.toml": {"mcp_servers", "shell_environment_policy", "sandbox_workspace_write"}}
 	// ~/.claude: CLAUDE.md, agents/, commands/ (the skill router's too),
 	// rules/, rtk's RTK.md, and in settings.json the hooks, permissions
@@ -33,7 +33,7 @@ var (
 	// modelSettings) that magpie writes there for Desktop's Code tab
 	// while Desktop is on magpie, which made the folder for a user with no
 	// Claude Code a Claude Code row (KorwinTeo on X)
-	claudeSynced     = []string{"CLAUDE.md", "agents/", "commands/", "rules/", "RTK.md"}
+	claudeSynced     = []string{"CLAUDE.md", "agents/", "commands/", "rules/"}
 	claudeSyncedKeys = map[string][]string{"settings.json": {"hooks", "permissions", "env", "enabledPlugins", "extraKnownMarketplaces", "autoCompactWindow", "modelSettings"}}
 	// ~/.cursor: mcp.json, hooks.json, agents/, and rules/, which holds
 	// the instructions' rule file (magpie.mdc)

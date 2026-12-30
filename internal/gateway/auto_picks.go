@@ -30,29 +30,25 @@ import (
 // touches. One with allowance left still goes before the held one out of
 // it, as before (#1801): that is for the moment, and the hold stays.
 const (
-	slotVision   = "vision"
-	slotSearcher = "searcher"
-	slotDrawer   = "drawer"
-	slotVideo    = "video"
+	slotVision = "vision"
+	slotDrawer = "drawer"
+	slotVideo  = "video"
 )
 
 // autoPicksFile is auto-picks.json: each slot's held provider, and whether
 // the ledger was read for the picks made before holds were kept (Seeded).
 // Nothing is held until it is: until then each pick is made as before.
 type autoPicksFile struct {
-	Vision   string `json:"vision,omitempty"`
-	Searcher string `json:"searcher,omitempty"`
-	Drawer   string `json:"drawer,omitempty"`
-	Video    string `json:"video,omitempty"`
-	Seeded   bool   `json:"seeded,omitempty"`
+	Vision string `json:"vision,omitempty"`
+	Drawer string `json:"drawer,omitempty"`
+	Video  string `json:"video,omitempty"`
+	Seeded bool   `json:"seeded,omitempty"`
 }
 
 func (f *autoPicksFile) slot(s string) *string {
 	switch s {
 	case slotVision:
 		return &f.Vision
-	case slotSearcher:
-		return &f.Searcher
 	case slotDrawer:
 		return &f.Drawer
 	case slotVideo:
@@ -196,7 +192,7 @@ func seedAutoPicks() {
 	if !ok || f.Seeded {
 		return
 	}
-	var vision, search []string
+	var vision []string
 	usage.Visit(time.Now().Add(-pickedSince), func(r usage.Record) {
 		if r.Provider == "" || r.Status < 200 || r.Status > 299 || r.IsRejected() {
 			return
@@ -204,10 +200,6 @@ func seedAutoPicks() {
 		switch {
 		case r.Kind == "vision":
 			vision = append(vision, r.Provider)
-		case r.Kind == "web_search" && r.Source != usage.SourceSearch:
-			// the searcher's model, not a search API or a provider's
-			// own search for its own model (logNativeSearches)
-			search = append(search, r.Provider)
 		}
 	})
 	seed := autoPicksFile{Seeded: true}
@@ -215,12 +207,6 @@ func seedAutoPicks() {
 	seed.Vision = cur
 	if prev := pickBefore(vision, cur); prev != "" && seesFor(prev) {
 		seed.Vision = prev
-	}
-	if p, _, ok := autoSearcher(); ok {
-		seed.Searcher = p.ID
-		if prev := pickBefore(search, p.ID); prev != "" && searcherFor(prev) {
-			seed.Searcher = prev
-		}
 	}
 	seed.Drawer = providerOfRef(AutoDrawer())
 	seed.Video = providerOfRef(AutoVideomaker())
@@ -235,17 +221,6 @@ func seedAutoPicks() {
 // pick: it is on and has a model that sees (seersRanked).
 func seesFor(pid string) bool {
 	return slices.ContainsFunc(seersRanked(nil), func(r rankedSeer) bool { return providerOfRef(r.model) == pid })
-}
-
-// searcherFor is whether provider pid could be Web search's Automatic
-// pick: it is on, magpie may search with it, and it has a model to.
-func searcherFor(pid string) bool {
-	p, err := provider.Find(pid)
-	if err != nil || !p.On() || searchRank(*p) < 0 {
-		return false
-	}
-	m, _ := searcherReady(*p)
-	return m != ""
 }
 
 // KeepAutoPicksHeld begins the holds once the gateway serves.
@@ -266,7 +241,7 @@ func moveAutoPicks(from, to string) error {
 		return nil // unknown: not written over
 	}
 	moved := false
-	for _, slot := range []string{slotVision, slotSearcher, slotDrawer, slotVideo} {
+	for _, slot := range []string{slotVision, slotDrawer, slotVideo} {
 		if p := f.slot(slot); *p != "" {
 			if n := provider.MovedRef(*p, from, to, true); n != *p {
 				*p, moved = n, true

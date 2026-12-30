@@ -23,9 +23,6 @@ func TestCodexResetBeforeCredits(t *testing.T) {
 		if err := provider.SetCodexAutoResetCase(user, provider.ResetCaseWeek, true); err != nil {
 			t.Fatal(err)
 		}
-		if w, e := provider.CodexAutoResetWhen(user); !w || e {
-			t.Fatalf("set week only: week %v expiring %v", w, e)
-		}
 	}
 	t.Run("relayed", func(t *testing.T) {
 		codexSignedIn(t)
@@ -75,9 +72,6 @@ func TestCodexResetBeforeCredits(t *testing.T) {
 		b := newResetBackend(t, "acct-1")
 		b.credits["acct-1"] = true
 		creditsUsage(t, map[string]float64{"me@example.com": 100}, "me@example.com")
-		if err := provider.SetCodexAutoResetCase("me@example.com", provider.ResetCaseExpiring, true); err != nil {
-			t.Fatal(err)
-		}
 		code, _ := resetPost(t, New())
 		if tried, spent := b.seen(); code != 200 || tried != "acct-1" || spent != "" {
 			t.Fatalf("%d tried %q spent %q", code, tried, spent)

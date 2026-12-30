@@ -2,22 +2,13 @@ package gateway
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"strings"
-	"time"
 
 	"github.com/tidwall/gjson"
-	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 // DeepSeek's own Anthropic API runs Anthropic's standard web_search_20250305
@@ -226,7 +217,7 @@ func scanDeepSeekAnthropicTools(body []byte) (deepseekToolsScan, bool) {
 // byte unchanged when no swap applies. Called after magpie's thinking
 // adjustments on both passthrough and translated (buildAnthropic) routes.
 func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.Protocol, model string, body []byte) ([]byte, bool) {
-	if !p.NativeFetch || searching(ctx) || !deepseekWebToolsModel(p, to, model) {
+	if !p.NativeFetch || !deepseekWebToolsModel(p, to, model) {
 		return body, false
 	}
 	scan, ok := scanDeepSeekAnthropicTools(body)
@@ -245,174 +236,6 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 		return body, false
 	}
 	return withTopValue(body, "tools", encTools), true
-}
-
-// deepseekFetchRelay reports whether a relayed Anthropic Messages request to
-// DeepSeek should leave relay (passthrough) and enter translate/searchReply so
-// magpie can offer web_fetch backed solely by DeepSeek's Fetch API.
-//
-// Returns false for client-tool-free turns with thinking enabled (which stay on
-// passthrough and swap to DeepSeek's native web tools), when p.NativeFetch is
-// off, when the client brings its own fetch tool, when domain filters or non-
-// auto tool_choice are set, or when magpie is already searching for the route.
-func (s *Server) deepseekFetchRelay(ctx context.Context, p provider.Provider, from provider.Protocol, model, upstream string, body []byte) bool {
-	if !p.NativeFetch || searching(ctx) || magpieSearches(ctx, p) || !deepseekWebToolsModel(p, from, upstream) {
-		return false
-	}
-	scan, ok := scanDeepSeekAnthropicTools(body)
-	if !ok || scan.hasClientFetch {
-		return false
-	}
-	if !scan.hasClientTools {
-		thinkingOn, ok := anthropicThinkingOn(body)
-		if !ok {
-			return false
-		}
-		if thinkingOn || !s.fits(p.ID, thinkingNeeded(model), from) {
-			// Eligible for native web tools swap on passthrough.
-			return false
-		}
-	}
-	return true
-}
-
-// deepseekFetches reports whether a translated request to DeepSeek's own
-// Anthropic API should run in searchReply with a web_fetch tool backed solely
-// by DeepSeek's Fetch API while keeping DeepSeek's standard web_search_20250305.
-func (s *Server) deepseekFetches(ctx context.Context, p provider.Provider, from, to provider.Protocol, model, upstream string, req *Request, body []byte, magpieSearch bool) bool {
-	if magpieSearch || !req.WebSearch || !p.NativeFetch || searching(ctx) || !deepseekWebToolsModel(p, to, upstream) {
-		return false
-	}
-	if req.WebSearchScoped || (req.ToolChoice != "" && req.ToolChoice != "auto") {
-		return false
-	}
-	if clientOffersFetch(req, from, body) {
-		return false
-	}
-	hasClientTools := len(req.Tools) > 0 || req.Advisor != ""
-	thinkingOn := anthropicBodyThinks(req, upstream) || !s.fits(p.ID, thinkingNeeded(model), to)
-	if !hasClientTools && thinkingOn {
-		// Client-tool-free thinking turns swap to DeepSeek's native web tools.
-		return false
-	}
-	return true
-}
-
-// runDeepSeekFetch reads the page named by a using DeepSeek's Fetch API
-// (POST https://api.deepseek.com/v1/tools/fetch) with p's own API key.
-// Never falls back to magpie's own fetch or settings.PageReader: failures and
-// empty pages are returned directly as tool errors for the model.
-func (s *Server) runDeepSeekFetch(ctx context.Context, p provider.Provider, who access.Identity, a fetchArgs) (string, error) {
-	raw := strings.TrimSpace(a.URL)
-	if raw == "" {
-		return "", searchMCPError("web_fetch needs a url")
-	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "", searchMCPError("web_fetch reads only http:// and https:// URLs, not " + raw)
-	}
-	if u.User != nil {
-		return "", searchMCPError("web_fetch URL must not contain a username or password")
-	}
-	if a.Offset < 0 {
-		return "", searchMCPError("offset can't be negative")
-	}
-	limit := a.MaxChars
-	if limit <= 0 {
-		limit = webFetchChars
-	}
-	limit = min(limit, webFetchMaxChars)
-	release, refused := budget.Reserve(who, int64(len(raw)), "", limitClock())
-	if refused != nil {
-		return "", refused
-	}
-	defer release()
-	if cur, err := provider.Find(p.ID); err == nil && cur != nil && !cur.NativeFetch {
-		return "", searchMCPError("web_fetch isn't available for this turn.")
-	}
-	if !publicPage(ctx, u) {
-		return "", searchMCPError("couldn't fetch " + u.Redacted() + ": it is at a private address (this computer, its network, or a name that resolves to one), which web_fetch doesn't read")
-	}
-	base, err := url.Parse(p.Base(provider.Anthropic))
-	if err != nil || base.Host == "" {
-		return "", searchMCPError("Fetch failed: no DeepSeek host configured")
-	}
-	payload, err := json.Marshal(struct {
-		URL string `json:"url"`
-	}{URL: u.String()})
-	if err != nil {
-		return "", searchMCPError("Fetch failed: " + err.Error())
-	}
-	c, _ := withSearchWire(p.Via(ctx), p.Key)
-	req, err := http.NewRequestWithContext(c, http.MethodPost, base.Scheme+"://"+base.Host+"/v1/tools/fetch", bytes.NewReader(payload))
-	if err != nil {
-		return "", searchMCPError("Fetch failed: " + err.Error())
-	}
-	// DeepSeek's Fetch API uses standard Bearer authentication, matching Chat.
-	if err := p.Sign(c, req, provider.Chat, nil); err != nil {
-		return "", searchMCPError("Fetch failed: " + err.Error())
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", userAgentFor(p, ""))
-
-	scrub := func(msg string) string {
-		if p.Key != "" {
-			return strings.ReplaceAll(msg, p.Key, provider.MaskSearchKey(p.Key))
-		}
-		return msg
-	}
-	logRow := func(start time.Time, found int, logErr error) {
-		rec := usage.Record{
-			Kind:      kindWebFetch,
-			Requested: cmp.Or(p.Name, "DeepSeek"),
-			Provider:  p.ID,
-			Host:      base.Host,
-		}
-		if p.Key != "" {
-			rec.ProviderKeyID = provider.KeyID(p.Key)
-			rec.ProviderKeyName = cmp.Or(p.KeyName, provider.MaskSearchKey(p.Key))
-		}
-		s.logSearch(c, rec, raw, start, found, logErr)
-	}
-
-	start := time.Now()
-	res, err := p.Do(s.client, req)
-	res = tapSearch(c, req, payload, res)
-	if err != nil {
-		msg := scrub(err.Error())
-		logRow(start, 0, errors.New(msg))
-		return "", searchMCPError("Fetch failed: " + msg)
-	}
-	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, webFetchRead))
-	if err != nil {
-		msg := scrub(err.Error())
-		logRow(start, 0, errors.New(msg))
-		return "", searchMCPError("Fetch failed: " + msg)
-	}
-	if res.StatusCode != http.StatusOK {
-		detail := scrub(provider.APIError(b, http.StatusText(res.StatusCode)))
-		msg := fmt.Sprintf("Fetch failed (%d): %s", res.StatusCode, detail)
-		logRow(start, 0, searchRefused{status: res.StatusCode, msg: msg})
-		return "", searchMCPError(msg)
-	}
-	var got struct {
-		Title   string `json:"title"`
-		Content string `json:"content"`
-	}
-	if err := json.Unmarshal(b, &got); err != nil {
-		msg := "Fetch failed: invalid response"
-		logRow(start, 0, errors.New(msg))
-		return "", searchMCPError(msg)
-	}
-	if strings.TrimSpace(got.Content) == "" {
-		msg := "Fetch failed: empty page content"
-		logRow(start, 0, errors.New(msg))
-		return "", searchMCPError(msg)
-	}
-	logRow(start, 1, nil)
-	return fetchPart(u.Redacted(), strings.TrimSpace(got.Title), got.Content, a.Offset, limit), nil
 }
 
 // deepseekReplayedCardsOut removes client tool_use blocks (excluding
@@ -458,4 +281,12 @@ func deepseekReplayedCardsOut(p provider.Provider, to provider.Protocol, body []
 
 func isJSONNull(raw json.RawMessage) bool {
 	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+func isClientFetchToolName(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "webfetch", "web_fetch", "fetch_url", "read_url":
+		return true
+	}
+	return false
 }

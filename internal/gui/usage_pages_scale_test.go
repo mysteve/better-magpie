@@ -62,7 +62,7 @@ func TestUsagePagesScale(t *testing.T) {
 
 	mux := http.NewServeMux()
 	usageRoutes(mux, folderOnly{})
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -110,13 +110,13 @@ func TestUsagePagesScale(t *testing.T) {
 	get("requests page 2 all", "/api/usage/requests?period=all&offset=100&limit=100")
 	// the Sessions page opened, and its ranges
 	for _, round := range []string{"first", "again"} {
-		get("sessions "+round+" list", "/api/sessions")
-		get("sessions "+round+" stats", "/api/sessions/stats?days=30")
-		get("sessions "+round+" overview", "/api/sessions/overview?days=30")
+		get("sessions "+round+" list", "/api/usage/sessions")
+		get("sessions "+round+" stats", "/api/usage/sessions/stats?days=30")
+		get("sessions "+round+" overview", "/api/usage/sessions/overview?days=30")
 	}
 	for _, d := range []string{"1", "7", "0"} {
-		get("sessions stats days="+d, "/api/sessions/stats?days="+d)
-		get("sessions overview days="+d, "/api/sessions/overview?days="+d)
+		get("sessions stats days="+d, "/api/usage/sessions/stats?days="+d)
+		get("sessions overview days="+d, "/api/usage/sessions/overview?days="+d)
 	}
 	// a busy gateway: a call comes in before each refresh
 	for i := 0; i < 3; i++ {
@@ -127,12 +127,8 @@ func TestUsagePagesScale(t *testing.T) {
 		get(fmt.Sprintf("after a call %d page all", i), "/api/usage/requests?period=all&offset=0&limit=100")
 		get(fmt.Sprintf("after a call %d heatmap", i), "/api/usage/heatmap?period=all")
 		get(fmt.Sprintf("after a call %d search", i), "/api/usage/requests?period=all&offset=0&limit=100&q=sonnet")
-		get(fmt.Sprintf("after a call %d sessions", i), "/api/sessions")
-		get(fmt.Sprintf("after a call %d stats", i), "/api/sessions/stats?days=30")
-	}
-	for _, q := range []string{"Synthetic", "nomatch-zzz"} {
-		get("sessions search "+q, "/api/sessions/search?agent=claude&q="+q)
-		get("sessions said "+q, "/api/sessions/said?q="+q+"&limit=50")
+		get(fmt.Sprintf("after a call %d sessions", i), "/api/usage/sessions")
+		get(fmt.Sprintf("after a call %d stats", i), "/api/usage/sessions/stats?days=30")
 	}
 }
 

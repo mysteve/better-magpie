@@ -59,7 +59,7 @@ func TestSessionsAnswerBeforeCodexEffort(t *testing.T) {
 	effortFirstWait = 0
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	get := func(path, had string) *httptest.ResponseRecorder {
 		t.Helper()
 		got := make(chan *httptest.ResponseRecorder, 1)
@@ -88,7 +88,7 @@ func TestSessionsAnswerBeforeCodexEffort(t *testing.T) {
 	wasTaken, wasOver := coldTurnsTaken, coldTurns.over.Load()
 	coldTurnsTaken = true
 	coldTurns.over.Store(false)
-	cold := get("/api/sessions", "")
+	cold := get("/api/usage/sessions", "")
 	coldTurnsTaken = wasTaken
 	coldTurns.over.Store(wasOver)
 	if n := builds.Load(); n != 0 {
@@ -98,15 +98,15 @@ func TestSessionsAnswerBeforeCodexEffort(t *testing.T) {
 		t.Fatalf("list during the warm-up: %s", cold.Body)
 	}
 
-	first := get("/api/sessions", cold.Header().Get("X-Magpie-Tag"))
+	first := get("/api/usage/sessions", cold.Header().Get("X-Magpie-Tag"))
 	if first.Header().Get("X-Magpie-Same") != "" {
 		// the same answer as the one before, both without the effort
-		first = get("/api/sessions", "")
+		first = get("/api/usage/sessions", "")
 	}
 	if strings.Contains(first.Body.String(), "effort-only-model") || !strings.Contains(first.Body.String(), "main-a") {
 		t.Fatalf("first list: %s", first.Body)
 	}
-	over := get("/api/sessions/overview?days=0", "")
+	over := get("/api/usage/sessions/overview?days=0", "")
 	if strings.Contains(over.Body.String(), "effort-only-model") || !strings.Contains(over.Body.String(), "main-a") {
 		t.Fatalf("first overview: %s", over.Body)
 	}
@@ -122,14 +122,14 @@ func TestSessionsAnswerBeforeCodexEffort(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("background build did not finish")
 	}
-	next := get("/api/sessions", first.Header().Get("X-Magpie-Tag"))
+	next := get("/api/usage/sessions", first.Header().Get("X-Magpie-Tag"))
 	if next.Header().Get("X-Magpie-Same") != "" {
 		t.Fatal("the list was told the same as the one without the effort")
 	}
 	if !strings.Contains(next.Body.String(), "effort-only-model") {
 		t.Fatalf("the list after the build has no effort: %s", next.Body)
 	}
-	if over := get("/api/sessions/overview?days=0", ""); !strings.Contains(over.Body.String(), "effort-only-model") {
+	if over := get("/api/usage/sessions/overview?days=0", ""); !strings.Contains(over.Body.String(), "effort-only-model") {
 		t.Fatalf("the overview after the build has no effort: %s", over.Body)
 	}
 }

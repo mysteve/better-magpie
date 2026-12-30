@@ -1948,69 +1948,6 @@ shows how yesterday went (Jiabubu on Discord). The table's vendor row,
 which has only the switch, has no week. See `checkin-days.test.cjs` and
 `TestCheckinKeepsTheDaysBefore`.
 
-### The Sessions page's folders
-
-The Sessions page lists an agent's project folders as one list, newest
-session first ([`client.js`](../../internal/gui/assets/plugins/sessions/client.js)).
-A row says the folder's name, the folder it is in (home as `~`, from the
-manage reply's `home`), its newest session's title, when, and how many.
-Temporary folders, the disk's root and apps' hidden folders under home
-(`scratch`) wait folded under Other folders at the end; a search, or a
-session opened from elsewhere, unfolds them. A ZCode session started
-without a project runs in a folder ZCode made for that one session
-(`~/.zcode/workspace/draft-<id>` or `<ms>-<uuid>`, ZCode 3.17.2's host):
-one folder each was 40 folders of one session each, folded under Other
-folders. They stand as one Draft sessions group after the projects, and a row's
-tooltip gives the folder it ran in (flandern1211_58540 on Discord, #5754;
-`sessions-zcode-drafts.test.cjs`).
-Checkboxes and the
-Delete bar come only with Select, and Done lets the pick go. Relocate
-project and Delete all sessions are in a folder's ⋯ menu, shown on hover
-(always on a touch screen) and on a right-click. See
-`sessions-folder-list.test.cjs`.
-
-Folders that share a path are one tree (`folderTree`; shangyuan0818 on
-Discord: `X/Y/1`, `X/Y/2` and `X/Z/3` were rows Y and Z at the top). A
-folder that holds sessions, or more than one folder that does, is a row;
-opened, its subfolders come first, set in a step under it and named from
-it, then its own sessions. A chain of folders with nothing of their own
-between is one row named by the chain (`lib/core`), so no click opens a
-folder of one folder. The disk's root, a drive, the home folder and the
-folders over it (and any `/home/<name>` or `/Users/<name>`, on a drive,
-in WSL's `/mnt` or behind `\\wsl$\<distro>`) are never a row over others:
-their folders stand at the top, as before. A row counts and selects every
-session under it. Paths compare as Windows does a drive's (either slash,
-any case). Open and shut are kept by key (`opened`) while the agent is
-shown; a folder opened for a session (the first draw, a session opened
-from elsewhere, a relocation, through `openTo`) opens every folder over
-it. A fold toggled from the keyboard keeps the focus. See
-`sessions-folder-tree.test.cjs`.
-
-The reader can have the folders as a flat list instead (`folderFlat`;
-nuzar_0 on X): As a tree or As a list, under Folder in the menu beside the search
-(`.sm-find-opts`), kept in `localStorage` (`magpie.sessionsFolders`,
-`flat`; the tree is the default and keeps nothing). Each folder that holds
-sessions is then a row at the top, newest first, with its own sessions
-alone, so its box, its Delete and their counts leave out the folders under
-it. Of several folders of one name each is named by as much of its path's
-end as tells it from the others (`web/api`, `app/api`), the home folder as
-`~`: the name itself, as a phone's width shows no path beside it. A session
-opened to its details stays in sight when the choice changes. See
-`sessions-folder-flat.test.cjs`.
-
-The list reads in three levels without a card for each (zty012x on X: the
-levels were hard to tell apart). A project's header is a section header:
-a ground a shade toward the text, its name 14px and semibold over a
-session's 13px medium title (a folder in a folder, or under Other folders,
-keeps 13px). The line between two projects is the list's own (`--line`),
-across it; the line between two sessions of one is a `::before` that
-starts at their titles; an open project's last row has 6px under it. A
-session's subagents sit in a box on `--card-2`, their titles 12.5px,
-regular, in `--fg-2`, with 4px under the box before the next session.
-Increase contrast (`contrast.css`) goes further on the same lines and moves
-the session line's start with its wider indent. See
-`sessions-hierarchy.test.cjs` and `increase-contrast.test.cjs`.
-
 ### Routing day tallies
 
 Live, an account's row under Accounts and keys counts its tried, answered
@@ -2044,33 +1981,6 @@ Codex's own sign-in) carries no `accountId` and stays, and so does every row
 while the list can't be read whole (`provider.ListUnread`: the answer then has
 no `serves`). A day picked keeps who it had. See
 `routing-acts-removed.test.cjs`.
-
-### Stored agent sessions in WSL
-
-The Sessions page uses `sessions.ListAgent`; Usage → Sessions uses
-`sessions.List` and `StatsFor` through the handlers in
-[`sessions.go`](../../internal/gui/sessions.go) and
-[`sessions_manage.go`](../../internal/gui/sessions_manage.go).
-`ListAgent` also lists a session nothing was said in, so it can be cleared
-away; `List` leaves such a session out. The routes a row opens
-(conversation, Markdown, Terminal) look the session up with
-`sessions.Find`. `Find` finds every session `ListAgent` lists, empty ones
-included, so such a row doesn't answer "no such session" (#2273,
-`TestFindEmptySession`, `TestEmptySessionOpens`).
-On Windows, [`internal/sessions/wsl.go`](../../internal/sessions/wsl.go)
-reads running distros through their WSL shared paths. A stopped distro keeps
-its cached listing and is not opened; running distros are relisted at most
-every 30 seconds.
-
-For omp, [`ompRootsIn`](../../internal/sessions/omp.go) includes both
-`~/.omp/agent/sessions` and
-`~/.omp/profiles/<name>/agent/sessions`. Subagents and advisor files count
-in their parent session. A profile session's Resume command selects its
-own profile with `omp --profile <name> --resume <id>`, including when
-resumed through `wsl.exe`. Delete and Restore preserve its original
-profile path and artifacts. Windows does not discover arbitrary stores
-selected by a distro's `PI_CODING_AGENT_DIR`, XDG variables or
-`--session-dir`.
 
 ### Desktop fonts
 
@@ -2303,21 +2213,6 @@ masked the same way; magpie's own requests (System One's decision, a
 title, a search) keep none. See `TestRecentCallHeadersBothWays`,
 `TestRecentCallHeadersEachTry`, `TestPluginHandOffHeaders`,
 `TestSecretHeaderRealNames` and `call-headers.test.cjs`.
-
-### Plugin check-in switches
-
-A plugin's Usage-card Auto check-in button reads the persisted
-`settings.pluginCheckins[provider]` first (`pluginCheckinOn` in
-[`app.js`](../../internal/gui/assets/app.js)). `/api/state` returns that map
-without the derived `checkinPlugins` list included by `/api/settings`.
-An explicit saved false wins over the list; when no saved choice exists,
-the list's resolved vendor default remains the fallback, and without the
-list (a state refresh) the switch of the built-in check-in the plugin took
-over is (`PLUGIN_CHECKIN_INHERITS`, the ids `provider.PluginCheckinOn` names;
-a test reads both). This keeps a saved
-switch on through a focus refresh and lets the next click turn it off.
-[`plugin-checkin.test.cjs`](../../internal/gui/tests/plugin-checkin.test.cjs)
-covers both response shapes, refreshes and the subsequent toggle.
 
 ### Plugin options
 

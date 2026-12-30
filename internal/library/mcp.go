@@ -27,7 +27,6 @@ import (
 	"github.com/yetone/magpie/internal/claudelock"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/imagemcp"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/tooldefaults"
 )
@@ -317,13 +316,10 @@ func piDirect(s *Server) []string {
 }
 
 // ownDirect are the tools of magpie's own server s that are declared
-// whole, never behind an agent's tool search: Artifacts' (artifactsDirect)
-// and memory_search, which agents with their tools deferred never called
+// whole, never behind an agent's tool search: memory_search, which agents with their tools deferred never called
 // (af3g453f on X: 304 memories in a week, no search).
 func ownDirect(s *Server) []string {
 	switch serverKey(s) {
-	case artifactsKey:
-		return artifactsDirect
 	case memoryKey:
 		return memoryDirect
 	}
@@ -339,7 +335,7 @@ var memoryDirect = []string{"memory_search"}
 
 // piDirectBefore is whether old's toolExposure is one magpie wrote
 // before piDirect(s) grew: some of its tools, each "direct", and nothing
-// else (v0.1.4756 wrote publish_artifact alone). Anything else in it is
+// else. Anything else in it is
 // the user's.
 func piDirectBefore(s *Server, old map[string]any) bool {
 	if _, ok := old["exposure"]; ok {
@@ -707,10 +703,7 @@ func (o ordered) MarshalYAML() (any, error) {
 // magpie-image's video tool needs, at least two minutes for
 // magpie-browser's, magpie-web-search's and magpie-vision's, else def.
 func selfTimeout(s *Server, def int) int {
-	if s.Name == selfServerName && s.Command != "" {
-		return int(imagemcp.ToolTimeout().Seconds())
-	}
-	if (s.Name == searchServerName || s.Name == visionServerName) && s.Command != "" {
+	if s.Name == visionServerName && s.Command != "" {
 		// a search a searcher model answers, a slow page, or a look at a
 		// big image takes a while
 		return max(def, 120)

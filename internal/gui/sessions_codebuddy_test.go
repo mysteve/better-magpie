@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/sessions"
@@ -41,7 +40,7 @@ func TestCodeBuddySessionsListedUnderTheirName(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	get := func(path string, v any) {
 		t.Helper()
@@ -61,7 +60,7 @@ func TestCodeBuddySessionsListedUnderTheirName(t *testing.T) {
 		Resume string `json:"resume"`
 	}
 	var list struct{ Sessions []named }
-	get("/api/sessions", &list)
+	get("/api/usage/sessions", &list)
 	n := 0
 	for _, s := range list.Sessions {
 		if s.Agent != "codebuddy" {
@@ -71,39 +70,17 @@ func TestCodeBuddySessionsListedUnderTheirName(t *testing.T) {
 		if s.Name != "CodeBuddy" || s.Icon != "codebuddy-color" {
 			t.Errorf("listed as %q (%s), want CodeBuddy (codebuddy-color)", s.Name, s.Icon)
 		}
-		if !strings.Contains(s.Resume, "codebuddy --resume ") {
+		if s.Resume != "" {
 			t.Errorf("resume %q", s.Resume)
 		}
 	}
 	if n != 2 {
 		t.Fatalf("want 2 CodeBuddy Code sessions, got %d: %+v", n, list.Sessions)
 	}
-	var manage struct {
-		Agents []struct {
-			named
-			Deletable bool `json:"deletable"`
-		}
-	}
-	get("/api/sessions/manage", &manage)
-	found := false
-	for _, a := range manage.Agents {
-		if a.Agent == "codebuddy" {
-			found = true
-			if a.Name != "CodeBuddy" {
-				t.Errorf("the Sessions page's agent is %q, want CodeBuddy", a.Name)
-			}
-			if !a.Deletable {
-				t.Error("the Sessions page offers no trash for CodeBuddy Code's sessions")
-			}
-		}
-	}
-	if !found {
-		t.Fatalf("no codebuddy among the Sessions page's agents: %+v", manage.Agents)
-	}
 	var stats struct {
 		Agents map[string]string `json:"agents"`
 	}
-	get("/api/sessions/stats?days=0", &stats)
+	get("/api/usage/sessions/stats?days=0", &stats)
 	if stats.Agents["codebuddy"] != "CodeBuddy" {
 		t.Errorf("Usage > Sessions' agent strip names it %q: %v", stats.Agents["codebuddy"], stats.Agents)
 	}

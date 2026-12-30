@@ -47,9 +47,9 @@ function serve(lang) {
     if (url.pathname === "/api/groups") return json({ models: gmodels, pools: [], deciders: [], found: true, groups, links: {}, from: {} });
     if (url.pathname === "/api/providers") return json({ providers, presets: [], excluded: [], gateway: { running: true, window: true, url: "http://127.0.0.1:3999" }, plugins: [] });
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions/stats") return json({ days: [], agents: {} });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/usage/sessions/progress") return json({ indexing: false });
+    if (url.pathname === "/api/usage/sessions/stats") return json({ days: [], agents: {} });
     if (url.pathname === "/api/masking/records") return json({ records: [], more: false });
     if (url.pathname.startsWith("/api/")) return json({});
     if (!/^\/[\w./-]*$/.test(url.pathname)) return r.fulfill({ status: 404, body: "" });

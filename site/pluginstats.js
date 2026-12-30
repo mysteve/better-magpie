@@ -1,17 +1,6 @@
 // Discover's counts (the app's internal/stats/plugins.go): how many
 // computers use each plugin Discover lists, and how many like it.
 //
-// Each app that lets its usage stats go reports once a day which of
-// Discover's plugins are installed, under its random install id, never an
-// account or address. A plugin's users are the ids that reported it in
-// the last seven days, and its new users the ones among them whose first
-// report of it was in those days, for Discover's Trending. A like is one
-// per id, can be taken back, and comes
-// only from an app that has the plugin (the app checks; here a like also
-// counts as that id having it). The same report names the Library's MCP
-// servers the app's market lists, by their market ids (a registry name
-// like io.github.owner/repo, or a featured one's short name), kept as
-// "mcp:<id>" beside the plugins and counted the same way, with no likes.
 // The caller's address is kept only hashed,
 // for an hour, to hold each one to RATE asks an hour.
 //
@@ -23,9 +12,7 @@ import { addColumns, madeOnce, callerOf } from "./groups.js";
 const ID = /^[0-9a-f]{32}$/;
 const NPM = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
 const GIT = /^github:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const SERVER = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 const MCP = "mcp:";
-export const MOST = 50; // plugins in one report, as the app's most
 export const RATE = 60; // asks an address makes in an hour
 const WEEK = 7 * 864e5;
 const KEEP = 30 * 864e5;
@@ -52,10 +39,6 @@ const INSTALLED = "INSERT INTO installs (device, plugin, day, first) VALUES (?1,
 
 export function validName(n) {
   return typeof n === "string" && n.length <= 214 && (NPM.test(n) || GIT.test(n));
-}
-
-export function validServer(n) {
-  return typeof n === "string" && n.length <= 200 && SERVER.test(n);
 }
 
 const day = (t) => new Date(t).toISOString().slice(0, 10);
@@ -95,7 +78,7 @@ async function body(req) {
 // handle answers /api/plugins/*, or null for any other path.
 export async function handle(req, env, ctx, now = Date.now()) {
   const path = new URL(req.url).pathname;
-  if (!["/api/plugins/report", "/api/plugins/like", "/api/plugins/stats"].includes(path)) return null;
+  if (!["/api/plugins/like", "/api/plugins/stats"].includes(path)) return null;
   const db = env.PLUGINS;
   if (!db) return answer({ error: "counts aren't kept here" }, 503);
   await schema(db);
@@ -104,32 +87,8 @@ export async function handle(req, env, ctx, now = Date.now()) {
     return stats(req, db, ctx, now);
   }
   const b = await body(req);
-  if (!b || !ID.test(b.id ?? "")) return answer({ error: "a report needs the app's id" }, 400);
+  if (!b || !ID.test(b.id ?? "")) return answer({ error: "a like needs the app's id" }, 400);
   if (await held(db, req, now)) return answer({ error: "too many asks; try again in an hour" }, 429);
-  if (path === "/api/plugins/report") {
-    const plugins = Array.isArray(b.plugins) ? [...new Set(b.plugins)] : null;
-    if (!plugins || plugins.length > MOST || !plugins.every(validName)) return answer({ error: "plugins: names Discover lists" }, 400);
-    // an app from before servers were counted sends none
-    const servers = b.servers === undefined ? [] : Array.isArray(b.servers) ? [...new Set(b.servers)] : null;
-    if (!servers || servers.length > MOST || !servers.every(validServer)) return answer({ error: "servers: ids the market lists" }, 400);
-    const names = [...plugins, ...servers.map((s) => MCP + s)];
-    const today = day(now);
-    // what this id no longer has, plugins and servers apart: D1 binds at
-    // most 100 values a statement
-    const gone = (list, kind) =>
-      db
-        .prepare(
-          `DELETE FROM installs WHERE device = ?1 AND substr(plugin, 1, 4) ${kind}${list.length ? ` AND plugin NOT IN (${list.map((_, i) => `?${i + 2}`).join(",")})` : ""}`,
-        )
-        .bind(b.id, ...list);
-    const put = names.map((n) =>
-      db
-        .prepare(INSTALLED)
-        .bind(b.id, n, today),
-    );
-    await db.batch([gone(plugins, "<> 'mcp:'"), gone(names.slice(plugins.length), "= 'mcp:'"), ...put]);
-    return answer({ ok: true });
-  }
   // a like, or one taken back
   if (!validName(b.plugin) || typeof b.on !== "boolean") return answer({ error: "which plugin, and on or off?" }, 400);
   const steps = b.on

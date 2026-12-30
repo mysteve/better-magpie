@@ -47,7 +47,7 @@ function server(web, seen) {
     if (url.pathname === "/api/usage/requests") return json({ period: url.searchParams.get("period"), rows: ROWS, offset: 0, total: ROWS.length, calls: ROWS.length, errors: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, reasoning: 0, cost: 0.4, unpriced: 0, agents: [{ id: "codex", name: "Codex", icon: "codex-color" }] });
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: ROWS.length, errors: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 0, cost: 0.4, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions/reads") return json(reads);
+    if (url.pathname === "/api/usage/history") return json(reads);
     if (url.pathname === "/api/sessions/manage") return json({ agents: [{ agent: "pi", count: 1, deletable: true, name: "Pi", icon: "pi" }], agent: "pi", sessions: [session], terminal: false, trash: [], trashDir: "~/trash", reads });
     if (url.pathname === "/api/sessions/transcript") return json({ parts: [{ role: "user", text: "hello" }, { role: "assistant", text: "hi" }], turns: 1 });
     if (url.pathname.startsWith("/api/")) return json({});

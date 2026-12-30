@@ -7,8 +7,7 @@
 // the set's name and text: never the agents it is given to, a file of the
 // user's own it is kept in, or anything else of the library. Text holding
 // what looks like a key or token is refused (redact.Scrub). The user
-// shares, never an agent, and nothing is sent by itself but the ids of the
-// shared items imported here (Report, with the usage stats).
+// shares explicitly.
 //
 // shared-library.json, in magpie's folder and readable by the user alone,
 // keeps the link of each item the user shared and the token that updates
@@ -66,7 +65,7 @@ var Site = func() string {
 var ErrOff = errors.New("sharing is off here")
 
 // ErrGone is a shared item usemagpie.ai doesn't have: taken down by its
-// author, or on a report.
+// author.
 var ErrGone = errors.New("this was taken down on usemagpie.ai")
 
 // ErrSecret is text that holds what looks like a key or token.
@@ -114,10 +113,7 @@ type record struct {
 	Mine    map[string]Mine `json:"mine,omitempty"`
 	From    map[string]From `json:"from,omitempty"`
 	Retired []Retired       `json:"retired,omitempty"`
-	// Ever: an item was imported here once, so the daily report goes on,
-	// saying none is used when those were removed
-	Ever  bool     `json:"ever,omitempty"`
-	Liked []string `json:"liked,omitempty"`
+	Liked   []string        `json:"liked,omitempty"`
 }
 
 // Key is the record's key of a rule's name or a set's id.
@@ -617,7 +613,6 @@ func Imported(key string, page Page) error {
 			r.From = map[string]From{}
 		}
 		r.From[key] = From{ID: page.ID, Version: page.Version, Title: page.Title, At: time.Now().UTC()}
-		r.Ever = true
 	})
 }
 
@@ -645,38 +640,6 @@ func Like(ctx context.Context, install, id string, on bool) (int, error) {
 		}
 	})
 	return out.Likes, err
-}
-
-// Report tells usemagpie.ai the shared items imported here that are
-// still here, from install, for the markets' counts: with the usage
-// stats, and never when the user turned those off.
-func Report(ctx context.Context, install string) error {
-	site := Site()
-	if site == "" {
-		return nil
-	}
-	mu.Lock()
-	r, err := read()
-	mu.Unlock()
-	if err != nil || len(r.From) == 0 && !r.Ever {
-		// nothing ever imported here: nothing to say, every day
-		return err
-	}
-	in, ok := here()
-	if !ok {
-		// the library doesn't read: not "every one removed"
-		return nil
-	}
-	ids := []string{}
-	for k, f := range r.From {
-		if in(k) && !slices.Contains(ids, f.ID) && len(ids) < 100 {
-			ids = append(ids, f.ID)
-		}
-	}
-	slices.Sort(ids)
-	body, _ := json.Marshal(map[string]any{"id": install, "items": ids})
-	_, err = ask(ctx, http.MethodPost, site+"/api/library/report", "", body, nil)
-	return err
 }
 
 var idRe = lazyre.New(`^[a-z2-7]{12}$`)

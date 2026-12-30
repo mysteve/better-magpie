@@ -35,7 +35,7 @@ func TestGatewaySessionThatSpentNothingIsNoRow(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	ids := func(path string) []string {
 		t.Helper()
@@ -56,7 +56,7 @@ func TestGatewaySessionThatSpentNothingIsNoRow(t *testing.T) {
 		}
 		return got
 	}
-	for _, path := range []string{"/api/sessions", "/api/sessions/manage?agent=codex"} {
+	for _, path := range []string{"/api/usage/sessions"} {
 		got := ids(path)
 		if len(got) != 1 || got[0] != "spent" {
 			t.Errorf("%s lists %v, want the session that spent something only", path, got)

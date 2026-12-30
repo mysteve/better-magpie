@@ -23,7 +23,6 @@ import (
 // search and vision stand-ins) go without them, as their replies are
 // magpie's to read.
 func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provider.Protocol, body []byte) {
-	withGatewaySession(w, r)
 	// what came in, for the agent's request kept as it came: changed
 	// below (a hook, a middleware, a held conversation), it goes as
 	// changed (plugin_as_sent.go)
@@ -45,8 +44,6 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 		writePrevNotFound(w, id)
 		return
 	}
-	w, recorded := recordConversation(w, r, from, body)
-	defer recorded()
 	// a conversation going round one tool call has the model told so, and
 	// is answered here when it goes on after that, before anything of it
 	// is asked of a hook, a middleware or a provider

@@ -168,7 +168,7 @@ func forwarded(t *testing.T, gw func(string, int, string, string, string, string
 		gw("forwarded to "+host+": models", want, "GET", "/v1/models", peer, host, "")
 		gw("forwarded to "+host+": Gemini", want, "GET", "/v1beta/models", peer, host, "")
 		gw("forwarded to "+host+": an MCP server", want, "POST", "/mcp/github", peer, host, "")
-		gw("forwarded to "+host+": magpie's web search MCP", want, "POST", "/mcp/magpie/web-search", peer, host, "")
+		gw("forwarded to "+host+": magpie's vision MCP", want, "POST", "/mcp/magpie/vision", peer, host, "")
 		gw("forwarded to "+host+": the Codex backend", want, "POST", gateway.CodexPath+"/responses", peer, host, "")
 	}
 	gw("forwarded, a browser's marks", want, "POST", "/v1/chat/completions", peer, "127.0.0.1:3430", "", chromeMarks...)
@@ -247,7 +247,7 @@ func TestWebOnePortAgentsHereUseTheGatewayPort(t *testing.T) {
 		t.Fatalf("with MAGPIE_TRUST_PROXY, the page's port: %d: %s", w.Code, w.Body.String())
 	}
 	key := onePortKey(t)
-	if w := onePortCall(t, page, "POST", "/mcp/magpie/web-search", "127.0.0.1:50001", "127.0.0.1", ""); w.Code != 401 && w.Code != 429 {
+	if w := onePortCall(t, page, "POST", "/mcp/magpie/vision", "127.0.0.1:50001", "127.0.0.1", ""); w.Code != 401 && w.Code != 429 {
 		t.Fatalf("with MAGPIE_TRUST_PROXY, shared, the page's port's MCP without a key: %d: %s", w.Code, w.Body.String())
 	}
 	if w := onePortCall(t, page, "GET", "/v1/models", "127.0.0.1:50001", "127.0.0.1", "", "Authorization", "Bearer "+key); w.Code != 200 {
@@ -293,9 +293,6 @@ func TestWebOnePortSharedOnLoopback(t *testing.T) {
 		}
 		if w := onePortCall(t, page, "GET", "/v1/models", peer, host, "", "Authorization", "Bearer "+key); w.Code != 200 || reached {
 			t.Fatalf("with gateway key: %d reached=%v: %s", w.Code, reached, w.Body.String())
-		}
-		if w := onePortCall(t, page, "GET", gateway.ChatPagePath+"/", peer, host, ""); w.Code != 200 || reached {
-			t.Fatalf("chat page: %d reached=%v: %s", w.Code, reached, w.Body.String())
 		}
 		if w := onePortCall(t, page, "GET", gateway.KeyPagePath, peer, host, ""); w.Code != 200 || reached {
 			t.Fatalf("key page: %d reached=%v: %s", w.Code, reached, w.Body.String())

@@ -225,7 +225,7 @@ func keyless(r *http.Request) bool {
 	// before the key it asks for is typed; its data isn't. magpie's CA,
 	// too: public, and fetched before the computer asking trusts magpie's
 	// https:// (https.go)
-	if keyPageOpen(r) || caFileOpen(r) || chatPageOpen(r) {
+	if keyPageOpen(r) || caFileOpen(r) {
 		return true
 	}
 	// so is the join page, and its route carries a password, not a key:
@@ -238,10 +238,6 @@ func keyless(r *http.Request) bool {
 	// key (imageTokenAsked); the handler judges the token, and refuses one
 	// that opens nothing as a request without a key
 	if imageTokenAsked(r) {
-		return true
-	}
-	// an artifact's page opens by its id (artifactPageAsked)
-	if artifactPageAsked(r) {
 		return true
 	}
 	// a CI job's OIDC token traded for a key carries the token, not a key:
@@ -271,11 +267,8 @@ func keylessHere(r *http.Request) bool {
 		case "/", "/v1", "/v1/":
 			return true
 		}
-		if strings.HasPrefix(r.URL.Path, artifactBlobPath) {
-			return true
-		}
 	}
-	return strings.HasPrefix(r.URL.Path, ArtifactPagePath) && strings.Contains(r.URL.Path, "/"+artifactAPIDir)
+	return false
 }
 
 // keyHereRefusal is what a request from this computer without a key is

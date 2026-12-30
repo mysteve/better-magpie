@@ -92,7 +92,7 @@ type HubTool struct {
 // one `magpie mcp browser` for all of them.
 //
 // Base is the address a caller on another computer reaches the gateway
-// at (imageMCPBase: MAGPIE_PUBLIC_URL, else the Host it called), "" for
+// at (requestBaseURL: MAGPIE_PUBLIC_URL, else the Host it called), "" for
 // one on this computer: Magpie Artifacts' links are made at it, as a
 // link to 127.0.0.1 opens nowhere but here (#7890). It names an address
 // in an answer and decides nothing.
@@ -670,7 +670,7 @@ func hubSecs(d time.Duration) string {
 // hubBody matches the largest built-in server reachable through the hub
 // (artifactsMCPBody for 64 MiB inline publishes, #10471; visionMCPBody for
 // 32 MiB inline images).
-const hubBody = artifactsMCPBody
+const hubBody = 96 << 20
 
 const errHubOff = "magpie's MCP hub is off, so it runs no server's tools: turn it on in magpie's Library → MCP"
 
@@ -1338,7 +1338,7 @@ func (s *Server) hubCall(r *http.Request, agent string, t hubTool, args json.Raw
 		c.Client = hubCallerClient(r, agent, meta)
 	}
 	if !local(r) {
-		c.Base = imageMCPBase(r)
+		c.Base = requestBaseURL(r)
 	}
 	r = r.WithContext(WithHubCaller(r.Context(), c))
 	return s.hubMCPRun(r, agent, t, args)

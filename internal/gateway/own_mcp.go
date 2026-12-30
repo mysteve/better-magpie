@@ -11,7 +11,6 @@ import (
 	"github.com/yetone/magpie/internal/mcpauth"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // OwnMCPPath lists the MCP servers magpie serves itself (web search,
@@ -42,22 +41,15 @@ var toolsOn = plugin.ToolsOn
 // ownMCP are magpie's own MCP servers that are on now.
 func ownMCP() []OwnMCP {
 	out := []OwnMCP{}
-	if canSearch() {
-		out = append(out, OwnMCP{"magpie-web-search", "Magpie Web Search", SearchMCPPath})
-	}
 	// read_video needs no model, but whoever reads this list mounts what it
 	// names: with image recognition off the server is there only for an
 	// agent given it in the Library
 	if _, ok := seer(); ok {
 		out = append(out, OwnMCP{"magpie-vision", "Magpie Image Recognition", VisionMCPPath})
 	}
-	if _, ok := drawer(); ok {
-		out = append(out, OwnMCP{imageServerName, "Magpie Image", ImageMCPPath})
-	}
 	// memory is always there: it needs no model
 	out = append(out, OwnMCP{memoryServerName, "Magpie Memory", MemoryMCPPath})
 	// and so are the sessions: it reads what Settings › Sessions allows
-	out = append(out, OwnMCP{sessionsServerName, "Magpie Sessions", SessionsMCPPath})
 	// and the settings, where this build has their tools
 	if SettingsMCP != nil {
 		out = append(out, OwnMCP{settingsServerName, "Magpie Settings", SettingsMCPPath})
@@ -65,7 +57,6 @@ func ownMCP() []OwnMCP {
 	// and the mailbox: channels the agents here write to each other in
 	out = append(out, OwnMCP{mailboxServerName, "Magpie Mailbox", MailboxMCPPath})
 	// and the artifacts: pages kept on this computer
-	out = append(out, OwnMCP{artifactsServerName, "Magpie Artifacts", ArtifactsMCPPath})
 	if gwtool.Served(gwtool.PluginTools) {
 		// a note that can't be read says nothing: the server is listed,
 		// and its tools/list tells
@@ -138,22 +129,14 @@ func OwnMCPTools(ctx context.Context) []OwnMCPServer {
 	for _, o := range ownMCP() {
 		s := OwnMCPServer{Name: o.Name, Title: o.Title}
 		switch o.Name {
-		case "magpie-web-search":
-			s.Tools = []string{searchMCPTool, fetchMCPTool}
 		case "magpie-vision":
 			s.Tools = []string{visionMCPTool, readVideoTool}
-		case imageServerName:
-			s.Tools = []string{GenerateImageTool, GenerateVideoTool, GenerationResultTool}
 		case memoryServerName:
 			s.Tools = []string{memorySearchTool, memorySaveTool, memoryForgetTool, memoryContextTool}
-		case sessionsServerName:
-			s.Tools = []string{sessionsSearchTool, sessionsReadTool}
 		case settingsServerName:
 			s.Tools = settingsToolNames()
 		case mailboxServerName:
 			s.Tools = []string{mailboxListTool, mailboxPostTool, mailboxReadTool, mailboxWaitTool}
-		case artifactsServerName:
-			s.Tools = []string{artifactPublishTool, artifactReadTool, artifactListTool, artifactOpenTool, artifactShareTool, artifactDeleteTool}
 		case "magpie-tools":
 			ts, _ := servedTools(ctx)
 			for _, t := range ts {
@@ -184,21 +167,16 @@ type OwnMCPServer struct {
 // container that searches.
 func OwnToolDead(route, tool string) bool {
 	switch {
-	case route == SearchMCPPath && tool == searchMCPTool:
-		return searchServed() && !canSearch()
 	case route == VisionMCPPath && tool == visionMCPTool:
 		_, ok := seer()
 		return !ok && provider.HeldSettings().Vision != "off"
-	case route == ImageMCPPath && tool == GenerateImageTool:
-		_, ok := drawer()
-		return !ok && settings.Ref().ImageGen != "off"
 	}
 	return false
 }
 
 // ownDeadable are the route and tool of each one OwnToolDead can find
 // dead.
-var ownDeadable = [][2]string{{SearchMCPPath, searchMCPTool}, {VisionMCPPath, visionMCPTool}, {ImageMCPPath, GenerateImageTool}}
+var ownDeadable = [][2]string{{VisionMCPPath, visionMCPTool}}
 
 // OwnDeadTools are the tools at magpie's own route that OwnToolDead
 // finds dead now, for the Library's page to say a Remote magpie's router
@@ -232,14 +210,6 @@ func OwnDeadState() string {
 // (matrix0487 on Discord: all three in Discover, never a dead tool).
 func OwnUnready(name string) string {
 	switch name {
-	case "magpie-web-search":
-		switch {
-		case canSearch():
-			return ""
-		case !searchServed():
-			return "Web search is off in Plugins › Built-in: its tools say so until it is turned on"
-		}
-		return "Nothing searches yet: add a search API in Settings › Models › Web search, or a provider that can search. Until then its tools say so"
 	case "magpie-vision":
 		if _, ok := seer(); ok {
 			return ""
@@ -248,14 +218,6 @@ func OwnUnready(name string) string {
 			return "Image recognition is off in Settings › Models › Images: analyze_image says so until a model is picked there. read_video works without it"
 		}
 		return "No model that sees images is set up yet: analyze_image says so until a provider with one is added. read_video works without one"
-	case imageServerName:
-		if _, ok := drawer(); ok {
-			return ""
-		}
-		if settings.Ref().ImageGen == "off" {
-			return "Image generation is off in Settings › Models › Images: its tools say so until a model is picked there"
-		}
-		return "No model that draws images is set up yet: it draws once a provider with an image model is added, and says so until then"
 	}
 	return ""
 }

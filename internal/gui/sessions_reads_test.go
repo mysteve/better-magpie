@@ -14,7 +14,7 @@ import (
 )
 
 // The Sessions page's consent and Settings' rows (RustCats on X): a fresh
-// install's /api/sessions/reads lists the agents found, none on, and
+// install's /api/usage/history lists the agents found, none on, and
 // sessions/manage lists no session until one is allowed; allow selected
 // reads that agent only, and Settings turns it off again.
 func TestSessionReadsRoutes(t *testing.T) {
@@ -39,7 +39,7 @@ func TestSessionReadsRoutes(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 
 	mux := http.NewServeMux()
-	sessionManageRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	call := func(method, path, body string) []byte {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -50,7 +50,7 @@ func TestSessionReadsRoutes(t *testing.T) {
 		return w.Body.Bytes()
 	}
 	var r readsJSON
-	json.Unmarshal(call("GET", "/api/sessions/reads", ""), &r)
+	json.Unmarshal(call("GET", "/api/usage/history", ""), &r)
 	if r.Asked || r.All || len(r.Found) != 1 || r.Found[0].Agent != "claude" || r.Found[0].On {
 		t.Fatalf("fresh reads = %+v, want claude found and off", r)
 	}
@@ -61,35 +61,33 @@ func TestSessionReadsRoutes(t *testing.T) {
 		Reads readsJSON `json:"reads"`
 	}
 	var m manage
-	json.Unmarshal(call("GET", "/api/sessions/manage", ""), &m)
-	if len(m.Sessions) != 0 || m.Reads.Asked || len(m.Reads.Found) != 1 {
+	json.Unmarshal(call("GET", "/api/usage/sessions", ""), &m)
+	if len(m.Sessions) != 0 {
 		t.Fatalf("not asked: manage = %+v", m)
 	}
-	if strings.Contains(string(call("GET", "/api/sessions/manage", "")), "secret") {
+	if strings.Contains(string(call("GET", "/api/usage/sessions", "")), "secret") {
 		t.Fatal("manage carries the session's text before it was allowed")
 	}
 
 	// allow selected, Claude Code on
-	json.Unmarshal(call("POST", "/api/sessions/reads", `{"all":false,"agents":{"claude":true}}`), &r)
+	json.Unmarshal(call("POST", "/api/usage/history", `{"all":false,"agents":{"claude":true}}`), &r)
 	if !r.Asked || r.All || !r.Found[0].On {
 		t.Fatalf("after allow selected: %+v", r)
 	}
 	m = manage{}
-	json.Unmarshal(call("GET", "/api/sessions/manage", ""), &m)
+	json.Unmarshal(call("GET", "/api/usage/sessions", ""), &m)
 	if len(m.Sessions) != 1 || m.Sessions[0].ID != "sess1" {
 		t.Fatalf("claude allowed: manage = %+v", m)
 	}
 
 	// Settings turns it off
-	json.Unmarshal(call("POST", "/api/sessions/reads", `{"agents":{"claude":false}}`), &r)
-	m = manage{}
-	json.Unmarshal(call("GET", "/api/sessions/manage", ""), &m)
-	if len(m.Sessions) != 0 || !m.Reads.Asked || m.Reads.Found[0].On {
-		t.Fatalf("claude turned off: manage = %+v", m)
+	json.Unmarshal(call("POST", "/api/usage/history", `{"agents":{"claude":false}}`), &r)
+	if !r.Asked || r.Found[0].On {
+		t.Fatalf("claude allowed after opt-out: %+v", r)
 	}
 
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/sessions/reads", strings.NewReader("{")))
+	mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/usage/history", strings.NewReader("{")))
 	if w.Code == 200 {
 		t.Fatal("a body that isn't JSON was taken")
 	}
@@ -98,7 +96,7 @@ func TestSessionReadsRoutes(t *testing.T) {
 // An agent installed after "allow selected" (baysonfox on X: Antigravity
 // 2.0's sessions showed only while it was connected to magpie, agy CLI's
 // always). The choice read agy only, and nothing asked about the app found
-// later. /api/sessions/reads marks it new; the page's Show their sessions names it on and
+// later. /api/usage/history marks it new; the page's Show their sessions names it on and
 // its sessions are listed, and Keep off names it off and it isn't new again.
 // The app's folder is a real Antigravity 2.30 one (testdata/antigravity-2.30,
 // written by its language server on Windows), agy's a real agy CLI's.
@@ -117,7 +115,7 @@ func TestSessionReadsNewAgent(t *testing.T) {
 			sessions.Reset()
 			t.Cleanup(sessions.Reset)
 			mux := http.NewServeMux()
-			sessionManageRoutes(mux, folderOnly{})
+			usageSessionRoutes(mux, folderOnly{})
 			call := func(method, path, body string) []byte {
 				t.Helper()
 				w := httptest.NewRecorder()
@@ -145,7 +143,7 @@ func TestSessionReadsNewAgent(t *testing.T) {
 						Agent string `json:"agent"`
 					} `json:"sessions"`
 				}
-				json.Unmarshal(call("GET", "/api/sessions/manage?agent=antigravity", ""), &m)
+				json.Unmarshal(call("GET", "/api/usage/sessions?agent=antigravity", ""), &m)
 				// with none of its own the page is on another agent's (agy's)
 				var ids []string
 				for _, s := range m.Sessions {
@@ -156,7 +154,7 @@ func TestSessionReadsNewAgent(t *testing.T) {
 				return ids
 			}
 			var r readsJSON
-			json.Unmarshal(call("GET", "/api/sessions/reads", ""), &r)
+			json.Unmarshal(call("GET", "/api/usage/history", ""), &r)
 			if a := of(r, "antigravity"); a.On || !a.New {
 				t.Fatalf("antigravity found after allow selected = %+v, want off and new", a)
 			}
@@ -172,7 +170,7 @@ func TestSessionReadsNewAgent(t *testing.T) {
 			}
 			// a fresh value: new is left out when false
 			r = readsJSON{}
-			json.Unmarshal(call("POST", "/api/sessions/reads", body), &r)
+			json.Unmarshal(call("POST", "/api/usage/history", body), &r)
 			a := of(r, "antigravity")
 			if a.New || a.On != allow {
 				t.Fatalf("after the answer: %+v", a)

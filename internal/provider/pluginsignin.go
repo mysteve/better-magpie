@@ -281,7 +281,6 @@ func (s *signInFlow) pluginDone(saved plugin.Saved, err error) {
 		clearPluginLapse(saved)
 		// a plugin whose sign-in also searches is magpie's web search when
 		// none was ever set up (#7632)
-		adoptSearchLogged()
 		user := pluginUser(saved)
 		s.finish(SignInState{State: "done", User: user, Using: pluginUsing(saved, user)})
 	}
@@ -437,4 +436,11 @@ func pluginUser(saved plugin.Saved) string {
 		}
 	}
 	return ""
+}
+
+func (p *Provider) PluginAccountKey() string {
+	if !p.IsPlugin() {
+		return ""
+	}
+	return p.Account.pluginKey
 }

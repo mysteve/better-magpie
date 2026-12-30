@@ -6,8 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // gatewayIndexReads counts the walks of the recording store's day folders
@@ -39,7 +37,7 @@ type GatewayRecords struct {
 // ReadGatewayRecords is the recording store as it is now; nothing is read
 // until a title or size is asked.
 func ReadGatewayRecords() *GatewayRecords {
-	r := &GatewayRecords{root: gatewayDir(), cutoff: gatewayCutoff(settings.Shared(), time.Now())}
+	r := &GatewayRecords{root: gatewayDir(), cutoff: gatewayCutoff(time.Now())}
 	if _, err := os.Stat(r.root); err != nil {
 		r.none = true
 	}

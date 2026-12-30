@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/yetone/magpie/internal/uncpath"
 	"io"
 	"mime"
 	"net/http"
@@ -26,7 +27,6 @@ import (
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/imagemcp"
 	"github.com/yetone/magpie/internal/jsonlay"
 	"github.com/yetone/magpie/internal/lazyre"
 	fmt "github.com/yetone/magpie/internal/termsafe/termfmt"
@@ -69,10 +69,7 @@ var toolCallMost = 10 * time.Minute
 
 // toolWaitMost is how long a drawing or video still being made is waited
 // on, and toolPoll the pause between asks after it.
-var (
-	toolWaitMost = 30 * time.Minute
-	toolPoll     = time.Second
-)
+var ()
 
 // toolGateway is the running gateway, asked as an agent's MCP client asks.
 type toolGateway struct {
@@ -749,40 +746,9 @@ func (a toolAnswer) text() string {
 	return b.String()
 }
 
-// stillMaking is the id an answer says to wait on with generation_result;
-// a gateway older than PendingMeta says it in its text alone.
-var stillMakingText = lazyre.New(gateway.GenerationResultTool + ` with id "([^"]+)"`)
-
-func (a toolAnswer) pending() string {
-	var id string
-	if raw, ok := a.Meta[gateway.PendingMeta]; ok && json.Unmarshal(raw, &id) == nil {
-		return id
-	}
-	if a.IsError {
-		return ""
-	}
-	if m := stillMakingText.FindStringSubmatch(a.text()); m != nil {
-		return m[1]
-	}
-	return ""
-}
-
 // callTool calls t with args and waits for what it makes: the answer.
 func callTool(g *toolGateway, t listedTool, args map[string]any) (json.RawMessage, error) {
-	res, err := g.rpc(t.path, "tools/call", map[string]any{"name": t.Name, "arguments": args})
-	deadline := time.Now().Add(toolWaitMost)
-	for err == nil {
-		var a toolAnswer
-		json.Unmarshal(res, &a)
-		id := a.pending()
-		if id == "" || time.Now().After(deadline) {
-			break
-		}
-		fmt.Fprintln(os.Stderr, muted.Render("still being made ("+id+"), waiting…"))
-		time.Sleep(toolPoll)
-		res, err = g.rpc(t.path, "tools/call", map[string]any{"name": gateway.GenerationResultTool, "arguments": map[string]any{"id": id}})
-	}
-	return res, err
+	return g.rpc(t.path, "tools/call", map[string]any{"name": t.Name, "arguments": args})
 }
 
 // toolCmd: magpie tool <name> [--<param> <value>…] [<words>…] [-o <path>] [--json]
@@ -895,7 +861,7 @@ func saveMade(g *toolGateway, a toolAnswer, output, prompt string) ([]string, er
 				return saved, err
 			}
 		}
-		path, err := imagemcp.Target(dir, at, prompt, madeExt(m.data), i, len(all))
+		path, err := toolFilePath(dir, at, prompt, madeExt(m.data), i, len(all))
 		if err != nil {
 			return saved, err
 		}
@@ -936,4 +902,76 @@ func madeExt(data []byte) string {
 		return ".wav"
 	}
 	return ".png"
+}
+
+var unslug = lazyre.New(`[^a-z0-9]+`)
+
+// target is where the i-th of n images goes: path as a file (numbered when
+// n > 1) or a folder, else generated-images/<words of the prompt>-<time>.
+// A name that is taken is given a number, never written over.
+func toolFilePath(project, path, prompt, ext string, i, n int) (string, error) {
+	dir, name := filepath.Join(project, folderFor(ext)), ""
+	if path != "" {
+		p := path
+		if why := uncpath.Refusal(p); why != "" {
+			return "", errors.New("magpie " + why)
+		}
+		if strings.HasPrefix(p, "~/") {
+			home, _ := os.UserHomeDir()
+			p = filepath.Join(home, p[2:])
+		} else if !filepath.IsAbs(p) {
+			p = filepath.Join(project, p)
+		}
+		if st, err := os.Stat(p); (err == nil && st.IsDir()) || strings.HasSuffix(path, "/") || filepath.Ext(p) == "" {
+			dir = p
+		} else {
+			dir, name = filepath.Dir(p), filepath.Base(p)
+		}
+	}
+	if name == "" {
+		slug := strings.Trim(unslug.ReplaceAllString(strings.ToLower(prompt), "-"), "-")
+		if len(slug) > 40 {
+			slug = strings.TrimRight(slug[:40], "-")
+		}
+		if slug == "" {
+			slug = "image"
+		}
+		name = slug + "-" + time.Now().Format("20060102-150405") + ext
+	}
+	base, e := strings.TrimSuffix(name, filepath.Ext(name)), filepath.Ext(name)
+	// the image is saved as what it is: hero.png that came back a JPEG is
+	// hero.jpg, and the answer says so; a name with no image extension,
+	// hero.v2, is given one
+	switch l := strings.ToLower(e); {
+	case l == ".jpeg" && ext == ".jpg", l == ext:
+	case imageExt[l], videoExt[l]:
+		e = ext
+	default:
+		base, e = name, ext
+	}
+	if n > 1 {
+		base = fmt.Sprintf("%s-%d", base, i+1)
+	}
+	out := filepath.Join(dir, base+e)
+	for k := 2; ; k++ {
+		if _, err := os.Stat(out); errors.Is(err, os.ErrNotExist) {
+			return out, nil
+		}
+		out = filepath.Join(dir, fmt.Sprintf("%s-%d%s", base, k, e))
+	}
+}
+
+// imageExt are the extensions of the formats an image comes back in, videoExt
+// those a video may be given.
+var (
+	imageExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true}
+	videoExt = map[string]bool{".mp4": true, ".mov": true, ".webm": true, ".m4v": true}
+)
+
+// folderFor is where a file of ext goes when no path says.
+func folderFor(ext string) string {
+	if videoExt[ext] {
+		return "videos"
+	}
+	return "images"
 }

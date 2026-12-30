@@ -811,7 +811,6 @@ func TestVoidMoreLeavesOwnCalls(t *testing.T) {
 	}{
 		{"a classifier", http.Header{"User-Agent": {RouterAgent}}, true},
 		{"image recognition", http.Header{"User-Agent": {VisionAgent}}, true},
-		{"web search", http.Header{"User-Agent": {SearchAgent}}, true},
 		{"a review", http.Header{"User-Agent": {ReviewAgent}}, true},
 		{"the advisor", http.Header{"User-Agent": {AdvisorAgent}}, true},
 		{"memory", http.Header{"Authorization": {"Bearer " + TokenFor(memdistill.Agent)}}, true},

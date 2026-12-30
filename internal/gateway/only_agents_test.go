@@ -15,7 +15,6 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/memdistill"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -310,7 +309,6 @@ func TestOnlyAgentsAndMagpiesOwnRequests(t *testing.T) {
 	s := New()
 	h := s.Handler()
 	inProcess := map[string]func(context.Context){
-		"search": func(ctx context.Context) { s.searchWith(ctx, provider.Provider{ID: "relay"}, "m", "q", "") },
 		"vision": func(ctx context.Context) {
 			r := httptest.NewRequestWithContext(ownAsk(magpieChose(ctx)), "POST", "http://magpie/v1/chat/completions", nil)
 			r.Header.Set("User-Agent", VisionAgent)
@@ -494,10 +492,10 @@ func TestOnlyAgentsPickedLast(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeAutoPicks(autoPicksFile{Seeded: true, Vision: "oai", Searcher: "oai", Drawer: "cheap"})
-	picks := func() [3]string { return [3]string{AutoVision(), autoSearcherID(), AutoDrawer()} }
-	first := [3]string{"oai/eye", "oai", "cheap/flux-cheap"}
-	second := [3]string{"anth/eye", "anth", "dear/flux-dear"}
+	writeAutoPicks(autoPicksFile{Seeded: true, Vision: "oai", Drawer: "cheap"})
+	picks := func() [2]string { return [2]string{AutoVision(), AutoDrawer()} }
+	first := [2]string{"oai/eye", "cheap/flux-cheap"}
+	second := [2]string{"anth/eye", "dear/flux-dear"}
 	if got := picks(); got != first {
 		t.Fatalf("with none kept: %v, want %v", got, first)
 	}
@@ -506,15 +504,12 @@ func TestOnlyAgentsPickedLast(t *testing.T) {
 	if got := picks(); got != second {
 		t.Errorf("with oai and cheap kept to Claude: %v, want %v", got, second)
 	}
-	if turn := searchTurn(); len(turn) != 2 || turn[0].Provider.ID != "anth" {
-		t.Errorf("searches go on in turn %v, want anth's first", turn)
-	}
 	if f := heldFile(t); f.Drawer != "cheap" {
 		t.Errorf("drawing is held to %q, want cheap still", f.Drawer)
 	}
 	onlyFor(t, "anth", "claude")
 	onlyFor(t, "dear", "claude")
-	if got := picks(); got[0] == "" || got[1] == "" || got[2] != "cheap/flux-cheap" {
+	if got := picks(); got[0] == "" || got[1] != "cheap/flux-cheap" {
 		t.Errorf("with every provider kept: %v, want one picked of each", got)
 	}
 	for _, id := range []string{"oai", "anth", "cheap", "dear"} {
@@ -522,35 +517,6 @@ func TestOnlyAgentsPickedLast(t *testing.T) {
 	}
 	if got := picks(); got != first {
 		t.Errorf("with none kept again: %v, want %v", got, first)
-	}
-}
-
-// A searcher picked in Settings and kept to other agents than the one
-// that searches is asked nothing: the next searcher takes the search, as
-// when a plan is out of its allowance. The agent it is kept to searches on
-// it.
-func TestOnlyAgentsSearcherHandsOn(t *testing.T) {
-	ds, next, result := pickedSearchSetup(t, false, provider.Responses)
-	ds.mu.Lock()
-	ds.blind = false
-	ds.mu.Unlock()
-	st := settings.Load()
-	st.Searcher = "ds/deepseek-flash"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	onlyFor(t, "ds", "claude")
-	searchForGLM(t, New())
-	if a, b := ds.searches(), next.searches(); len(a) != 0 || len(b) != 1 {
-		t.Fatalf("kept to Claude: the picked searcher asked %q, the next %q", a, b)
-	}
-	if r := result(); !strings.Contains(r, "22/17℃") {
-		t.Fatalf("the model was told %q", r)
-	}
-	onlyFor(t, "ds", "claude", "other")
-	searchForGLM(t, New())
-	if a, b := ds.searches(), next.searches(); len(a) != 1 || len(b) != 1 {
-		t.Fatalf("the agent among its agents: the picked searcher asked %q, the next %q", a, b)
 	}
 }
 
@@ -601,46 +567,5 @@ func TestOnlyAgentsImageModelByName(t *testing.T) {
 	onlyFor(t, "second", "claude")
 	if got := draws(); got != "first" {
 		t.Errorf("with both kept to Claude, drawn by %q", got)
-	}
-}
-
-// A Skydive session whose model is of a provider kept to other agents is
-// refused as it opens, ChatGPT's own model and another's alike, and an
-// agent it is kept to has one. What becomes kept meanwhile works no
-// further step.
-func TestOnlyAgentsSkydive(t *testing.T) {
-	s, eye := skydiveEyed(t, func(int, string) ([]string, int, string) { return []string{skydiveDone}, 0, "" })
-	noFallback(t, "plan")
-	as := func(offer, agent string) *httptest.ResponseRecorder {
-		return skydivePost(s, offer, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+TokenFor(agent)) })
-	}
-	onlyFor(t, "plan", "claude")
-	_, offer := skydiveAsksModel(t, "plan/m1", true)
-	if w := as(offer, "pi"); w.Code != 403 || !strings.Contains(w.Body.String(), "plan "+keptToOthers) {
-		t.Errorf("a session of a provider kept to others: %d %s", w.Code, w.Body)
-	}
-	if n := len(eye.all()); n != 0 {
-		t.Errorf("its model was asked %d times", n)
-	}
-	end, offer := skydiveAsksModel(t, "plan/m1", true)
-	m := skydiveMacs(t, end, as(offer, "claude"))
-	skydiveTypes(t, m, "open the mail")
-	skydiveGets(t, m.said, "It is open.")
-	onlyFor(t, "plan", "pi")
-	skydiveTypes(t, m, "and the calendar")
-	skydiveGets(t, m.said, keptToOthers)
-	if n := len(eye.all()); n != 1 {
-		t.Errorf("the model was asked %d times, want once", n)
-	}
-
-	codexSignedIn(t)
-	seen := skydiveUp(t, nil)
-	skydiveOn(t)
-	onlyFor(t, "codex", "claude")
-	if w := skydiveSendOn("", "/realtime/sd", skydiveAsk, TokenFor("pi")); w.Code != 403 || !strings.Contains(w.Body.String(), "codex "+keptToOthers) || len(seen()) != 0 {
-		t.Errorf("ChatGPT's own model: %d %s, asked %d times", w.Code, w.Body, len(seen()))
-	}
-	if w := skydiveSendOn("", "/realtime/sd", skydiveAsk, TokenFor("claude")); w.Code != http.StatusCreated || len(seen()) != 1 {
-		t.Errorf("ChatGPT's own model, for an agent it is kept to: %d %s, asked %d times", w.Code, w.Body, len(seen()))
 	}
 }

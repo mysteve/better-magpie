@@ -25,7 +25,6 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -46,7 +45,7 @@ const DrawAgent = "magpie-image/1"
 // X: a slow image endpoint needs more than the 5 minutes it was fixed at),
 // read as each request comes, in drawUnits.
 func drawTimeout() time.Duration {
-	return settings.Ref().ImageWait() / time.Minute * drawUnit
+	return 5 * drawUnit
 }
 
 // drawUnit is a minute of drawTimeout: a test makes it shorter, rather than
@@ -87,15 +86,6 @@ const maxDrawings = 4
 // ImageGen while it resolves, else AutoDrawer's. None when it is off or no
 // provider draws.
 func drawer() (string, bool) {
-	switch v := settings.Ref().ImageGen; v {
-	case "off":
-		return "", false
-	case "":
-	default:
-		if drawerMissing(v) == "" {
-			return v, true
-		}
-	}
 	m := AutoDrawer()
 	return m, m != ""
 }
@@ -106,12 +96,6 @@ func Drawer() string {
 	m, _ := drawer()
 	return m
 }
-
-// DrawerMissing is the model Settings › Models › Image generation names
-// when magpie can't find it any more, so that AutoDrawer's draws in its
-// place, as VisionMissing is Image recognition's. "" when none is named,
-// it is off, or it resolves.
-func DrawerMissing() string { return drawerMissing(provider.HeldSettings().ImageGen) }
 
 // drawerMissing is v, an Image generation pick, when magpie can't draw
 // with it: pickedMissing's, and a routing group ("group/<id>", 7up6666 on
@@ -953,11 +937,7 @@ func (s *Server) imagesIn(edit bool, format func(r *http.Request, model string) 
 		if d.Model == "" {
 			m, ok := drawer()
 			if !ok {
-				if v := DrawerMissing(); v != "" {
-					fail(400, fmt.Sprintf("no model to draw with: the Image generation model picked in magpie's Settings, %q, isn't set up any more: pick another in Settings → Models → Image generation, or name one", v))
-					return
-				}
-				fail(400, "no model to draw with: pick one in magpie's Settings → Models → Images → Image generation, or name one")
+				fail(400, "no model to draw with: name a model or enable an image provider")
 				return
 			}
 			d.Model, call.Model = m, m
@@ -965,7 +945,7 @@ func (s *Server) imagesIn(edit bool, format func(r *http.Request, model string) 
 		p, model, ok := s.drawingModel(r, d.Model)
 		if !ok {
 			if (agentOf(r) == "codex" || r.Header.Get(codexImageTurn) != "") && !strings.Contains(d.Model, "/") {
-				fail(400, "no model to draw with: Codex's provider has no matching image model and magpie's Settings → Models → Images → Image generation has none enabled")
+				fail(400, "no model to draw with: Codex's provider has no matching image model")
 				return
 			}
 			if off, isOff := provider.SwitchedOff(d.Model); isOff && nameTold(r, d.Model) {

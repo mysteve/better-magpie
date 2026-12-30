@@ -43,7 +43,7 @@ func TestSessionsAPIFoundGroupNames(t *testing.T) {
 	forgetStats()
 	t.Cleanup(func() { sessions.Reset(); forgetStats() })
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	get := func(path, tag string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -55,7 +55,7 @@ func TestSessionsAPIFoundGroupNames(t *testing.T) {
 		}
 		return w
 	}
-	first := get("/api/sessions", "")
+	first := get("/api/usage/sessions", "")
 	var list sessionsJSON
 	if err := json.Unmarshal(first.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestSessionsAPIFoundGroupNames(t *testing.T) {
 	var stats struct {
 		Days []sessions.Day `json:"days"`
 	}
-	if err := json.Unmarshal(get("/api/sessions/stats?days=0", "").Body.Bytes(), &stats); err != nil {
+	if err := json.Unmarshal(get("/api/usage/sessions/stats?days=0", "").Body.Bytes(), &stats); err != nil {
 		t.Fatal(err)
 	}
 	total := 0
@@ -88,7 +88,7 @@ func TestSessionsAPIFoundGroupNames(t *testing.T) {
 	}
 	for _, model := range []string{"auto/deepseek-flash", "group/auto-deepseek-flash"} {
 		var o sessions.Overview
-		if err := json.Unmarshal(get("/api/sessions/overview?days=0&model="+url.QueryEscape(model), "").Body.Bytes(), &o); err != nil {
+		if err := json.Unmarshal(get("/api/usage/sessions/overview?days=0&model="+url.QueryEscape(model), "").Body.Bytes(), &o); err != nil {
 			t.Fatal(err)
 		}
 		if o.Count != 3 {
@@ -96,13 +96,13 @@ func TestSessionsAPIFoundGroupNames(t *testing.T) {
 		}
 	}
 	tag := first.Header().Get("X-Magpie-Tag")
-	if w := get("/api/sessions", tag); w.Header().Get("X-Magpie-Same") != "1" {
+	if w := get("/api/usage/sessions", tag); w.Header().Get("X-Magpie-Same") != "1" {
 		t.Fatal("unchanged names did not keep the list tag")
 	}
 	if err := provider.SetAutoGroups(false); err != nil {
 		t.Fatal(err)
 	}
-	if w := get("/api/sessions", tag); w.Header().Get("X-Magpie-Same") == "1" {
+	if w := get("/api/usage/sessions", tag); w.Header().Get("X-Magpie-Same") == "1" {
 		t.Fatal("group catalog changed but list kept old names")
 	}
 }

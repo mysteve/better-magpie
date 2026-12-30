@@ -94,7 +94,7 @@ func TestHeldCountsPageReads(t *testing.T) {
 		}
 		pageReads.Unlock()
 	})
-	for path, want := range map[string]int{"/api/sessions": 1, "/api/usage/requests": 1, "/api/state": 0} {
+	for path, want := range map[string]int{"/api/usage/sessions": 1, "/api/usage/requests": 1, "/api/state": 0} {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
 		if in != want {
 			t.Errorf("%s: %d page reads in flight while it was answered, want %d", path, in, want)
