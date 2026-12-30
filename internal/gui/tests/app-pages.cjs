@@ -133,6 +133,7 @@ const PAGES = [
   }],
   ["usage:requests", "#ledSpeed .led-spd-check", async (page) => {
     await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+    await page.locator("#ledMore > summary").click();
     await page.locator("#ledSpeed .led-spd tbody tr").first().waitFor();
     await page.locator("#ledSpeed .led-spd-by .opt").nth(1).click();
   }],
@@ -146,7 +147,10 @@ async function visitPages(page, each) {
   for (const [view, ready, then] of PAGES) {
     // a step on the page open already (usage:requests is Usage's second
     // tab): a second click on its sidebar item folds its tabs away
-    if (!view.includes(":")) await page.locator(view === "settings" ? "#prefs" : `#nav button[data-view="${view}"]`).first().click();
+    if (view === "plugins") {
+      await page.locator("#prefs").click();
+      await page.locator("#setPage-general [data-task-page=plugins]").click();
+    } else if (!view.includes(":")) await page.locator(view === "settings" ? "#prefs" : `#nav button[data-view="${view}"]`).first().click();
     if (then) await then(page);
     await page.locator(ready).first().waitFor().catch((e) => { throw new Error(view + ": " + ready + " never drew: " + e.message); });
     await page.evaluate(() => document.fonts.ready);

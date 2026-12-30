@@ -70,3 +70,14 @@ function routeOf(id, time) {
 function routeDeciding(id, time) {
   return routeOf(id, time).then((x) => x ? decidingMs(x) : 0);
 }
+
+const ROUTE_FAILURES = { rate: "rate limited", credit: "out of credit", quota: "quota used up", other: "failed", auth: "sign-in required", canceled: "canceled", foreign: "another account's reasoning", floor: "reply too short", verify: "needs verification", refused: "refused (safety filter)", shape: "request not understood", sight: "images not taken", proxy: "proxy not reachable", unreached: "no reply from its host", offline: "network down", overloaded: "servers overloaded", local_capacity: "local plugin capacity", plugin_runtime: "Bun not ready", plugin_unsafe: "plugin update needed", effort: "reasoning effort not in its plan", overflow: "too long for its model", room: "reply limit didn't fit", slow: "slow to start", prompt: "agent's prompt turned away", restricted: "account restricted by the vendor", suspended: "suspended by the vendor" };
+// a refusal the vendor called a rate limit, resting as out of quota
+// until the time it named (Rest.Rate), says rate limited: WorkBuddy's
+// per-model "频率限制" read as the account's quota used up, its credits
+// left (taoxiaoxin on Discord)
+// and a rest the vendor's overload set (Rest.By "overloaded") says
+// servers overloaded, not "529 · failed" (DongMou85990 on X)
+function routeFailure(why, rest) {
+  return t(why === "quota" && rest?.rate ? ROUTE_FAILURES.rate : why === "other" && rest?.by === "overloaded" ? ROUTE_FAILURES.overloaded : Object.hasOwn(ROUTE_FAILURES, why) ? ROUTE_FAILURES[why] : "failed");
+}

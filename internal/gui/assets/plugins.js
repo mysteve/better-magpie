@@ -19,8 +19,8 @@
   const heads = {};      // /api/plugins/git: a git plugin's spec → the commit its repository is at
   let failed = "";       // why what's installed couldn't be loaded
   let failedList = "";   // ...and the plugins suggested
-  let tab = "discover", regBox;
-  try { tab = localStorage.getItem("magpie.pluginTab") || tab; } catch {}
+  let tab = "installed", regBox;
+  try { if (localStorage.getItem("magpie.pluginTab") === "builtin") tab = "builtin"; } catch {}
   let query = "";
   let hits = null;       // npm's answer for query: { q, list } | { q, loading } | { q, error }
   let searchTimer = 0;
@@ -281,8 +281,9 @@
     if (!body || (!mine && !listings) || shown !== key) draw();
     inLoad++;
     const mineIn = loadMine().then((c) => { if (c || !body) draw(); window.renderPluginDot?.(); });
-    const listed = loadListings().then((c) => c && drawBody());
-    const taggedIn = loadTagged().then((c) => c && drawSoon());
+    const browse = tab === "discover";
+    const listed = browse ? loadListings().then((c) => c && drawBody()) : Promise.resolve();
+    const taggedIn = browse ? loadTagged().then((c) => c && drawSoon()) : Promise.resolve();
     loadCore = Promise.all([mineIn, listed]);
     loadTaggedP = Promise.all([loadCore, taggedIn]);
     const parts = [mineIn, listed, taggedIn, loadBuiltins(), providers || loadProviders().then(drawSoon, () => {})];
@@ -290,11 +291,11 @@
     // npm is asked of the listings and what is installed, never of
     // GitHub's list: it doesn't wait for it (the week did, ~20s on a
     // first look: the owner, 11-27)
-    Promise.allSettled([...parts, loadCore.then(() => askNPM()),
-      import("./plugincounts.js").then(() => window.pmCounts.load(drawDiscover), () => { countsGone = true; drawDiscover(); }),
+    Promise.allSettled([...parts, browse && loadCore.then(() => askNPM()),
+      browse && import("./plugincounts.js").then(() => window.pmCounts.load(drawDiscover), () => { countsGone = true; drawDiscover(); }),
       import("./pluginown.js").then(() => { pmOwn.use({ builtins: (next) => { builtins = next; }, draw: drawBody, dlGlyph, logo, kindChip, byline, actionFor }); drawSoon(); }),
     ]).then(() => { inLoad--; soon && drawBody(); });
-    weekPicks || import("./pluginweek.js").then((m) => { weekPicks = m.picks; weekDraw = m.draw; }, () => { weekPicks = () => null; }).then(drawDiscover);
+    browse && !weekPicks && import("./pluginweek.js").then((m) => { weekPicks = m.picks; weekDraw = m.draw; }, () => { weekPicks = () => null; }).then(drawDiscover);
     import("./pluginglide.js").catch(() => {});
     await Promise.all(parts);
     soon && drawBody();
@@ -340,17 +341,20 @@
   // and origin picks let go, so a row looked for is drawn
   // (pluginpagemenu.js)
   window.pluginTabTo = (id, all) => { tab = id; if (all) inst.kind = inst.src = ""; };
-  // opened from another page (app.js show): on Installed when an update
-  // waits, and the opening counted for its partners (provider.CountPage)
-  window.pmOpen = (up) => { if (up) tab = "installed"; api("page", { page: "plugins" }).catch(() => {}); };
+  // Explicit discovery is limited to this visit.
+  window.pmOpen = (up) => { if (up || tab === "discover") tab = "installed"; };
   // pluginQuery: Discover, looking for q (the add sheet found nothing by it)
-  window.pluginQuery = (q) => {
+  window.pluginQuery = (q, providersOnly = false) => {
+    kindPick = providersOnly ? "pv" : "";
+    srcPick = "";
+    onlyNew = false;
     query = q;
     tab = "discover";
     clearTimeout(searchTimer);
     hits = q.trim().length >= 2 ? { q: q.trim(), loading: true } : null;
     if (hits) searchNPM(hits.q);
     draw();
+    load().catch(statusErr);
   };
 
   // pluginAgentsTo: Discover, at its Agents (the Agents page's More in
@@ -991,7 +995,7 @@
   let discBar = null, discBarKey = "";
   function browseBar(all, base) {
     const kinds = ORDER.filter((k) => all.some((l) => kindOf(l) === k));
-    if (kindPick && !kinds.includes(kindPick)) kindPick = "";
+    if (kinds.length && kindPick && !kinds.includes(kindPick)) kindPick = "";
     const counts = ["", ...kinds].map((k) => base.filter((l) => !k || kindOf(l) === k).length);
     const key = JSON.stringify([lang(), kinds, counts, kindPick, ghLooking(), srcPick, onlyNew, sortPick]);
     if (discBar?.isConnected && discBarKey === key) return discBar;
@@ -1121,6 +1125,7 @@
       try { localStorage.setItem("magpie.pluginTab", id); } catch {}
       searchShown();
       drawBody();
+      if (id === "discover") load().catch(statusErr);
     });
     tabs.classList.add("lib-tabs");
     tabs.querySelectorAll(".opt")[2].dataset.sub = "installed";
@@ -1201,6 +1206,9 @@
   }
 
   function draw() {
+    if (tab === "discover" && !listings && !inLoad && !failedList) queueMicrotask(() => {
+      if (tab === "discover" && !listings && !inLoad) load().catch(statusErr);
+    });
     vload();
     iload();
     const scroll = page.scrollTop;

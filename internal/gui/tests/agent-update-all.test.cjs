@@ -1,13 +1,6 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// #727 (Sun1090): the Agents page updated one agent's CLI at a time, and a
-// new machine got no word on how to install an agent. Now, with two or more
-// CLIs behind, a line above the list updates them all, one after another
-// (never two at once), each row's pill busy in its turn, the view left where
-// it was, and says how it went — a failed one by name, the line staying put
-// so the list doesn't jump. Under the list, the agents magpie knows that
-// aren't here, folded (open when none is here), each with its vendor's
-// install commands to copy. No backend: the API is faked here, and nothing
-// is ever installed or updated.
+// Updates are per assistant. Installation commands are opt-in, including
+// on a clean machine. The mock API never installs anything.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -84,7 +77,7 @@ async function wheelTo(page, sel) {
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
-  test(engine + ": update every agent, install the ones not here", async (t) => {
+  test(engine + ": update one assistant, install the ones not here", async (t) => {
     assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     const errors = [];
@@ -99,92 +92,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", server(lang, opts));
       await page.goto("http://magpie.test/");
+      if (ready.startsWith("#agentsInstall .ag-install-row")) {
+        const head = page.locator("#agentsInstall .ag-install-head");
+        await head.waitFor();
+        assert.equal(await head.getAttribute("aria-expanded"), "false");
+        await head.click();
+      }
       await page.locator(ready).waitFor();
       return page;
     };
 
-    await t.test("Update all runs each, one at a time, and says how it went", async () => {
-      const log = {};
-      const page = await open("en", { log });
-      const bar = page.locator("#agentsUpdates");
-      await bar.waitFor();
-      assert.equal(await bar.locator(".ag-updates-say").textContent(), "3 agents have updates: Codex, Gemini CLI, Crush");
-      assert.equal(await bar.locator("button").textContent(), "Update all");
-      // above the list
-      assert(await page.evaluate(() => document.querySelector("#agentsUpdates").getBoundingClientRect().bottom <= document.querySelector("#agents").getBoundingClientRect().top + 1));
-      // the reader has scrolled down a little: the run must not move the page
-      const view = page.locator("#view-agents");
-      await page.mouse.move(400, 300);
-      await page.mouse.wheel(0, 30);
-      await page.waitForTimeout(300);
-      const top = await view.evaluate((v) => v.scrollTop);
-      await bar.locator("button").click();
-      await page.waitForTimeout(200);
-      assert.match(await bar.locator(".ag-updates-say").textContent(), /^Updating Codex… \(1 of 3\)$/);
-      assert.equal(await page.locator(`${row("codex")} .ag-up.busy`).count(), 1, "the row's pill is busy in its turn");
-      assert.equal(await page.locator(`${row("gemini")} .ag-up.busy`).count(), 0);
-      // clicked again while it runs: nothing more is asked
-      await bar.locator("button").click({ force: true });
-      await page.waitForTimeout(500);
-      assert.match(await bar.locator(".ag-updates-say").textContent(), /Updating Gemini CLI… \(2 of 3\)/);
-      await page.waitForFunction(() => /didn't/.test(document.querySelector("#agentsUpdates .ag-updates-say")?.textContent || ""), null, { timeout: 4000 });
-      assert.deepEqual(log.posts, ["codex", "gemini", "crush"]);
-      assert.equal(log.most, 1, "two updates ran at once");
-      // each one updated with the versions it went from and to (37FlowAI on X)
-      assert.equal(await bar.locator(".ag-updates-say").textContent(), "2 of 3 agents updated: Codex 0.155.1 → 0.159.0, Crush 0.3.0 → 0.4.0 · 1 didn't: Gemini CLI");
-      assert.match(await bar.locator(".ag-updates-say").getAttribute("title"), /^Codex 0\.155\.1 → 0\.159\.0\nCrush 0\.3\.0 → 0\.4\.0\n.*EACCES/);
-      assert.match(await page.locator("#status").textContent(), /EACCES/);
-      // updated ones lose their pill; the failed one keeps it to try again
-      assert.equal(await page.locator(`${row("codex")} .ag-ver`).textContent(), "0.159.0");
-      assert.equal(await page.locator(`${row("codex")} .ag-up`).count(), 0);
-      assert.equal(await page.locator(`${row("crush")} .ag-up`).count(), 0);
-      assert.equal(await page.locator(`${row("gemini")} .ag-up`).textContent(), "Update to 0.61.0");
-      // one left behind is no reason to offer Update all again
-      assert.equal(await bar.locator("button").count(), 0);
-      assert.equal(await view.evaluate((v) => v.scrollTop), top, "the run moved the page");
-    });
-
-    await t.test("all updated: the line lists each one's versions, in one line", async () => {
-      for (const [lang, want] of [
-        ["en", "2 agents updated: Codex 0.155.1 → 0.159.0, Crush 0.3.0 → 0.4.0"],
-        ["zh", "已更新 2 个 Agent：Codex 0.155.1 → 0.159.0, Crush 0.3.0 → 0.4.0"],
-        ["ja", "2 個のエージェントをアップデートしました：Codex 0.155.1 → 0.159.0, Crush 0.3.0 → 0.4.0"],
-        ["de", "2 Agenten aktualisiert: Codex 0.155.1 → 0.159.0, Crush 0.3.0 → 0.4.0"],
-      ]) {
-        const page = await open(lang, { clis: { codex: CLIS.codex, crush: CLIS.crush } });
-        const bar = page.locator("#agentsUpdates");
-        await bar.waitFor();
-        const h = await bar.evaluate((b) => b.getBoundingClientRect().height);
-        await bar.locator("button").click();
-        await page.waitForFunction(() => !document.querySelector("#agentsUpdates button"), null, { timeout: 4000 });
-        assert.equal(await bar.locator(".ag-updates-say").textContent(), want);
-        assert.equal(await page.locator("#status").textContent(), want);
-        assert.equal(await bar.locator(".ag-updates-say").getAttribute("title"), "Codex 0.155.1 → 0.159.0\nCrush 0.3.0 → 0.4.0");
-        // narrow: still one line, cut short, the list under it not pushed down
-        await page.setViewportSize({ width: 420, height: 520 });
-        await page.waitForTimeout(200);
-        assert.equal(await bar.evaluate((b) => b.getBoundingClientRect().height), h, "the line grew");
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the page scrolls sideways");
-      }
-    });
-
-    await t.test("a row's own pill leaves the line where it is", async () => {
+    await t.test("updating one assistant leaves the other available", async () => {
       const page = await open("en", { clis: { codex: CLIS.codex, crush: CLIS.crush } });
-      const bar = page.locator("#agentsUpdates");
-      await bar.waitFor();
-      await wheelTo(page, `${row("codex")} .ag-up`);
-      const at = () => page.locator(`${row("codex")}`).evaluate((r) => r.getBoundingClientRect().top);
-      const was = await at();
-      await page.locator(`${row("codex")} .ag-up`).click();
-      await page.waitForTimeout(150);
-      // one is being updated: the other alone is left to Update all's button
-      assert.equal(await bar.locator("button").count(), 0);
-      await page.waitForTimeout(700);
-      assert.equal(await page.locator(`${row("codex")} .ag-up`).count(), 0);
-      // one left: no button, but the line stays, so the list doesn't jump
-      assert.equal(await bar.locator(".ag-updates-say").textContent(), "Crush has an update");
-      assert.equal(await bar.locator("button").count(), 0);
-      assert.equal(await at(), was, "the list moved");
+      await page.locator(row("codex") + " .ag-up").click();
+      await page.locator(row("codex") + " .ag-up").waitFor({ state: "detached" });
+      assert.equal(await page.locator(row("crush") + " .ag-up").count(), 1);
+      assert.equal(await page.locator("#agentsUpdates").count(), 0);
     });
 
     await t.test("one behind: its own pill, no Update all", async () => {
@@ -226,7 +149,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await box.locator(".ag-install-row").count(), 0);
     });
 
-    await t.test("no agent here: the install commands open at once", async () => {
+    await t.test("no agent here: the install commands open on request", async () => {
       const page = await open("en", { agents: [], clis: {} }, '#agentsInstall .ag-install-row[data-id="claude"]');
       assert.equal(await page.locator("#agentsInstall .ag-install-head").getAttribute("aria-expanded"), "true");
       assert.equal(await page.locator("#agentsInstall .ag-install-row").count(), 3);
@@ -281,10 +204,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
     await t.test("in Chinese", async () => {
       const page = await open("zh", {});
-      const bar = page.locator("#agentsUpdates");
-      await bar.waitFor();
-      assert.equal(await bar.locator(".ag-updates-say").textContent(), "3 个 Agent 有新版本：Codex, Gemini CLI, Crush");
-      assert.equal(await bar.locator("button").textContent(), "全部更新");
+      assert.equal(await page.locator("#agentsUpdates").count(), 0);
       const head = page.locator("#agentsInstall .ag-install-head");
       assert.equal(await head.textContent(), "安装其他 Agent（2）");
       await wheelTo(page, "#agentsInstall .ag-install-head");

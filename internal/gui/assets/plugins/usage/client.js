@@ -93,8 +93,11 @@ magpie.plugin("usage", (ctx) => {
           <div class="led-rail" id="ledRail" hidden><i></i></div>
         </div>
       </section>
-      <section class="led-speed" id="ledSpeed" hidden></section>
-      <section class="led-speed" id="ledTools" hidden></section>
+      <details id="ledMore" class="task-details" hidden>
+        <summary data-t>Speed and tools</summary>
+        <section class="led-speed" id="ledSpeed" hidden></section>
+        <section class="led-speed" id="ledTools" hidden></section>
+      </details>
     </div>
     <section class="led-heat" id="ledHeat" hidden>
       <div class="led-bar">
@@ -106,7 +109,7 @@ magpie.plugin("usage", (ctx) => {
       <div class="heat-foot"></div>
       <div class="heat-tip" id="ledHeatTip" hidden></div>
     </section>
-    <div class="led-head"><p class="led-sum" id="ledSum"></p><span class="grow"></span><span class="led-arch" id="ledArchive"></span></div>
+    <div class="led-head"><p class="led-sum" id="ledSum"></p><span class="grow"></span><button class="text" type="button" data-task-page="routing" data-feature="routing" data-t>Routing</button><span class="led-arch" id="ledArchive"></span></div>
     <div class="led-strip led-vias" id="ledVia" hidden></div>
     <div class="led-wrap" id="ledWrap"></div>
             <div class="led-hscroll" id="ledHScroll" hidden><div></div></div>
@@ -143,7 +146,10 @@ magpie.plugin("usage", (ctx) => {
   </div>
 `,
     mount() { mountUsageFolds(); },
-    open() { return loadUsage(true).catch((e) => status(e.message, "err")); },
+    open(target) {
+      if (target === "requests") usageTab = target;
+      return loadUsage(true).catch((e) => status(e.message, "err"));
+    },
     refresh(again) {
       // on the Overview, where the allowances are, coming back is opening them (#1588)
       if (again && usageTab === "usage") quotasOpened();

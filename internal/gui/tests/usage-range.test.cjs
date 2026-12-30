@@ -143,7 +143,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // a click outside closes it, and back to a preset
       await openDays();
       await menu.waitFor();
-      await page.mouse.click(380, 740);
+      await page.mouse.click(386, 675); // outside the menu and above the phone tabs
       await menu.waitFor({ state: "detached" });
       await item(0);
       await page.waitForFunction(() => !document.querySelector("#period .range-opt.on"));

@@ -52,9 +52,9 @@ function libHidden(a) {
 function libTabs(few, n = () => "", more = []) {
   const all = [
     ["instructions", t("Instructions")],
-    ["memory", t("Memory")],
-    ["mcp", t("MCP servers") + n("mcp")],
     ["skills", t("Skills") + n("skills")],
+    ["mcp", t("MCP servers") + n("mcp")],
+    ["memory", t("Memory")],
   ];
   return few ? all : [
     ...all,

@@ -45,7 +45,7 @@ function serve(lang, asked) {
 }
 
 const words = {
-  en: { pins: "Show as tabs", month: "This month", last: "Last month", custom: "Custom", all: "All", strip: ["Today", "24 hours", "7 days", "30 days", "All", "Custom"] },
+  en: { pins: "Show as tabs", month: "This month", last: "Last month", custom: "Custom", all: "All", strip: ["Today", "This week", "24 hours", "7 days", "30 days", "All", "Custom"] },
   zh: { pins: "固定为标签页", month: "本月", last: "上个月", custom: "自定义", all: "全部" },
   "zh-TW": { pins: "固定為分頁", month: "本月", last: "上個月", custom: "自定義", all: "全部" },
   ja: { pins: "タブとして表示", month: "今月", last: "先月", custom: "カスタム", all: "すべて" },
@@ -132,13 +132,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         const before = await names();
         if (w.strip) assert.deepEqual(before, w.strip, "the default strip changed");
-        assert.equal(before.length, 6);
+        assert.equal(before.length, 7);
 
         // This month and Last month shown as tabs, before All
         await togglePins(viaPin, w.month, w.last);
         await ready();
         const after = await names();
-        assert.deepEqual(after, [...before.slice(0, 4), w.month, w.last, ...before.slice(4)]);
+        assert.deepEqual(after, [...before.slice(0, 5), w.month, w.last, ...before.slice(5)]);
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("magpie.usagePins"))), ["month", "lastmonth"]);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the page scrolls sideways");
         if (phone) {
@@ -191,13 +191,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // desktop from a right-click on the strip itself
         await togglePins(phone ? viaPin : () => page.locator("#period > .opt", { hasText: w.last }).click({ button: "right" }), w.month);
         await ready();
-        assert.deepEqual(await names(), [...before.slice(0, 4), w.last, ...before.slice(4)]);
+        assert.deepEqual(await names(), [...before.slice(0, 5), w.last, ...before.slice(5)]);
         assert.equal(await onName(), w.last);
         // and Last month too: the strip as it was, its days under Custom
         await togglePins(viaPin, w.last);
         await ready();
-        assert.equal((await names()).length, 6);
-        assert.deepEqual((await names()).slice(0, 5), before.slice(0, 5));
+        assert.equal((await names()).length, 7);
+        assert.deepEqual((await names()).slice(0, 6), before.slice(0, 6));
         assert.match((await page.locator("#period .range-opt").textContent()).trim(), /–/, "Custom names the days");
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("magpie.usagePins"))), []);
         assert.deepEqual(errors, []);

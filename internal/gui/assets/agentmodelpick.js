@@ -49,5 +49,20 @@ window.agentModelUses = function (p, lapsed) {
     b.onclick = (ev) => pickForAgent(a, p, b, ev);
     uses.append(b);
   }
+  const candidates = lapsed || p.off || p.keptTo ? [] : p.agents.filter((a) =>
+    !a.current && modelField(a)?.options?.some((o) => ofProvider(p).test(o.value)));
+  if (candidates.length) {
+    const add = el("button", "use link-agent", "＋");
+    add.type = "button";
+    add.title = t("Use with an assistant");
+    add.setAttribute("aria-label", add.title);
+    add.setAttribute("aria-haspopup", "menu");
+    add.onclick = (e) => {
+      e.stopPropagation();
+      openProtoMenu(add, candidates.map((a) => ({ v: a.id, name: a.name, literalName: true })),
+        "", (id, ev) => pickForAgent(candidates.find((a) => a.id === id), p, add, ev), "Choose an assistant");
+    };
+    uses.append(add);
+  }
   return uses;
 };

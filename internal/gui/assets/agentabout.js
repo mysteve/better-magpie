@@ -3,7 +3,7 @@
 // the Agents page. app.js imports this lazily on window Agents renders and on
 // Details open, so it weighs nothing on the core script budget.
 
-let installsOpen = null; // null: as the list has it (open with no agents)
+let installsOpen = false;
 let installExpanded = null;
 let installExpandReq = 0;
 let catalogOpen = false;
@@ -310,7 +310,7 @@ window.paintAgentInstalls = function () {
       box.id = "agentsInstall";
       list.after(box);
     }
-    const open = installsOpen ?? !(state?.agents || []).length;
+    const open = installsOpen;
     const head = el("button", "ag-install-head");
     head.type = "button";
     head.setAttribute("aria-expanded", String(open));

@@ -160,7 +160,7 @@ function archivePanel(name, id, redraw) {
 // Discord), the server's rolling window (#2075). The reader's pick of these
 // is kept for the next time the page opens; picked days are not, as they
 // go stale.
-const PERIODS = [["today", "Today"], ["last:24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]];
+const PERIODS = [["today", "Today"], ["week", "This week"], ["last:24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]];
 // Hours of the reader's own (eachg0 on X): the last N hours, up to now, so
 // yesterday needn't be dug out of the calendar each time the date rolls
 // over. The range menu sets N; the pick and N are kept on this device.
@@ -447,6 +447,7 @@ function quickSpan(id) {
   now.setHours(12, 0, 0, 0);
   const back = (n) => { const d = new Date(now); d.setDate(d.getDate() - n); return d; };
   const s = {
+    week: [back((now.getDay() + 6) % 7), now],
     yesterday: [back(1), back(1)],
     month: [new Date(now.getFullYear(), now.getMonth(), 1, 12), now],
     lastmonth: [new Date(now.getFullYear(), now.getMonth() - 1, 1, 12), new Date(now.getFullYear(), now.getMonth(), 0, 12)],
@@ -456,25 +457,25 @@ function quickSpan(id) {
 }
 // periodOf: the period id stands for, a span shown as a tab as its days
 function periodOf(id) {
-  const r = usagePins.includes(id) && quickSpan(id);
+  const r = (id === "week" || usagePins.includes(id)) && quickSpan(id);
   periodPin = r ? id : "";
   return (periodPinned = r ? r.from + ".." + r.to : id);
 }
 // pinNow: a span shown as a tab read again has its days counted again,
 // a day or a month having turned over since
 function pinNow() {
-  if (!pinOn() || !usagePins.includes(periodPin)) return;
+  if (!pinOn()) return;
   const p = periodOf(periodPin);
   if (p !== period) { period = p; ledDay = ""; ledOffset = 0; }
 }
-if (usagePins.includes(period)) period = periodOf(period);
+if (period === "week" || usagePins.includes(period)) period = periodOf(period);
 // openPins: which of the Custom menu's spans are tabs too. Pinning the
 // span the page is on lights its tab.
 function openPins(anchor) {
   openProtoMenu(anchor, QUICKS.map(([v, name]) => ({ v, name, note: "" })), [...usagePins], (ids) => {
     usagePins = ids;
     try { localStorage.setItem("magpie.usagePins", JSON.stringify(ids)); } catch {}
-    if (!ids.includes(periodPin)) periodPin = "";
+    if (periodPin !== "week" && !ids.includes(periodPin)) periodPin = "";
     const hit = !pinOn() && ids.find((id) => { const r = quickSpan(id); return period === r.from + ".." + r.to; });
     if (hit) {
       periodOf(hit);
@@ -3149,14 +3150,33 @@ function ledDetail(r) {
     add("Status", r.canceled ? `${r.status} · ${t("canceled")}` : r.status ? String(r.status) : r.source === "log" ? t("Succeeded") : "");
   }
   if (Number.isFinite(r.ms) && r.ms > 0) add("Duration", (r.source === "log" ? "≈" : "") + ledTook(r.ms));
-  // the way it was routed, the one link to Routing a request has
-  // (with the Routing page switched off there is nowhere to see it)
-  if (r.route_id && !featuresOff.has("routing")) {
-    const go = el("button", "text led-route-link", t("View routing"));
-    go.onclick = (e) => { e.stopPropagation(); window.openRoute(r.route_id, r.t).catch((err) => status(err.message, "err")); };
-    const dd = el("dd");
-    dd.append(go);
+  // Only the local gateway can resolve its own route IDs. Show recorded
+  // attempts in order, without exposing key IDs, account names or raw errors.
+  if (r.route_id && !r.computer && !featuresOff.has("routing") && window.routeOf) {
+    const details = el("details", "task-details");
+    details.append(el("summary", "", t("View routing")));
+    const dd = el("dd", "led-route-history");
+    dd.append(details);
     dl.append(el("dt", "", t("Routing")), dd);
+    details.ontoggle = async () => {
+      if (!details.open) return;
+      details.ontoggle = null;
+      const route = await window.routeOf(r.route_id, r.t);
+      if (!route?.tries?.length) {
+        details.append(el("span", "", t("Routing history unavailable")));
+        return;
+      }
+      const list = el("ol");
+      for (const tr of route.tries) {
+        const seat = route.order?.find((x) => x.id === tr.id);
+        const provider = seat?.name || seat?.provider || route.provider;
+        const failed = tr.fail || tr.status >= 400;
+        const parts = [provider, tr.model || route.model,
+          tr.status, failed && routeFailure(tr.fail, tr.rest), tr.ms > 0 && ledTook(tr.ms)];
+        list.append(el("li", failed ? "bad" : "", parts.filter(Boolean).join(" · ") || "—"));
+      }
+      details.append(list);
+    };
   }
   if (r.computerName) add("Computer", r.computerName);
   // the client's own name, for one the user counts as an agent (#1958)
@@ -3739,6 +3759,7 @@ function renderLedgerDash(l) {
   if (dash.hidden) return;
   drawLedSpeed(l);
   drawLedTools(l);
+  $("#ledMore").hidden = $("#ledSpeed").hidden && $("#ledTools").hidden;
   ledUpLast = l;
   drawLedUp(l);
   const total = allTokens(l);

@@ -1121,11 +1121,6 @@ body.window .row.agent .ag-cli:has(> .ag-ompold) { display: contents; }
 .ag-log { flex: 1 1 auto; width: 0; min-width: 0; max-width: 360px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: var(--line-clip, hidden); text-overflow: ellipsis; cursor: default; }
 body.window .row.agent .who .ag-cli:has(> .ag-log) { flex-grow: 1; }
 @container (max-width: 250px) { body.window .row.agent .ag-log { display: none; } }
-/* Update all (#727): a line above the list once two or more agents' CLIs
-   are behind, its pill like a row's */
-.ag-updates { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; min-height: 22px; font-size: 12.5px; color: var(--fg-2); }
-.ag-updates-say { flex: 1 1 auto; min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; }
-.ag-updates.failed .ag-updates-say { color: var(--red); }
 /* the agents not on this machine (#727), under the list: a heading that
    opens their install commands, each to copy */
 .ag-install { flex: none; margin-top: 12px; }
@@ -2629,7 +2624,7 @@ body.panel .view { padding-top: var(--ring-room); padding-bottom: 12px; }
 .ptabs button { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 3px; height: 26px; border-radius: 7px; font-size: 12px; color: var(--muted); transition: color .15s, background-color .15s; }
 .ptabs button:hover:not(.on) { color: var(--fg-2); }
 .ptabs button.on { color: var(--mark); font-weight: calc(550 + var(--ui-shift, 0)); }
-.ptabs button[hidden], .ptabs button.uf-off { display: none; }
+.ptabs button[hidden] { display: none; }
 .ptabs em { font-style: normal; font-weight: calc(400 + var(--ui-shift, 0)); color: var(--faint); font-variant-numeric: tabular-nums; }
 body.panel[data-ptab="usage"] :is(#agents, #panelRouting, #panelUsage),
 body.panel[data-ptab="stats"] :is(#agents, #panelRouting, #panelQuota),
@@ -6900,63 +6895,9 @@ body.window .row.agent.gone > .ag-conn { margin-left: auto; }
 
 /* 「接入」 in the window: a row says whether the agent goes through magpie —
    a line under its name, a link that opens it, its switch */
-.ag-lead { margin: 0 2px 12px; font-size: 12.5px; color: var(--fg-2); }
 /* a magpie of another version serving the gateway (plugins/gateway gatewaySkewLine) */
 .gw-skew { margin: 0 0 12px; }
 .gw-skew .gw-skew-err { color: var(--fg-2); }
-.ag-lead b { font-weight: calc(600 + var(--ui-shift, 0)); color: var(--fg); }
-.ag-lead.welcome { margin: 0 0 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-.ag-lead .ag-lead-h { display: block; font-size: 14px; margin-bottom: 4px; }
-.ag-lead p { margin: 0; line-height: 1.55; color: var(--muted); }
-.ag-lead .text.primary { margin-top: 12px; }
-/* Get started (wangye1644294 on X): a new user's steps, in the lead's
-   place, as a grouped list on a card, each step's number turning into a
-   tick as it is done; nothing striped, the tick is the state */
-.ag-lead.guiding { margin: 0 0 12px; }
-.guide { padding: 14px 16px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-.guide-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.guide-h { font-size: 14px; }
-.guide-n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.guide-x { margin-left: auto; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 11px; color: var(--muted); }
-.guide-x:hover { background: var(--pill); color: var(--fg); }
-.guide-x:focus-visible, .guide-agent:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
-.guide-steps { list-style: none; }
-.guide-step { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; }
-.guide-step + .guide-step { border-top: 1px solid var(--line-2); }
-.guide-tick { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 0; border-radius: 10px; border: 1.5px solid var(--faint); color: var(--muted); font-size: 11px; font-weight: calc(600 + var(--ui-shift, 0)); font-variant-numeric: tabular-nums; }
-.guide-step.done .guide-tick { border-color: var(--green); background: var(--green); color: var(--card); }
-.guide-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; line-height: 1.45; }
-.ag-lead .guide-title { font-weight: calc(550 + var(--ui-shift, 0)); }
-.guide-step.done .guide-title { color: var(--fg-2); }
-.guide-say { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.guide-step.optional:not(.done) .guide-title { color: var(--fg-2); }
-.ag-lead .guide .text.primary { margin-top: 5px; }
-.guide-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.guide-acts .text { margin-top: 5px; }
-.guide-agents { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
-.guide-agent { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 10px 0 7px; border: 1px solid var(--line); border-radius: 13px; background: var(--card); color: var(--fg); font-size: 12px; cursor: pointer; transition: background .12s, border-color .12s; }
-.guide-agent > span:last-child { overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.guide-agent .ic { width: 15px; height: 15px; flex: none; }
-.guide-agent:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
-.guide-agent:disabled { cursor: default; color: var(--muted); }
-.guide-agent:disabled .ic { opacity: .55; }
-.guide-agent.busy { color: var(--fg); }
-.guide-more { color: var(--muted); font-size: 12px; }
-.guide-gw { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
-.guide-gw-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 100%; padding: 6px 8px 6px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); }
-.guide-gw-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.guide-gw-k { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.guide-gw-v { min-width: 0; font-family: var(--code-font, var(--code)); font-size: 11.5px; color: var(--fg); overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
-:where(html[data-fonts]) .guide-gw-v { font-style: var(--code-style, inherit); font-weight: var(--code-weight, inherit); font-stretch: var(--code-stretch, 100%); }
-.guide-gw-key { flex: none; overflow: visible; }
-.guide-gw-note { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
-.guide-gw-row .copy { width: 20px; height: 20px; }
-.guide-gw .guide-acts .text { margin-top: 0; }
-body.panel .guide { padding: 10px 12px 4px; border-radius: 10px; }
-body.panel .guide-step { gap: 10px; padding: 8px 0; }
-body.panel .guide-gw-box { gap: 4px 10px; padding: 5px 7px 5px 8px; }
-/* no tab is fit()'s measure, every section shown */
-body.panel[data-ptab]:not([data-ptab="agents"]) #agentsLead { display: none; }
 /* the first line keeps its place opened: a line of its own height, the
    row not centring what it holds; no gap between its lines, which the
    opened part couldn't fold away: it starts where the shut row ended */
@@ -7436,3 +7377,30 @@ html:not(.omarchy) body.linux .lib-subbar { background: var(--card-2); }
 
 /* a session's label, on its own page and in Usage's Sessions */
 .sm-label { display: inline-block; max-width: 160px; padding: 0 6px; border-radius: 4px; background: var(--pill); color: var(--fg-2); font-size: 10.5px; line-height: 16px; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+/* Entry points shared by the assistant list and model accounts. */
+.task-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 12px; }
+.task-tools .text { padding: 6px 10px; color: var(--fg-2); background: var(--pill); }
+.task-tools .text:hover { color: var(--fg); background: var(--pill-hover); }
+.task-tools .text.primary { color: var(--accent-fg); background: var(--accent); }
+.task-tools .text.primary:hover { filter: brightness(.94); }
+.task-setting .task-open { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.task-setting .task-open:hover { background: var(--pill); }
+.profile-more { padding: 10px 2px; color: var(--muted); font-size: 12px; }
+.profile-more summary { cursor: pointer; }
+.profile-more .profiles > .label { display: none; }
+.source-kind { margin: 0 0 10px; max-width: 100%; flex-wrap: wrap; }
+.task-details > summary { cursor: pointer; color: var(--ctl-fg); font-size: 12px; padding: 5px 0; }
+.task-details > summary:hover { color: var(--accent); }
+.led-route-history ol { padding-inline-start: 20px; margin: 2px 0; white-space: normal; overflow-wrap: anywhere; }
+.use.link-agent { color: var(--ctl-fg); background: var(--pill); font-size: 14px; }
+/* A narrow native window has no bottom tab bar. Keep all four
+   destinations in reach and their text available to screen readers. */
+body.window:not(.side-nav) .top.packed #nav > button[data-view] { padding-inline: 7px; }
+body.window:not(.side-nav) .top.packed #nav > button[data-view] > .nav-ic { display: block; }
+body.window:not(.side-nav) .top.packed #nav > button[data-view]:has(> .nav-ic) > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.task-options:not(:has(.row:not([hidden]))) { display: none; }
+.task-setting .task-open > span:last-child { flex: none; color: var(--muted); font-size: 18px; }
+.task-setting .task-open > .who { flex: 1; min-width: 0; }

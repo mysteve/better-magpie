@@ -87,11 +87,6 @@ const gatewayHides = (v) => gatewayMode && gatewayWhy !== "no-agents" && GATEWAY
 // boot.js says which before paint, applyFeatures after. data-feature-off is
 // there only while off: where a page says what went (bigbenniu).
 let featuresOff = new Set(window.bootPrefs?.featuresOff || []);
-// What the user does with magpie (usefor.go): the pages their picks leave
-// out of the window and the panel's tabs, by the server's word (boot.js,
-// then /api/settings); usefor.js redraws on a change, and draws the rest
-let useForOff = new Set(window.bootPrefs?.useForHidden || []);
-const USEFOR_TABS = { stats: "usage", routing: "routing" };
 const featureSel = () => [...featuresOff].map((id) => `[data-feature~="${id}"]`).join(",");
 const featureHides = (n) => { const sel = featureSel(); return !!sel && !!n?.closest(sel); };
 function featureStyle() {
@@ -155,6 +150,13 @@ let providerDiscovery = []; // only opaque fingerprints and app names, never cre
 let discoveryAt = 0, discoveryRun = 0, discoveryPending = false;
 let discoveryIgnored = new Set(kept("discoveryIgnored", []));
 const modelFavorites = new Set(kept("modelFavorites", []));
+const recentModels = kept("recentModels", {});
+function rememberModel(id, opt) {
+  if (!opt?.ref || !recentModels || typeof recentModels !== "object") return;
+  const recent = Array.isArray(recentModels[id]) ? recentModels[id] : [];
+  recentModels[id] = [opt.ref, ...recent.filter((key) => key !== opt.ref)].slice(0, 5);
+  keep("recentModels", recentModels);
+}
 // A model through magpie is starred as its catalog id, which is the same in
 // every agent; the agent's own models by their value. Stars kept by value
 // before still count.
@@ -993,7 +995,6 @@ function renderAgents() {
 
   if (!found) agentsManageButton(list);
   confirmAsk?.refreshAgents?.();
-  paintUpdateAll();
   paintInstalls();
   renderProfiles();
   if (view === "agents") remoteAgentsAt(list);
@@ -1970,190 +1971,39 @@ function agentsBox() {
   if (!q.hidden && !self.agentsFound) import("./agentsearch.js").catch(() => {});
 }
 
-// agentsLead: above the window's list, what 「接入」 does, said once
+// Shortcuts stay out of the tray panel.
 function agentsLead(list) {
+  if (mode === "panel") return;
   let lead = $("#agentsLead");
   if (!lead) {
-    lead = el("div", "ag-lead");
+    lead = el("div", "task-tools");
     lead.id = "agentsLead";
     ($("#agNone") || list).before(lead);
   }
-  lead.replaceChildren();
-  // a new user's first view: the Get started card in the welcome's place,
-  // in the panel as in the window
-  const g = guideShown();
-  lead.classList.toggle("guiding", !!g);
-  if (g) {
-    lead.hidden = false;
-    lead.classList.remove("welcome");
-    lead.append(guideCard(g));
-    return;
-  }
-  const kinds = mode === "panel" ? [] : state.agents.map(connectKind);
-  // the switch is explained once, before any agent is on: after that each
-  // row's own switch says it (keshen754041 on X)
-  lead.hidden = !kinds.some((k) => k === "ok" || k === "empty") || state.agents.some((a) => a.wired);
-  if (lead.hidden) return;
-  lead.classList.add("welcome");
-  lead.append(el("b", "ag-lead-h", t("Let your agents use the models you set up in magpie")));
-  lead.append(el("p", "", t("Switch an agent on and your models show up as the magpie provider in its own model list, to change in the agent. Or pick a model right here: the agent is connected and starts on it. Switch it off and it goes back to how it was.")));
-  if (!anyMagpieModels()) {
-    const add = el("button", "text primary", t("Add a provider"));
-    add.type = "button";
-    add.onclick = () => addProviderFromAgents();
-    lead.append(add);
-  }
+  const add = el("button", "text primary", t("Add a model source"));
+  add.type = "button";
+  add.onclick = addProviderFromAgents;
+  const resources = el("button", "text", t("Import resources"));
+  resources.type = "button";
+  resources.dataset.feature = "library";
+  resources.setAttribute("aria-haspopup", "menu");
+  resources.onclick = (e) => {
+    e.stopPropagation();
+    openProtoMenu(resources, [{ v: "skills", name: "Skills" }, { v: "mcp", name: "MCP servers" }, { v: "instructions", name: "Instructions" }], "", async (id) => {
+      jumpFrom("library");
+      if (await show("library")) magpie.call("library", "resource", id);
+    }, "Import resources");
+  };
+  const requests = el("button", "text", t("Check requests"));
+  requests.type = "button";
+  requests.dataset.taskPage = "usage";
+  requests.dataset.feature = "usage";
+  requests.dataset.requests = "";
+  lead.replaceChildren(add, resources, requests);
 }
-
-// ---------- Get started (wangye1644294 on X): three steps, each ticked from what is so ----------
-
-const GUIDE_X = "M4.5 4.5l7 7M11.5 4.5l-7 7";
-const GUIDE_CHIPS = 6; // agents named on the card; the rest are in the list under it
-// guideGroups: /api/groups as the card last read it, and for which served
-// count, read again when the models change or a group is added
-let guideGroups = null, guideGroupsFor = null, guideGroupsBusy = false;
-let guideBusy = ""; // what the card is doing: "hide", "template", an agent's id
-
-// guideShown: the steps' state when the card is to be shown, else null
-function guideShown() {
-  if (gatewayMode || !state || state.settings?.guideHidden) return null;
-  const source = (state.served || 0) > 0 || anyMagpieModels();
-  const agent = state.agents.some((a) => a.wired);
-  if (source && agent) return null;
-  const own = guideGroups?.groups?.filter((x) => !x.auto) || [];
-  return { source, agent, routing: own.length > 0, own };
-}
-
-function guideStep(n, done, title, say) {
-  const li = el("li", "guide-step" + (done ? " done" : ""));
-  const tick = el("span", "guide-tick");
-  tick.setAttribute("aria-hidden", "true");
-  if (done) tick.append(svg(CHECK, 12, 2));
-  else tick.textContent = String(n);
-  const body = el("div", "guide-body");
-  const h = el("b", "guide-title", title);
-  body.append(h);
-  if (say) body.append(el("span", "guide-say", say));
-  li.append(tick, body);
-  li.setAttribute("aria-label", (done ? t("Done") + ": " : "") + title);
-  return { li, body };
-}
-
-function guideCard(g) {
-  const card = el("section", "guide");
-  card.setAttribute("aria-label", t("Get started"));
-  const head = el("div", "guide-head");
-  const steps = [g.source, g.agent];
-  head.append(el("b", "guide-h", t("Get started")), el("span", "guide-n", t("{n} of {m} done", { n: steps.filter(Boolean).length, m: steps.length })));
-  const x = el("button", "guide-x");
-  x.type = "button";
-  x.title = t("Hide Get started");
-  x.setAttribute("aria-label", x.title);
-  x.append(svg(GUIDE_X, 12, 1.6));
-  x.disabled = guideBusy === "hide";
-  x.onclick = (e) => { e.stopPropagation(); guideDo("hideGuide"); };
-  head.append(x);
-  card.append(head);
-  const list = el("ol", "guide-steps");
-
-  // 1: a model source; a subscription first when that is what the user
-  // came for (usefor.js)
-  const [title, say] = self.useForSource?.() || ["Add a model source", "A subscription you already pay for, a provider, or an API key"];
-  const one = guideStep(1, g.source, t(title), g.source ? t("{n} models ready to use", { n: state.served || 0 }) : t(say));
-  one.li.dataset.step = "source";
-  if (!g.source) {
-    const add = el("button", "text primary guide-go", t("Add a provider"));
-    add.type = "button";
-    add.onclick = (e) => {
-      e.stopPropagation();
-      if (mode === "window") addProviderFromAgents();
-      else api("window/main?view=providers", {}).catch(statusErr);
-    };
-    one.body.append(add);
-  }
-  list.append(one.li);
-
-  // 2: an agent, those found here named, each connected in a click
-  const found = state.agents.filter((a) => connectKind(a) === "ok" || connectKind(a) === "empty");
-  const two = guideStep(2, g.agent, t("Connect an agent"),
-    g.agent ? "" : found.length ? t("magpie found these on this computer. Click one to connect it:") : t("Install Claude Code, Codex, Gemini CLI, OpenCode… and magpie will list them here."));
-  two.li.dataset.step = "agent";
-  if (!g.agent && found.length) {
-    const chips = el("div", "guide-agents");
-    for (const a of found.slice(0, GUIDE_CHIPS)) {
-      const b = el("button", "guide-agent");
-      b.type = "button";
-      b.dataset.id = a.id;
-      b.append(icon(a.icon), el("span", "", a.name));
-      const ready = connectKind(a) === "ok";
-      b.disabled = !ready || !!guideBusy;
-      b.classList.toggle("busy", guideBusy === a.id);
-      b.title = ready ? t("Switch on and {agent}'s model list gets magpie's models", { agent: a.name }) : t("Add a key or a subscription first; then there are models to connect");
-      b.onclick = (e) => { e.stopPropagation(); guideDo("guideConnect", a, e); };
-      chips.append(b);
-    }
-    if (found.length > GUIDE_CHIPS) chips.append(el("span", "guide-more", t("+{n} more below", { n: found.length - GUIDE_CHIPS })));
-    two.body.append(chips);
-  }
-  if (!g.agent) magpie.call("gateway", "guide", two.body, found.length > 0);
-  list.append(two.li);
-
-  // 3, optional: a routing group of the user's own models, unless the
-  // picks left routing out; then the steps the picks add (usefor.js)
-  if (self.useForSteps?.(list, 3, true)) {
-    card.append(list);
-    return card;
-  }
-  const three = guideStep(3, g.routing, t("Set up routing (optional)"),
-    g.routing ? g.own.map((x) => x.name || x.id).join(", ") : t("A routing group sends each request to the right model, and to the next one when a model fails"));
-  three.li.dataset.step = "routing";
-  three.li.dataset.feature = "routing groups";
-  three.li.classList.add("optional");
-  if (!g.routing && g.source) {
-    guideLoadGroups();
-    const acts = el("div", "guide-acts");
-    const open = el("button", "text guide-open", t("Open routing groups"));
-    open.type = "button";
-    open.dataset.feature = "routing";
-    open.onclick = (e) => {
-      e.stopPropagation();
-      if (mode === "window") show("groups");
-      else api("window/main?view=groups", {}).catch(statusErr);
-    };
-    acts.append(open);
-    three.body.append(acts);
-    // a template to start from, by the groups read (guideback.js)
-    self.guideOffer?.(acts, three.body);
-  }
-  list.append(three.li);
-  self.useForSteps?.(list, 4);
-  card.append(list);
-  return card;
-}
-
-// guideLoadGroups reads the groups and templates for step 3, once for
-// each count of models served, and draws the card again with them and
-// the code that offers a template (guideback.js)
-function guideLoadGroups(again) {
-  const key = String(state.served || 0);
-  if (guideGroupsBusy || (!again && guideGroupsFor === key)) return;
-  guideGroupsBusy = true;
-  guideGroupsFor = key;
-  api("groups").then((gs) => { guideGroups = gs; return import("./guideback.js"); }).catch(() => { /* the step links to Routing still */ })
-    .finally(() => { guideGroupsBusy = false; if (view === "agents" || mode === "panel") guideRedraw(); });
-}
-
-// guideRedraw draws the lead again, and the panel to its height
-function guideRedraw() {
-  const list = $("#agents");
-  if (!list || !state) return;
-  agentsLead(list);
-  fit();
-}
-
-const guideDo = (f, ...a) => import("./guideback.js").then(() => window[f](...a), statusErr);
 
 async function addProviderFromAgents() {
+  jumpFrom("providers");
   if (!await show("providers")) return;
   // the list not read yet (the page's first opening): clicked before it is
   // in, the button drew a list of nothing and threw; read, an empty list
@@ -2796,7 +2646,6 @@ async function loadCLIs(again = 0) {
     for (const id of new Set([...Object.keys(was), ...Object.keys(next)])) {
       if (JSON.stringify(was[id]) !== JSON.stringify(next[id])) paintCLI(id);
     }
-    paintUpdateAll();
     // some were still being asked: they are ready in a moment
     if (r?.pending && again < 3) setTimeout(() => loadCLIs(again + 1), 4000);
   })();
@@ -2809,54 +2658,6 @@ const updateCLI = (...x) => import("./agentcli.js").then(() => updateCLINow(...x
 // askUninstall: the ask before an agent's CLI is uninstalled (agentcli.js)
 const askUninstall = (a) => import("./agentcli.js").then(() => askUninstallNow(a), statusErr);
 
-// ---------- Update all (#727) ----------
-// Two or more agents' CLIs behind: a line updates them all, one at a time
-// (parallel npm installs collide); it stays until the agents are read again.
-
-let cliAll = null; // { n, done, now, failed: [{ name, msg }], changed: ["Pi 1.0.9 → 1.1.0"] } once Update all is clicked
-
-const updatable = () => (state?.agents || []).filter((a) => cliInfo[a.id]?.update && !cliBusy.has(a.id));
-
-// fresh: the agents were read again, so a line with nothing to offer goes
-function paintUpdateAll(fresh = false) {
-  const list = $("#agents");
-  if (mode === "panel" || !list) return;
-  let bar = $("#agentsUpdates");
-  const ups = updatable();
-  const running = !!cliAll && cliAll.done < cliAll.n;
-  if (!running && ups.length < 2 && (fresh || !bar)) { bar?.remove(); return; }
-  if (!bar) {
-    bar = el("div", "ag-updates");
-    bar.id = "agentsUpdates";
-    bar.setAttribute("role", "status");
-    list.before(bar);
-  }
-  const say = el("span", "ag-updates-say");
-  const parts = [say];
-  bar.classList.toggle("failed", !running && !!cliAll?.failed.length);
-  // an Update all on, or how it went: agentsupdateall.js, which set cliAll
-  if (cliAll) updatingSay(say, parts, running);
-  else {
-    // what is behind now, the ones being updated by their own pill too
-    const behind = (state?.agents || []).filter((a) => cliInfo[a.id]?.update || cliBusy.has(a.id));
-    say.textContent = behind.length >= 2 ? t("{n} agents have updates: {names}", { n: behind.length, names: behind.map((a) => a.name).join(", ") })
-      : behind.length ? t("{agent} has an update", { agent: behind[0].name })
-      : t("Every agent is up to date");
-  }
-  if (!running && ups.length >= 2) {
-    const b = el("button", "ag-up ag-up-all");
-    b.type = "button";
-    b.title = ups.map((a) => `${a.name}: ${cliInfo[a.id].version} → ${cliInfo[a.id].latest}`).join("\n");
-    b.append(svg(CLI_UP, 11, 1.8), el("span", "", t("Update all")));
-    b.onclick = (e) => { e.stopPropagation(); updateAllCLIs(); };
-    parts.push(b);
-  }
-  bar.replaceChildren(...parts);
-}
-
-// Update all updates every agent behind in turn (updateAllNow, in
-// agentsupdateall.js, loaded when it is clicked)
-const updateAllCLIs = () => import("./agentsupdateall.js").then(() => updateAllNow(), statusErr);
 // the agents that called this gateway from other computers, after at
 // (remoteagents.js, #8318): the window's and a browser's, not the panel's,
 // asked while Agents is the page open (renderAgents, show)
@@ -2984,14 +2785,9 @@ function arrangeAgents() {
   // having nothing to connect, once any is set
   const counts = all.some(connectable) ? onMagpie : agentUsed;
   const anyUsed = all.some((a) => !hidden.has(a.id) && counts(a));
-  // a new user's first view is Get started alone: its second step names the
-  // agents found here, each connected in a click, and the whole list is
-  // folded under it until one is, a step at a time rather than every agent
-  // at once (Renzexi01 on X: 一进来就这么复杂)
-  const guiding = !anyUsed && !!guideShown();
   // what is set on it alone decides where one not hidden goes: pinned in view
   // by hand, one cleared stayed up among the set ones with nothing to say why
-  const inView = (a) => !guiding && !hidden.has(a.id) && (!anyUsed || agentUsed(a));
+  const inView = (a) => !hidden.has(a.id) && (!anyUsed || agentUsed(a));
   return { all, shown: all.filter(inView), folded: all.filter((a) => !inView(a)) };
 }
 
@@ -4586,8 +4382,6 @@ async function load(again) {
     redrawSuffix();
     redrawNoNames();
     // Update all's outcome stays until the agents are read again
-    if (cliAll && cliAll.done >= cliAll.n) cliAll = null;
-    paintUpdateAll(true);
     loadCLIs(); // after the rows, never holding them up
     loadInstalls();
     // the window back on Plugins: what's installed and its sign-ins read
@@ -4618,9 +4412,6 @@ async function load(again) {
   whatsNewOnce();
   recoveredOnce();
   netfsOnce();
-  // what the user does with magpie: picks changed in another window, the
-  // question, the pages left out (usefor.js)
-  if (!gatewayMode || useForOff.size) import("./usefor.js").then(() => self.useForLoad?.(again), () => {});
 }
 
 // recoveredOnce tells, once each, of a file of magpie's own a crash left
@@ -5448,6 +5239,27 @@ function filter(keep) {
   // (and a model several providers serve, found by its name, fastest
   // first: modelSpeeds, axuhere on X)
   if (q) scored.sort((a, b) => b.s - a.s || (pick.modelPicker ? speedRank(a.o) - speedRank(b.o) : 0) || a.i - b.i);
+  else if (pick.modelPicker || pick.field.key === "model") {
+    // Preserve section order and explicit reset entries. Only move models
+    // within their own source, never promote an unavailable option.
+    const recent = recentModels?.[pick.agent.id];
+    const rank = (o) => {
+      if (o.value === pick.field.value) return -1;
+      if (o.disabled || o.off) return 8;
+      if (isFavorite(o)) return 0;
+      const at = o.ref && Array.isArray(recent) ? recent.indexOf(o.ref) : -1;
+      return at >= 0 ? 1 + at : 7;
+    };
+    for (let i = 0; i < scored.length;) {
+      const first = scored[i].o;
+      const group = first.group;
+      let j = i + 1;
+      if (!first.reset) while (j < scored.length && !scored[j].o.reset && scored[j].o.group === group) j++;
+      const part = scored.slice(i, j).sort((a, b) => rank(a.o) - rank(b.o));
+      for (let k = i; k < j; k++) scored[k] = part[k - i];
+      i = j;
+    }
+  }
   pick.items = scored.map((x) => x.o);
   const typed = $("#q").value.trim();
   if (typed && pick.free && ["model", "small", "large", "executor", "planner", ...ROLE_MODELS].includes(pick.field.label) && !pick.items.some((o) => o.value === typed)) {
@@ -6060,7 +5872,11 @@ async function setPick(agent, field, value, opt) {
   // draws what the config really says; a refused pick puts the old one back.
   const was = field.value;
   if (agent.native) {
-    try { state = await api("set", { agent: agent.id, field: field.key, value }); renderAgents(); }
+    try {
+      state = await api("set", { agent: agent.id, field: field.key, value });
+      if (field.key === "model") rememberModel(agent.id, opt);
+      renderAgents();
+    }
     catch (err) {
       if (err.code === "runtime_unavailable" && err.offline === "stage") {
         const ed = el("div", "editor disconnect-ask");
@@ -6104,6 +5920,7 @@ async function setPick(agent, field, value, opt) {
     // a later pick is already on its way: its answer is the one to draw
     if (seq !== commit.seq) return;
     state = next;
+    if (field.key === "model") rememberModel(agent.id, opt);
     agentNotes.delete(agent.id); // what an earlier change said is past
     renderAgents();
     flash();
@@ -6759,7 +6576,6 @@ function findProviders() {
   none.hidden = !pvQuery || n > 0;
   none.textContent = none.hidden ? "" : t("No provider matches “{q}”", { q: q.value.trim() });
   self.pvGroupHeads?.();
-  self.findBelow?.();
 }
 {
   const q = $("#pvQ");
@@ -7310,7 +7126,7 @@ function renderAdd() {
     setRoom(view, 0);
   }
   sheet.hidden = !adding;
-  self.drawBelow?.(); // the catalog under the list, or none under the sheet
+  $("#modelTools").hidden = editing !== null || !!importing || !!importingApps || (adding && providers.providers.length > 0);
   // Duplicate and Add another open a new provider's editor with no sheet
   if (!adding) return editing && typeof editing === "object" ? renderEditor(null, editing.preset) : null;
   const head = el("div", "row-head");
@@ -7354,6 +7170,7 @@ function renderAdd() {
   sheet.append(tiles);
   // the catalog's sections and tiles are addcatalog.js's
   const drawTiles = () => self.drawCatalog?.(tiles, presetQuery);
+  self.catalogChoices?.(sheet, tiles, q, drawTiles);
   drawTiles();
   if (hadFocus && $("#modal").hidden) {
     (focusPick && sheet.querySelector(`[data-pick="${CSS.escape(focusPick)}"]`) || q).focus(NO_SCROLL);
@@ -7365,8 +7182,9 @@ function renderAdd() {
 // openPlugins: the Plugins tab, looking for q when there is one
 async function openPlugins(q) {
   if (mode !== "window") { api("window/main?view=plugins&q=" + encodeURIComponent(q || ""), {}).catch(() => {}); return; }
+  jumpFrom("plugins");
   if (!await show("plugins")) return;
-  window.pluginQuery?.(q || "");
+  window.pluginQuery?.(q || "", true);
 }
 
 // addFloat: a call into the add sheet's own script (addfloat.js), at once
@@ -15553,6 +15371,7 @@ function openAddSheet() {
   const view = $("#view-providers"), sheet = $("#addSheet");
   if (pvSel) self.endPicking?.();
   if (!adding) {
+    self.resetCatalog?.();
     pvListScroll = view.scrollTop;
     if (pvQuery && !$("#pvNone").hidden) presetQuery = $("#pvQ").value.trim();
   }
@@ -15568,9 +15387,7 @@ function openAddSheet() {
   const q = presetQuery ? sheet.querySelector(".find") : null;
   if (q) { q.focus(NO_SCROLL); q.select(); } else view.focus(NO_SCROLL);
 }
-// the button glides to the catalog under the list (addcatalog.js); the sheet
-// is for where none is there, and for the pages that bring the reader here
-$("#addProvider").onclick = (e) => self.toCatalog?.(e) || openAddSheet();
+$("#addProvider").onclick = openAddSheet;
 
 // closeAddSheet swaps back to the added providers list, restoring the saved
 // list scroll position and returning focus to Add provider.
@@ -16805,7 +16622,7 @@ function setPanelTab(tab) {
   // no usage to show, no tab for it (nor for profiles: they open from the
   // foot), nor for a page a built-in plugin switched off (Routing)
   const b = tabs.querySelector(`[data-ptab="${tab}"]`);
-  if (!b || b.hidden || featureHides(b) || useForOff.has(USEFOR_TABS[tab])) tab = "agents";
+  if (!b || b.hidden || featureHides(b)) tab = "agents";
   closeProfiles();
   if (tab !== "usage") panelPeek = "";
   panelTab = tab;
@@ -16948,7 +16765,6 @@ if (mode === "panel") {
   tabs.setAttribute("role", "tablist");
   for (const b of tabs.querySelectorAll("button")) {
     b.setAttribute("role", "tab");
-    b.classList.toggle("uf-off", useForOff.has(USEFOR_TABS[b.dataset.ptab]));
     // Allowances picked is the reader opening them (#1588)
     b.onclick = () => { setPanelTab(b.dataset.ptab); if (panelTab === "usage") quotasOpened(); };
   }
@@ -19095,7 +18911,6 @@ async function loadSettings(values) {
   // the state's copy too, which the other pages draw from (#1433)
   prefs = state.settings = s;
   applyFeatures(s.builtins);
-  setHold(import("./usefor.js").then(() => self.useForSet(s), () => {}));
   // the WebDAV setup can have been changed from outside the window (magpie
   // webdav at the terminal): the page's copy of it is dropped, so the page
   // is drawn from a fresh read. Coming back to the window is safe with a
@@ -19359,7 +19174,7 @@ function setPreload() {
   setHolds = [];
   let map = {};
   try { if (HTMLScriptElement.supports?.("importmap")) map = JSON.parse($('script[type="importmap"]')?.textContent || "{}").imports || {}; } catch {}
-  for (const n of "usefor appearance gatewaymodepref instancename navpages navorder guideback panelkey generalmore loginallow autoresetown acctfind currencyprefs timezone alerts agentcompact proxies pluginproxy githubtoken visionpref pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys updatesource ramuse clirow autobackup".split(" "))
+  for (const n of "appearance gatewaymodepref instancename navpages navorder panelkey generalmore loginallow autoresetown acctfind currencyprefs timezone alerts agentcompact proxies pluginproxy githubtoken visionpref pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys updatesource ramuse clirow autobackup".split(" "))
     document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", fetchPriority: "low", href: new URL(map[`./${n}.js`] || `./${n}.js`, location.href).href }));
 }
 async function setShow() {
@@ -21514,7 +21329,7 @@ function letStylesGo() {
   spareSheet.deleteRule(0);
   document.body.offsetWidth; // now: a page out of sight never draws
 }
-async function show(v) {
+async function show(v, target) {
   const jump = jumpNext;
   jumpNext = false;
   // a built-in page a plugin's page replaces (magpie.page.replaces) opens that
@@ -21545,6 +21360,9 @@ async function show(v) {
     magpie.call(view, "leave");
   }
   if (v !== view && !jump) backTo = null;
+  if (!backTo && taskParent[tabOf(v)]) {
+    backTo = { view: taskRoot(v), tab: { gateway: "network", masking: "privacy", plugins: "general" }[v] };
+  }
   // Plugins opened from another page: on Installed when an update waits, and
   // the opening counted for its partners (plugins.js pmOpen, provider.CountPage)
   if (v !== view && v === "plugins") window.pmOpen?.(pluginUpdates);
@@ -21553,7 +21371,7 @@ async function show(v) {
   renderBack();
   window.hideAccounts?.page();
   if (mode === "window") { try { localStorage.setItem("magpie.lastView", v); } catch { /* not kept */ } }
-  const title = pageName(v);
+  const title = v === "usage" ? "Usage & diagnostics" : pageName(v);
   $("#pageTitle").dataset.en = title;
   $("#pageTitle").textContent = t(title);
   if (mode === "window") {
@@ -21561,8 +21379,8 @@ async function show(v) {
     if (!sideNav()) slide($("#nav"), "nav");
     else navTopGo($("#nav").querySelector("button[data-view].on"), true);
   }
-  $("#prefs").classList.toggle("on", v === "settings");
-  if (v === "settings") $("#prefs").setAttribute("aria-current", "page"); else $("#prefs").removeAttribute("aria-current");
+  $("#prefs").classList.toggle("on", taskRoot(v) === "settings");
+  if (taskRoot(v) === "settings") $("#prefs").setAttribute("aria-current", "page"); else $("#prefs").removeAttribute("aria-current");
   navSubs();
   for (const id of ["agents", "providers", "plugins", "settings", ...magpie.pages()]) $("#view-" + id).hidden = v !== id;
   clearTimeout(stylesRest);
@@ -21576,7 +21394,7 @@ async function show(v) {
   closeAgentModels();
   if (v !== "providers" && editing !== null) cancelEdit(true);
   // a plugin's page loads what it shows; back once it has
-  magpie.call(v, "open")?.then?.(back);
+  magpie.call(v, "open", target)?.then?.(back);
   if (v === "providers" && providersBehind) renderProviders();
   if (v === "providers" || rtView(v) || providersPage(v)) loadProviders().then(back, statusErr);
   // Routing's accounts' windows as Usage read them (#1833), never an asked read
@@ -21645,13 +21463,29 @@ function offView(v) {
   return gatewayMode || gone("agents") ? "providers" : "agents";
 }
 // a list the sidebar keeps: the pages hidden (navpages.js), the lists folded (navicons.js navFold)
-const navList = (k) => { try { return JSON.parse(localStorage.getItem("magpie.nav" + k) || "[]"); } catch { return []; } };
-const navMine = () => navList("Hidden");
+const navList = (k) => { try { const ids = JSON.parse(localStorage.getItem("magpie.nav" + k) || "[]"); return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : []; } catch { return []; } };
+// A secondary page still has its own URL, capability check and lifecycle.
+const taskParent = { groups: "providers", routing: "usage", gateway: "settings", masking: "settings", plugins: "settings" };
+function taskRoot(v) {
+  const tab = tabOf(v);
+  const parent = taskParent[tab];
+  if (parent === "usage" && featuresOff.has("usage")) return "providers";
+  return parent || tab;
+}
+const navMine = () => navList("Hidden").filter((id) => !taskParent[id]);
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-task-page]");
+  if (!b || b.disabled || featureHides(b)) return;
+  const to = b.dataset.taskPage;
+  jumpFrom(to);
+  if (!await show(to, b.hasAttribute("data-requests") ? "requests" : undefined) || view !== to) return;
+  if (to === "plugins" && b.closest("#modelTools")) window.pluginQuery?.("", true);
+});
 function navHides() {
   if (mode !== "window") return;
   // the reader's own order (navorder.js), imported only once there is one
   window.navArrange ? navArrange() : navList("Order").length && import("./navorder.js").then(navHides, () => {});
-  for (const b of $("#nav").querySelectorAll("button[data-view]")) b.hidden = gatewayHides(b.dataset.view) || featureHides(b) || navMine().includes(b.dataset.view) || useForOff.has(b.dataset.view);
+  for (const b of $("#nav").querySelectorAll("button[data-view]")) b.hidden = b.hasAttribute("data-secondary") || gatewayHides(b.dataset.view) || featureHides(b) || navMine().includes(b.dataset.view);
   // the header is fitted to the tabs left, which may have room in the middle
   // again (煮酒 on Discord), and the thumb goes where the page's tab now is
   if (!sideNav()) { fitTop(); slide($("#nav"), "nav"); }
@@ -21661,8 +21495,6 @@ function applyFeatures(list) {
   for (const f of list) if (f.schema) magpie.configure(f.id, f.config);
   const off = new Set(list.filter((f) => !f.on).map((f) => f.id));
   if (off.size === featuresOff.size && [...off].every((id) => featuresOff.has(id))) return;
-  // the pages of what comes on (usefor.js)
-  self.useForCame?.(list);
   featuresOff = off;
   featureStyle();
   if (mode === "panel" && panelTab !== "agents") setPanelTab(panelTab); // its tab may be gone
@@ -21783,7 +21615,7 @@ function jumpFrom(to) {
   jumpNext = true;
 }
 function pageName(v) {
-  return magpie.page(v)?.title ?? ({ agents: "Agents", providers: "Providers", plugins: "Plugins", settings: "Settings" })[v];
+  return magpie.page(v)?.title ?? ({ agents: "Coding assistants", providers: "Models & accounts", plugins: "Plugins", settings: "Settings" })[v];
 }
 function renderBack() {
   const b = $("#navBack"), on = !!backTo && backTo.view !== view;
@@ -22026,6 +21858,10 @@ function fitTop() {
   c.remove(...steps);
   let i = 0;
   while (i < 6 && !((i > 3 || middle) && fits())) c.add(steps[i++]);
+  for (const b of nav.querySelectorAll(":scope > button[data-view]:not([data-plugin-page])")) {
+    if (c.contains("packed")) b.title = b.textContent.trim();
+    else b.removeAttribute("title");
+  }
 }
 const topFit = new ResizeObserver(fitTop);
 for (const e of [".top", ".brand", ".actions"]) topFit.observe($(e));
@@ -22039,8 +21875,7 @@ function tabOf(v) { return magpie.page(v)?.under || v; }
 // the shown page's tab; in the header's row, which has no room for theirs
 // (app.css), Routing's for its groups and Library's for Artifacts
 function markNav(v) {
-  v = tabOf(v);
-  const tab = sideNav() ? v : { groups: "routing" }[v] || v;
+  const tab = taskRoot(v);
   for (const b of $("#nav").querySelectorAll("button[data-view]")) {
     const on = b.dataset.view === tab;
     b.classList.toggle("on", on);
@@ -22223,7 +22058,8 @@ function navSubs() {
   }
   const side = sideNav();
   const items = side ? navSubItems(view) : [];
-  const at = view === "settings" ? $("#prefs") : nav.querySelector(`button[data-view="${view}"]`);
+  const root = taskRoot(view);
+  const at = root === "settings" ? $("#prefs") : nav.querySelector(`button[data-view="${root}"]`);
   // the open page's row folds its list (navicons.js navFold), and says so
   const folds = side && at && items.length > 1, shut = folds && navList("Folded").includes(view);
   const sig = [side, view, locale, pluginUpdates, shut, pvSub()?.name, ...items.map((b) => b.textContent.trim() + (b.classList.contains("on") ? "*" : ""))].join("|");
@@ -22457,16 +22293,22 @@ function renderCrumb(items) {
   if (view === "settings") parts.push($("#prefs .side-l").textContent);
   else {
     const b = $(`#nav button[data-view="${tabOf(view)}"]`);
+    const root = taskRoot(view);
+    if (root !== tabOf(view)) {
+      up = 0;
+      to = root;
+      parts.push(root === "settings" ? t("Settings") : t(pageName(root)));
+    }
     let gl = b?.previousElementSibling;
     while (gl && !gl.matches(".nav-gl")) gl = gl.previousElementSibling;
-    if (gl) parts.push(gl.textContent);
+    if (gl && up < 0) parts.push(gl.textContent);
     // a page under another's tab follows it (Routing groups / Group
     // gallery), and the tab's part goes back to it, as the page's own back
     // does: scrolled down, that is gone (chen on Discord)
     if (b && b.dataset.view !== view) up = parts.length, to = b.dataset.view;
     // a plugin's page's tab has its own title, not one translated here
     if (b) parts.push((b.querySelector(":scope > span[data-t]") || b.querySelector(":scope > span"))?.textContent || "");
-    if (up >= 0) parts.push(t(pageName(view)));
+    if (b && b.dataset.view !== view) parts.push(t(pageName(view)));
     const sub = up < 0 && pvSub();
     if (sub) up = parts.length - 1, back = sub.back, parts.push(sub.name);
   }

@@ -16,14 +16,12 @@ window.updateCLINow = async function (a, btn, quiet = false) {
   cliBusy.add(a.id);
   if (btn) paintCLIButton(btn, cliInfo[a.id] || {}, true); // in place: what was clicked stays
   else paintCLI(a.id);
-  paintUpdateAll();
   delete cliFails[a.id];
   const command = cliInfo[a.id]?.command;
   watchRuns();
   try {
     const c = await api("agents/cli/" + encodeURIComponent(a.id), {});
     cliInfo[a.id] = c;
-    if (cliAll && quiet) cliAll.changed.push(versionChange(a.name, from, c.version));
     if (!quiet) status(from && from !== c.version ? t("{agent} updated: {from} → {v}", { agent: a.name, from, v: c.version })
       : t("{agent} updated to {v}", { agent: a.name, v: c.version }), "ok");
     return "";
@@ -37,7 +35,6 @@ window.updateCLINow = async function (a, btn, quiet = false) {
   } finally {
     cliBusy.delete(a.id);
     paintCLI(a.id);
-    paintUpdateAll();
   }
 };
 

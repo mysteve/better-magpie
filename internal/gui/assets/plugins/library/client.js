@@ -31,7 +31,7 @@ magpie.plugin("library", (ctx) => {
   let tab = "instructions";
   let shown = "";        // the tab the page last drew, which fades in only when it changes
   let fits = [];         // textareas to fit before the page is painted
-  let tabPicked = false; // the reader picked the tab, here or before: with no agent the page opens on MCP otherwise
+  let tabPicked = false; // the reader picked the tab, here or before: with no agent the page opens on instructions otherwise
   try { const was = localStorage.getItem("magpie.libTab"); if (was) { tab = was; tabPicked = true; } } catch {}
   const texts = {};      // set → its shared instructions as typed, while not saved
   let openSet = null;    // the set of instructions opened to edit
@@ -1624,7 +1624,7 @@ magpie.plugin("library", (ctx) => {
     shown = "";
     // on the tab render will open (it opens on MCP with no agent), which
     // isn't kept: the library may have an agent now
-    let on = tabsAgentless() && (!tabPicked || !AGENTLESS_TABS.includes(tab)) ? "mcp" : "";
+    let on = tabsAgentless() && (!tabPicked || !AGENTLESS_TABS.includes(tab)) ? "instructions" : "";
     if (!on) { shownTab(); on = tab; }
     page.append(libHead(null, on), skeleton(on));
   }
@@ -1810,12 +1810,15 @@ magpie.plugin("library", (ctx) => {
   // while it loads) the tabs have no counts and the folder waits
   // the one drawn last is the one watched for its height (headRoom, #8669)
   let heldHead;
+  const sharedTabs = new Set(["instructions", "skills", "mcp"]);
+  const mainTabs = (entries, on) => entries.filter(([id]) => sharedTabs.has(id) || id === on);
   function libHead(counts, on = tab) {
     const head = el("div", "lib-head");
     if (heldHead) headRoom.unobserve(heldHead);
     headRoom.observe(heldHead = head);
     const n = (k) => (counts?.[k] ? " · " + counts[k] : "");
-    const tabs = segs(shownTabs(n), on, openTab);
+    const entries = shownTabs(n);
+    const tabs = segs(mainTabs(entries, on), on, openTab);
     tabs.classList.add("lib-tabs");
     tabs.oncontextmenu = tabMenu;
     head.append(tabs);
@@ -1847,6 +1850,12 @@ magpie.plugin("library", (ctx) => {
     back.setAttribute("aria-label", t("Backups"));
     if (lib) back.title = t("magpie keeps a copy of every file before it writes it.") + "\n" + tilde(lib.backups);
     else back.disabled = true;
+    const extra = entries.filter(([id]) => !sharedTabs.has(id));
+    if (extra.length) {
+      const pick = menuButton(t("Extensions"), "task-extensions", () =>
+        openProtoMenu(pick, extra.map(([v, name]) => ({ v, name, literalName: true, note: "" })), on, openTab, "Extensions"));
+      acts.append(pick);
+    }
     acts.append(more, back);
     head.append(acts);
     return head;
@@ -1873,7 +1882,7 @@ magpie.plugin("library", (ctx) => {
     fits = [];
     // with no agent to write to, the tabs a Remote magpie's client takes
     // from; the tab the reader last picked is kept for when there is one
-    if (agentless() && (!tabPicked || !AGENTLESS_TABS.includes(tab))) tab = "mcp";
+    if (agentless() && !AGENTLESS_TABS.includes(tab)) tab = "instructions";
     // Pi's tab only while a Pi is here; the pick is kept for when one is
     else if (tab === "pi" && !hasPi()) tab = "instructions";
     else if (tab === "omp" && !hasOmp()) tab = "instructions";
@@ -4102,8 +4111,8 @@ magpie.plugin("library", (ctx) => {
   // when it has.
   const PARTS = { mcp: ["router", "servers", "found", "discover"], skills: ["router", "library", "found", "discover"] };
   const PART_KEY = { mcp: "magpie.mcpPart", skills: "magpie.skillPart" };
-  const partOf = { mcp: "router", skills: "router" };
-  for (const k in PARTS) try { const p = localStorage.getItem(PART_KEY[k]); if (PARTS[k].includes(p)) partOf[k] = p; } catch {}
+  const partOf = { mcp: "servers", skills: "library" };
+  for (const k in PARTS) try { const p = localStorage.getItem(PART_KEY[k]); if (PARTS[k].includes(p) && p !== "discover") partOf[k] = p; } catch {}
   function openPart(of, k) {
     if (!PARTS[of]?.includes(k)) return;
     partOf[of] = k;
@@ -4209,9 +4218,10 @@ magpie.plugin("library", (ctx) => {
     const native = nativeSection("mcp");
     const nativeN = native.reduce((n, b) => n + b.querySelectorAll(".lib-native").length, 0);
     const count = partCount;
-    const parts = [["router", t("MCP router")], ["servers", t("In the library") + count(lib.servers.length)]];
+    const parts = [["servers", t("In the library") + count(lib.servers.length)]];
     if (found.length || native.length) parts.push(["found", t("In your agents") + count(found.length + nativeN)]);
     parts.push(["discover", t("Discover")]);
+    parts.push(["router", t("Advanced")]);
     const part = partsBar(body, "mcp", parts, "servers");
     // an agent's file magpie couldn't read is said on every part
     body.append(mcpFileProblems());
@@ -9422,9 +9432,10 @@ magpie.plugin("library", (ctx) => {
     const native = agentless() ? [] : nativeSection("skill");
     const nativeN = native.reduce((n, b) => n + b.querySelectorAll(".lib-native").length, 0);
     const found = agentless() ? [] : foundShown(), same = agentless() ? [] : sameShown();
-    const parts = [["router", t("Skill router")], ["library", t("In the library") + partCount(lib.skills.length)]];
+    const parts = [["library", t("In the library") + partCount(lib.skills.length)]];
     if (!agentless() && (lib.partial || found.length || same.length || native.length)) parts.push(["found", t("In your agents") + partCount(found.length + same.length + nativeN)]);
     parts.push(["discover", t("Discover")]);
+    parts.push(["router", t("Advanced")]);
     const part = partsBar(body, "skills", parts, "library");
     if (part !== "library") skillRoute = "";
     if (part === "router") {
@@ -15775,7 +15786,13 @@ magpie.plugin("library", (ctx) => {
     },
     // the tabs it shows, [id, name], for the phone's More before the page
     // has drawn them (phonetabs.js)
-    tabs: () => shownTabs(),
+    tabs: () => mainTabs(shownTabs(), tab),
+    resource: (id) => {
+      if (!sharedTabs.has(id)) return;
+      askedTab = id;
+      if (id === "skills" || id === "mcp") partOf[id] = "discover";
+      openTab(id);
+    },
     relang: () => load(),
     // one of the market's servers up close, from another page (Settings ›
     // Images' Magpie Image, #2091, Magpie Image Recognition, and Settings ›

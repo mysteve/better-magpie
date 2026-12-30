@@ -56,7 +56,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       await prefs.click();
       await open(page).first().waitFor();
-      assert.equal(await open(page).count(), 8, "Settings' tabs are listed");
+      assert.equal(await open(page).count(), await page.locator("#view-settings [data-set]:not([hidden])").count(), "Settings' tabs are listed");
       // the list is drawn first and again with its chevron once navicons.js
       // is in (app.js navSubs), so the chevron is waited for, not read at once
       await chev.waitFor({ timeout: 10000 }).catch(() => {});
@@ -84,7 +84,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // and again unfolds it
       await prefs.click();
       await open(page).first().waitFor();
-      assert.equal(await open(page).count(), 8);
+      assert.equal(await open(page).count(), await page.locator("#view-settings [data-set]:not([hidden])").count());
       assert.equal(await prefs.getAttribute("aria-expanded"), "true");
 
       // folded, away and back: it stays folded, its chevron there to open it

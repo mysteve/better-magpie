@@ -76,6 +76,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, calls));
         await page.goto("http://magpie.test/" + (panel ? "?mode=panel" : ""));
+        if (!panel) await page.locator(".profile-more > summary").click();
         const chip = (name) => page.locator("#profiles .chip", { hasText: new RegExp("^" + name) });
         await chip("work").waitFor({ state: "attached" });
         const open = page.locator(".profiles.open");
