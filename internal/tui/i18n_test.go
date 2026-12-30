@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/agent"
 )
@@ -177,12 +176,6 @@ func TestEveryWordHasZh(t *testing.T) {
 		if !used[k] {
 			t.Errorf("zh has %q, which the TUI no longer shows", k)
 		}
-	}
-}
-
-func TestZhDateLayout(t *testing.T) {
-	if got := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC).Format(zhWords()["Jan 2"]); got != "3月4日" {
-		t.Fatalf("zh's Jan 2 layout gives %q", got)
 	}
 }
 

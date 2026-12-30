@@ -107,9 +107,6 @@ var Vars = []string{
 	"OMB_DATA_DIR",
 	// Avibe's home (its config/config.json and its control socket), ~/.avibe without it
 	"AVIBE_HOME",
-	// context-mode's data folder (its projects/*/context.db), ~/.context-mode
-	// without it
-	"CONTEXT_MODE_DATA_DIR",
 	// Kun's data folder (its runtime.json and model-connections.v2.json),
 	// ~/.kun/data without it
 	"KUN_DATA_DIR",
@@ -132,9 +129,6 @@ var Vars = []string{
 	"OPENCLAW_CONFIG_PATH", "OPENCLAW_STATE_DIR", "OPENCLAW_PROFILE", "OPENCLAW_HOME",
 	// MiMo Code, MiniMax Code, OpenHanako, Hermes, dsh, WorkBuddy, CodeBuddy Code
 	"MIMOCODE_HOME", "MINIMAX_DATA_DIR", "MAVIS_DATA_DIR", "HANA_HOME", "PASEO_HOME", "HERMES_HOME", "DSH_HOME", "DSH_DESKTOP_NEXT_HOME",
-
-	// dsh-web's search provider, which magpie leaves to the user when set
-	"DSH_WEB_SEARCH_PROVIDER",
 	"WORKBUDDY_CONFIG_DIR", "CODEBUDDY_CONFIG_DIR",
 	// DS Bot's data folder, and its Electron userData holding locations.json
 	"DS_BOT_HOME", "DS_BOT_SHELL_DATA",
@@ -174,9 +168,6 @@ var Vars = []string{
 	// QwenPaw's working folder (~/.qwenpaw, or a legacy ~/.copaw, without
 	// it) and its secret folder, <working folder>.secret without it
 	"QWENPAW_WORKING_DIR", "QWENPAW_SECRET_DIR",
-	// billion-context's config file, the Library's billion-context tab
-	// changes; $XDG_CONFIG_HOME/billion-context/billion-context.json without it
-	"BILI_CONFIG_FILE",
 	// Cursor's CLI: its config folder (its chats) and its data folder
 	"CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR",
 	// OpenCode and OpenChamber
@@ -195,9 +186,6 @@ var Vars = []string{
 	"MISE_DATA_DIR", "ASDF_DIR",
 	// Tern's folder, which holds the omp it installs (proc.ternOmp)
 	"TERN_CONFIG_DIR",
-	// cargo's folder, whose bin holds an rtk cargo installed: the Library
-	// finds rtk there and upgrades it with cargo (cargoBins)
-	"CARGO_HOME",
 	// claude-mem's data folder, its claude-mem.db in it, which the Memory
 	// page imports from (internal/claudemem); ~/.claude-mem without it
 	"CLAUDE_MEM_DATA_DIR",
