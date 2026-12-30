@@ -32,7 +32,6 @@ const agents = ["codex", "claude"].map((id) => ({ id, name: id, path: "/test/" +
 const group = { id: "team", name: "Team", routing: "order", affinity: "", members: ["relay/gpt-6-sol"] };
 const quotas = [{ provider: "claude", name: "Claude Code", icon: "claude-color", user: "a@example.com", plan: "Pro", readAt: iso(now), windows: [
   { name: "5 hours", used: 28, period: 5 * 3600, startsAt: iso(now - 3 * H), resetsAt: iso(now + 2 * H) }] }];
-const artifacts = [{ id: "art1", title: "Page 1", url: "http://127.0.0.1:3425/a/art1/", updated: iso(now - H), versions: [{ n: 1, url: "http://127.0.0.1:3425/a/art1/v/1/" }] }];
 const answers = {
   "/api/state": { agents, profiles: [], settings: { lang: "en", theme: "light", tray: "panel", guideHidden: true } },
   "/api/gateway/trace": { mine: true, now: iso(now), seq: 3, totals: { requests: 3, rerouted: 0, errors: 0 }, routes },
@@ -43,7 +42,6 @@ const answers = {
   "/api/providers": { providers: [{ id: "relay", name: "Relay", icon: "generic", kind: "key", on: true, models: [{ id: "gpt-6-sol", name: "gpt-6-sol" }], apis: [] }], presets: [], excluded: [], gateway: { running: true, window: true } },
   "/api/usage/quotas": quotas,
   "/api/plugins": { plugins: [] },
-  "/api/artifacts": { artifacts },
   "/api/library": { skills: [], mcp: [], env: [], instructions: [], agents: [{ id: "codex", name: "codex" }], env_agents: ["codex"] },
 };
 
@@ -104,7 +102,7 @@ const engines = process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webk
 for (const engine of engines) {
   test(`${engine}: the panel asks for none of the window's parts until the Routing tab`, { timeout: 90000 }, async (t) => {
     const { page, asked, errors, apis } = await open(t, engine, { saved: false });
-    for (const tab of ["art", "usage", "stats", "agents"]) {
+    for (const tab of ["usage", "stats", "agents"]) {
       const b = page.locator(`#ptabs [data-ptab="${tab}"]`);
       if (await b.isVisible()) await b.click();
       await page.waitForTimeout(150);

@@ -20,7 +20,7 @@ const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, ".
 const LANGS = process.env.LANGS ? process.env.LANGS.split(",") : ["en", "zh", "zh-TW", "ja", "de"];
 const WIDTHS = process.env.WIDTHS ? process.env.WIDTHS.split(",").map(Number) : [1100, 420];
 // the sidebar's groups, top to bottom: My data, My models, Insights
-const PAGES = ["sessions", "library", "artifacts", "providers", "routing", "groups", "gateway", "usage", "masking"];
+const PAGES = ["library", "providers", "routing", "groups", "gateway", "usage", "masking"];
 
 const models = (p) => Array.from({ length: 6 }, (_, i) => ({ id: `${p}-model-${i}`, name: `${p} Model ${i}`, on: true, efforts: [], images: false }));
 const providers = Array.from({ length: 4 }, (_, i) => ({
@@ -146,7 +146,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         for (const v of PAGES) await open(page, v);
         const seen = [];
         let moved = 0;
-        for (const v of ["sessions", "gateway", "masking", "library", "routing"]) {
+        for (const v of ["gateway", "masking", "library", "routing"]) {
           if (!(await page.evaluate(() => document.body.classList.contains("side-nav")) && (await page.locator(`#nav button[data-view="${v}"]`).isVisible()))) await page.locator("#sideToggle").click();
           // the shape at rest first, then counted from the press to the rest
           await page.waitForFunction(() => !window.navTop?.raf);

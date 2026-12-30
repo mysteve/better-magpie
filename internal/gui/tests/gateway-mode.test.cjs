@@ -86,7 +86,7 @@ const L = {
 };
 // the Library stays, its MCP servers alone, for the router (treeman_26897)
 // in the order the pages are grouped in (work, models, insights, extend)
-const KEPT = ["sessions", "library", "artifacts", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"];
+const KEPT = ["library", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"];
 const ALL = ["agents", ...KEPT];
 
 // the tabs shown, the page shown
@@ -171,7 +171,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await clickStill(page, '#gatewayModeSegs .opt[data-seg="off"]', `${where}: Off`);
       await page.waitForFunction(() => !document.body.classList.contains("gateway-mode"));
       assert.deepEqual(posts.filter((p) => p[0] === "gateway-mode"), [["gateway-mode", "off"]], where);
-      assert.deepEqual(await tabs(page), ["agents", "sessions", "library", "artifacts", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"], `${where}: off`);
+      assert.deepEqual(await tabs(page), ["agents", "library", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"], `${where}: off`);
       assert.deepEqual(await viewShown(page), ["view-settings"], `${where}: Settings stays`);
       assert.deepEqual(await agentRows(page), [true, true, true, true, true, true], `${where}: rows back`);
       assert.doesNotMatch(await page.locator("#gatewayModeSub").textContent(), new RegExp(L[lang].noAgents), where);
@@ -213,7 +213,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.route("**/*", server(lang, [], { web, gateway: false, agents: true }));
         await page.goto("http://magpie.test/");
         await page.waitForSelector("#nav button.on");
-        assert.deepEqual(await tabs(page), ["agents", "sessions", "library", "artifacts", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"], where);
+        assert.deepEqual(await tabs(page), ["agents", "library", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"], where);
         assert.deepEqual(await viewShown(page), ["view-agents"], where);
         await page.locator("#prefs").click();
         await page.waitForSelector("#langPick span");

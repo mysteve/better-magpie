@@ -257,7 +257,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.ok(p.anims.includes("::view-transition-new(side)"), `the sidebar slides in: ${p.anims}`);
       pairs(p.anims, "to the sidebar");
       // the sidebar's own tabs, drawn in it alone, come in with it
-      const own = await page.evaluate(() => ["artifacts", "groups"].map((v) => {
+      const own = await page.evaluate(() => ["groups"].map((v) => {
         const b = document.querySelector(`#nav button[data-view="${v}"]`);
         return [v, b.getClientRects().length > 0, getComputedStyle(b).viewTransitionName];
       }));

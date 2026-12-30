@@ -38,7 +38,6 @@ function serve(lang, cards) {
     if (url.pathname === "/api/providers") return json(providers);
     if (url.pathname === "/api/settings") return json({ lang, theme: "light", web: true });
     if (url.pathname === "/api/library") return json(lib);
-    if (/^\/api\/library\/(rtk|bili)$/.test(url.pathname)) return json({ path: "", version: "", url: "", agents: [{ id: "claude", name: "Claude Code", icon: "", on: false }] });
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
@@ -110,7 +109,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     assert.equal(await name.textContent(), "Latest");
     assert.deepEqual(page.errors, []);
   });
-  for (const [from, to, card] of [["providers", "sessions", ".row.provider"], ["plugins", "plugin-office", ".pm-card"]]) {
+  for (const [from, to, card] of [["providers", "gateway", ".row.provider"], ["plugins", "plugin-office", ".pm-card"]]) {
     for (const change of ["refresh", "scroll"]) test(`${engine}: a tap in More over ${from} survives a background ${change}`, async (t) => {
       const browser = await launch();
       t.after(() => browser.close());
@@ -187,8 +186,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(pages.slice(0, want.length), want, "the pages in the sidebar's groups");
       assert.equal(pages.at(-1).v, "settings", "Settings at the end: " + JSON.stringify(pages.slice(-3)));
       for (const r of rows) if (r.head === undefined) assert.ok(r.v && r.name, "a row with its page and words: " + JSON.stringify(r));
-      assert.ok(want.length >= 14, "the groups and every page: " + want.length);
-      for (const v of ["library", "artifacts", "groups", "usage", "plugins"]) assert.ok(pages.some((r) => r.v === v), v + " is listed");
+      assert.ok(want.length >= 13, "the groups and every page: " + want.length);
+      for (const v of ["library", "routing", "groups", "usage", "plugins"]) assert.ok(pages.some((r) => r.v === v), v + " is listed");
       // a page's tabs follow it, as its strip will draw them
       const subs = {};
       for (const r of rows.filter((r) => r.sub)) (subs[r.v.split(":")[0]] ||= []).push({ id: r.v.split(":")[1], name: r.name });
@@ -198,7 +197,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(rows.slice(at + 1, at + 1 + subs[v].length).map((r) => r.v), subs[v].map((s) => v + ":" + s.id), v + "'s tabs under it");
       }
       assert.deepEqual(subs.agents.map((s) => s.id), ["here", "others"], "Agents' This computer and Other computers");
-      assert.equal(subs.library.length, 13, "all Library tabs with an agent");
+      assert.equal(subs.library.length, 10, "all Library tabs with an agent");
       assert.equal(subs.usage.length, 4);
       assert.equal(subs.plugins.length, 3);
       assert.ok(subs.settings.length >= 6, "Settings' tabs");

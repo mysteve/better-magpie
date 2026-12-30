@@ -91,8 +91,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             await page.locator(ready).first().waitFor({ timeout: 30000 });
             await page.evaluate(() => document.fonts.ready);
           };
-          await libTab("bili", "#view-library .lib-bili-set");
-          await check("library › billion-context", "#view-library");
           await libTab("memory", "#view-library .lib-memmore");
           await check("library › memory", "#view-library");
           for (const [id, row, ed] of [["subagents", ".lib-subagent", ".lib-subagentedit"], ["rules", ".lib-rule", ".lib-ruleedit"]]) {
@@ -103,7 +101,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             await check(`library › ${id} editor`, "#modal");
           }
 
-          for (const where of ["settings › usage", "settings › network", "library › billion-context", "library › memory", "library › subagents editor", "library › rules editor"]) {
+          for (const where of ["settings › usage", "settings › network", "library › memory", "library › subagents editor", "library › rules editor"]) {
             assert.ok(seen[where] >= 1, `no fold was found on ${where}`);
           }
           if (process.env.FOLDS_SEEN) console.log(lang, width, JSON.stringify(seen));

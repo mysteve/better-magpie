@@ -39,7 +39,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           page.setDefaultNavigationTimeout(60000);
           const errors = [];
           recordNavigationErrors(page, engine, errors);
-          await page.route("**/*", server(lang, { folds: true }));
+          await page.route("**/*", server(lang, { folds: true, newSkill: true }));
           const bad = [], seen = {}, folds = {};
           const check = async (where) => {
             await page.evaluate(() => document.fonts.ready);
@@ -101,13 +101,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           if (process.env.CARDS_SEEN) console.log(lang, width, JSON.stringify(seen), "folds opened:", JSON.stringify(folds));
           // Memory's Advanced (the 12-20 report) was measured open
           assert.ok(folds["library › memory"] >= 1, "library › memory: its Advanced was never opened");
-          // Skills' install card and its list (the 11-23 pair) are in its library part
+          // The new skill notice and the list are separate cards in Skills.
           for (const where of ["library", "settings › usage", "library › memory", "library › skills › library"]) {
             assert.ok(seen[where] >= 2, `${where}: only ${seen[where]} cards were found`);
-          }
-          // the page's card, a card for each of two WSL distros, the agents
-          for (const where of ["library › rtk", "library › bili"]) {
-            assert.ok(seen[where] >= 4, `${where}: only ${seen[where]} cards were found`);
           }
           assert.deepEqual(bad, [], `${bad.length} pairs of cards touch`);
           assert.deepEqual(errors, []);
