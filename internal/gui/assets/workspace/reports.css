@@ -1,0 +1,173 @@
+/* Work history stays a flat list. Start a report to reveal selection and preview. */
+.wr-root {
+  container: records / inline-size;
+  color: var(--ws-fg);
+  font-size: 14px;
+  min-width: 0;
+  accent-color: var(--ws-accent);
+}
+.wr-root :where(section, aside, div, select, input, textarea, button) { box-sizing: border-box; min-width: 0; }
+.wr-controls, .wr-check, .wr-title, .wr-row { display: flex; align-items: center; gap: 8px; }
+.wr-controls { flex-wrap: wrap; }
+.wr-root > .wr-controls { margin-bottom: 12px; }
+.wr-controls :is(select, input[type=date], input[data-name]), .wr-projects > summary {
+  display: inline-flex;
+  align-items: center;
+  max-width: min(200px,100%);
+  width: auto;
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--ws-line);
+  background: var(--ws-card);
+  color: var(--ws-fg);
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wr-controls :is(select,summary) { cursor: pointer; }
+.wr-root :is(button,select,summary,input,textarea):focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+.wr-root input[type=checkbox] {
+  appearance: auto;
+  margin: 0;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.wr-projects { position: relative; max-width: 100%; }
+.wr-projects > summary { display: block; overflow: hidden; line-height: 22px; list-style: none; }
+.wr-projects > summary::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 3px 12px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.wr-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 5px);
+  z-index: 3;
+  display: grid;
+  padding: 6px;
+  width: min(230px,90cqw);
+  max-height: 270px;
+  overflow-y: auto;
+  border: 1px solid var(--ws-line);
+  border-radius: 12px;
+  background: var(--ws-card);
+  box-shadow: 0 8px 26px #0002;
+}
+.wr-check { cursor: pointer; line-height: 1.5; font-size: 13px; overflow-wrap: anywhere; }
+.wr-menu .wr-check { padding: 7px; border-radius: 6px; }
+.wr-all { padding: 12px; color: var(--ws-muted); border-bottom: 1px solid var(--ws-line); }
+.wr-body { margin-top: 18px; }
+.wr-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 24px; }
+.wr-split .wr-history { max-height: max(300px,calc(100vh - 238px)); overflow-y: auto; scrollbar-gutter: stable; }
+.wr-day {
+  color: var(--ws-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 14px 12px 9px;
+  margin: 0;
+  border-bottom: 1px solid var(--ws-line);
+}
+.wr-row {
+  gap: 12px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--ws-line);
+  transition: background-color .14s ease;
+}
+.wr-row time { font-variant-numeric: tabular-nums; color: var(--ws-muted); font-size: 13px; }
+.wr-row:hover, .wr-menu .wr-check:hover { background: var(--ws-soft); }
+.wr-row .wr-open, .wr-root .wr-link {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  text-align: start;
+  color: var(--ws-fg);
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+.wr-row .wr-open { display: grid; gap: 3px; flex: 1; line-height: 1.45; padding: calc(var(--ws-unit,16px) * .75) 0; }
+.wr-open small { color: var(--ws-muted); font-size: 12px; }
+.wr-root .wr-link { color: var(--ws-accent); padding: 6px 2px; font-size: 13px; flex: none; }
+.wr-link:hover { text-decoration: underline; }
+.wr-panel {
+  border: 1px solid var(--ws-line);
+  background: var(--ws-card);
+  border-radius: 12px;
+  padding: 16px;
+}
+.wr-title { justify-content: space-between; flex-wrap: wrap; padding: 14px 0 9px; }
+.wr-draft { display: block; margin-bottom: 9px; }
+.wr-options { display: grid; gap: 12px; padding-block: 12px; border-bottom: 1px solid var(--ws-line); }
+.wr-options > select { justify-self: start; max-width: 100%; padding: 4px 8px; background: var(--ws-card); color: inherit; border: 1px solid var(--ws-line); border-radius: 8px; }
+.wr-paper, .wr-editor {
+  display: block;
+  width: 100%;
+  height: clamp(250px,calc(100vh - 420px),690px);
+  overflow: auto;
+  margin: 0;
+  padding: 16px 14px;
+  font: inherit;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color: var(--ws-fg);
+  background: var(--ws-bg);
+  border-radius: 8px;
+  border: 1px solid var(--ws-line);
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.wr-editor { resize: vertical; font-family: ui-monospace,monospace; font-size: 13px; }
+.wr-paper :is(h2,h3,h4,p), .wr-print :is(h2,h3,h4,p) { margin: 0 0 6px; }
+.wr-paper h2 { font-size: 19px; }
+.wr-paper h3 { font-size: 16px; color: var(--ws-accent); margin-top: 16px; }
+.wr-paper h4 { font-size: 14px; margin-top: 10px; }
+.wr-paper p:not(.wr-item) { color: var(--ws-muted); font-size: 13px; }
+.wr-item { display: list-item; margin-inline-start: 1.3em !important; list-style: disc; }
+.wr-panel footer { margin-top: 14px; }
+.wr-empty { color: var(--ws-muted); text-align: center; margin: 52px auto; }
+.wr-print { display: none; }
+@container records (min-width: 741px) {
+  .wr-panel:has(.wr-options) :is(.wr-paper,.wr-editor) {
+    height: clamp(180px,calc(100vh - 600px),550px);
+  }
+}
+@container records (max-width: 740px) {
+  .wr-split { grid-template-columns: 1fr; gap: 16px; }
+  .wr-split .wr-history { max-height: 32vh; }
+  .wr-row { padding-inline: 5px; gap: 8px; }
+  .wr-panel { padding: 12px; }
+  .wr-controls :is(select, input[data-name]), .wr-projects > summary { max-width: min(100%,145px); }
+}
+@container records (max-width: 420px) {
+  .wr-projects { position: static; }
+  .wr-root > .wr-controls:first-child { position: relative; }
+  .wr-menu { inset-inline-start: 0; }
+  .wr-row .wr-open { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wr-row { transition: none; }
+}
+@media print {
+  body:has(> .wr-print) { display: block !important; overflow: visible !important; height: auto !important; background: white !important; }
+  body:has(> .wr-print) > :not(.wr-print) { display: none !important; }
+  body > .wr-print { display: block; color: black; line-height: 1.55; font-size: 11pt; overflow-wrap: anywhere; }
+  .wr-print :is(h2,h3,h4) { break-after: avoid; margin-top: 1em; }
+  .wr-print img { max-width: 100%; max-height: 76vh; break-inside: avoid; }
+}

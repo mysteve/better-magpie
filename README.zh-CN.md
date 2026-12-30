@@ -1,30 +1,25 @@
 <div align="center">
 
-<a href="https://usemagpie.ai/zh/"><img src="site/public/img/icon-256.png" width="112" alt="magpie"></a>
+<img src="build/icon/workspace.svg" width="96" alt="better-workspace">
 
-# magpie
+# better-workspace
 
-### Token 自由，数据自主。
+个人开发管理器，集中查看今日任务、开发和验证进度、交付状态与工作汇报。
 
-**Claude Code 用你的 ChatGPT Pro，Codex 用你的 Claude Max，Claude Desktop 用你的 GLM Coding Plan。**<br>
-买过的套餐加进 magpie 一次，所有 Agent 都能用，一个用完了，下一个自动接上。<br>
-记忆、技能和 MCP 也不绑定某个 Agent，换一个 Agent，接着用。
-
-[![Release](https://img.shields.io/github/v/release/yetone/magpie-releases?label=release&color=111111)](https://github.com/yetone/magpie-releases/releases/latest) [![Stars](https://img.shields.io/github/stars/yetone/magpie?style=flat&color=111111)](https://github.com/yetone/magpie/stargazers) [![Discord](https://img.shields.io/badge/Discord-加入社区-5865F2?logo=discord&logoColor=white)](https://discord.gg/vGSnD3ZKQF) [![License](https://img.shields.io/badge/license-MIT-111111)](LICENSE)<br>
-![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Termux](https://img.shields.io/badge/Termux-000000?logo=android&logoColor=white)
-
-**[官网](https://usemagpie.ai/zh/)** &nbsp;·&nbsp; **[下载](https://usemagpie.ai/zh/#get)** &nbsp;·&nbsp; **[文档](https://usemagpie.ai/docs/zh/start)** &nbsp;·&nbsp; **[完整参考（英文）](docs/reference.md)** &nbsp;·&nbsp; **[插件](https://github.com/magpie-community/plugins)** &nbsp;·&nbsp; **[Discord](https://discord.gg/vGSnD3ZKQF)** &nbsp;·&nbsp; [English](README.md) · **简体中文**
-
-<br>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/public/img/agents-zh-dark.png">
-  <img src="site/public/img/agents-zh-light.png" width="900" alt="magpie 的 Agents 页：Claude Code 用 Kimi K3，Codex 用 DeepSeek V4 Pro，Gemini CLI 用 GLM-5.3，都在一个列表里选">
-</picture>
+[产品需求](docs/personal-work-manager.md) · [视觉设计](docs/workspace-visual-design.md) · [English](README.md) · [MIT](LICENSE)
 
 </div>
 
-<br>
+项目基于 [magpie](https://github.com/yetone/magpie) 开发，沿用 `magpie` 命令、配置目录和网关协议。下方保留上游项目的参考资料，其中的下载链接和安装脚本指向原版 magpie。
+
+## 工作空间
+
+打开今日工作台后，新建项目并填写项目目录。用 `Ctrl+N` 安排任务，用 `Ctrl+K` 查找项目、任务和工作记录。开发完成后，打开任务详情记录验证结果和截图。交付看板独立跟踪提交、推送、合并与部署。
+
+要让助手记录进展，请在资源库的 MCP 服务中选装 Better Workspace，具体步骤见 [MCP 接入说明](docs/workspace-mcp.md)。当前交付状态来自手工录入和助手上报。工作记录支持按日期、项目及助手生成汇报，默认在本地处理。
+
+<details>
+<summary>原版 magpie 使用说明与安装参考</summary>
 
 ## magpie 适合你吗？
 
@@ -309,3 +304,5 @@ magpie plugin options model-map '{"mapping": {"fast": "deepseek/deepseek-chat"}}
 [MIT](LICENSE)
 
 magpie 与 [Apache Magpie](https://magpie.apache.org) 及 [Apache 软件基金会](https://apache.org)没有隶属关系。
+
+</details>

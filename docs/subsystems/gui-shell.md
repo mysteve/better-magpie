@@ -7,6 +7,22 @@ with no binding generator and no bundler. `magpie web` serves the same page
 to a browser for a machine with no desktop. Package `internal/gui` hosts all
 three.
 
+## Personal workspace
+
+The main window opens on the daily dashboard. Explicit links and tray
+actions keep their requested destinations. The dashboard, task board,
+project overview, delivery board and work history register in
+`assets/workspace/register.js` before the shell binds its navigation.
+The controller imports the report editor only on the history page.
+
+The UI reads `GET /api/workspace` through the existing unchanged-response
+cache. Manual commands and the opt-in MCP tool share the state machine
+in `internal/workspace`. Only the transport sets the source of a record.
+The workspace stores its own state and original screenshots under the
+active profile. It never watches project directories. See the
+[product decisions](../personal-work-manager.md) and
+[MCP setup](../workspace-mcp.md).
+
 ## Responsibilities and sources of truth
 
 | Part | Responsibility | Source |

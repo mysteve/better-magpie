@@ -34,7 +34,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         body: 'window.bootPrefs = {lang:"zh",web:false,useForAsk:true,useForHidden:["library","usage"]};' }));
       await p.goto(home);
       await p.locator("#agentsLead .primary").waitFor();
-      assert.deepEqual(await p.locator(nav).evaluateAll((bs) => bs.map((b) => b.dataset.view)), ["agents", "providers", "usage", "library"]);
+      assert.deepEqual(await p.locator(nav).evaluateAll((bs) => bs.map((b) => b.dataset.view)),
+        ["today", "tasks", "projects", "delivery", "records", "agents", "providers", "usage", "library"]);
       assert.ok(await p.locator(nav).evaluateAll((bs) => bs.every((b) => {
         const r = b.getBoundingClientRect();
         return r.width > 0 && r.left >= 0 && r.right <= innerWidth;

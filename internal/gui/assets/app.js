@@ -169,7 +169,7 @@ const isFavorite = (o) => modelFavorites.has(favoriteKey(o)) || modelFavorites.h
 // the object read before. The Sessions tab's ~8 MB list was read, parsed and
 // compared every 15 s over a long history.
 const sameReads = new Map();
-const readsSame = (path) => /^sessions(\?|$)|^sessions\/(stats|manage)\?(?!.*&offset=)|^usage\/quotas\/history\?|^plugins\/(github|listings)/.test(path);
+const readsSame = (path) => path === "workspace" || /^sessions(\?|$)|^sessions\/(stats|manage)\?(?!.*&offset=)|^usage\/quotas\/history\?|^plugins\/(github|listings)/.test(path);
 // plugins.js asks for its lists as they stand, then waits for newer: one
 // answer; and of the sessions one agent's list alone is kept, the last read
 const readKey = (path) => path.replace(/\?(wait|again)=1?$|^(sessions\/manage).*/, "$2");
@@ -292,7 +292,7 @@ async function api(path, body, heads, signal) {
   }
   // the accounts it names, for Hide accounts to know them (#568); a
   // session's or a library's words aren't looked through
-  if (data && typeof data === "object" && !/^(sessions|library|skills|plugins|market)/.test(path)) noteAccounts(data);
+  if (data && typeof data === "object" && !/^(sessions|library|skills|plugins|market|workspace)/.test(path)) noteAccounts(data);
   // a list changed since the one the page has (writeJSONRows in api.go):
   // only its new rows are sent, and [from, count] for each run of the old
   const delta = had && res.headers.get("X-Magpie-Delta");
@@ -21403,6 +21403,7 @@ async function show(v, target) {
   $("#pageTitle").dataset.en = title;
   $("#pageTitle").textContent = t(title);
   if (mode === "window") {
+    if (["agents","providers","usage","library"].includes(taskRoot(v))) window.workspaceTools?.();
     markNav(v);
     if (!sideNav()) slide($("#nav"), "nav");
     else navTopGo($("#nav").querySelector("button[data-view].on"), true);
@@ -21450,7 +21451,7 @@ async function show(v, target) {
 function syncURL() {
   if (mode !== "window") return;
   const q = new URLSearchParams(location.search);
-  if (view === "agents") q.delete("view"); else q.set("view", view);
+  if (view === "today") q.delete("view"); else q.set("view", view);
   if (view === "providers" && typeof editing === "string") q.set("edit", editing); else q.delete("edit");
   if (view === "settings") q.set("tab", setShown); else q.delete("tab");
   q.delete("q"); // Plugins' q is looked for once (start.js)
@@ -21684,6 +21685,10 @@ $("#prefs").onclick = () => { window.navFold?.("settings") || openSettings(); $(
 async function findAnywhere() {
   $("#find").blur();
   if (mode !== "window") return openSettings();
+  if (window.workspaceAction && view !== "settings") return window.workspaceAction("search");
+  return findSettings();
+}
+async function findSettings() {
   closeProtoMenu();
   closeAgentMenu();
   jumpFrom("settings");
@@ -21711,6 +21716,7 @@ function findHere() {
 
 // The header's refresh reads again what the page shown draws (#844)
 function refreshKind() {
+  if (mode === "window" && document.querySelector("#nav .ws-link.on")) return "workspace";
   if (mode === "panel") return { agents: "agents", usage: "allowances", stats: "requests" }[panelTab] || "models";
   return { agents: "agents", usage: "usage" }[view] || "models";
 }
@@ -21720,6 +21726,7 @@ function syncTitle() {
   const b = $("#sync");
   if (!b) return;
   b.dataset.enTitle = {
+    workspace: "Refresh workspace",
     agents: "Look for agents on this computer again: one just installed or removed, or its settings changed",
     usage: "Read the usage again now",
     allowances: "Read the allowances again now",
@@ -21731,6 +21738,8 @@ function syncTitle() {
 }
 async function refreshPage(kind) {
   switch (kind) {
+    case "workspace":
+      return window.workspaceAction("reload");
     case "agents":
       state = await api("agents/rescan", {});
       renderAgents();
@@ -22029,14 +22038,16 @@ function renderSideToggle() {
   const b = $("#sideToggle");
   if (!b) return;
   b.hidden = mode !== "window" || phoneWeb();
-  const label = t(sideNav() ? "Hide sidebar" : "Show sidebar");
+  const expanded = sideNav() && !document.body.classList.contains("ws-rail");
+  const label = t(expanded ? "Hide sidebar" : "Show sidebar");
   const keys = web ? "" : MAC ? "⌃⌘S" : "Ctrl+Shift+S";
   b.title = keys ? `${label} (${keys})` : label;
   b.setAttribute("aria-label", label);
-  b.setAttribute("aria-pressed", String(sideNav()));
+  b.setAttribute("aria-pressed", String(expanded));
 }
 function toggleSideNav() {
   if (mode !== "window" || phoneWeb()) return;
+  if (sideNav() && sideFits() && window.workspaceRail) return window.workspaceRail();
   navPick = sideNav() ? "top" : "side";
   try { localStorage.setItem("magpie.navLayout", navPick); } catch { /* this time only */ }
   navMorph(layoutNav);

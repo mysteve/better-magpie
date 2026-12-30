@@ -7394,7 +7394,7 @@ html:not(.omarchy) body.linux .lib-subbar { background: var(--card-2); }
 .task-details > summary:hover { color: var(--accent); }
 .led-route-history ol { padding-inline-start: 20px; margin: 2px 0; white-space: normal; overflow-wrap: anywhere; }
 .use.link-agent { color: var(--ctl-fg); background: var(--pill); font-size: 14px; }
-/* A narrow native window has no bottom tab bar. Keep all four
+/* A narrow native window has no bottom tab bar. Keep all
    destinations in reach and their text available to screen readers. */
 body.window:not(.side-nav) .top.packed #nav > button[data-view] { padding-inline: 7px; }
 body.window:not(.side-nav) .top.packed #nav > button[data-view] > .nav-ic { display: block; }
