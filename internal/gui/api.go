@@ -37,6 +37,7 @@ import (
 	"github.com/yetone/magpie/internal/agentplug"
 	"github.com/yetone/magpie/internal/applog"
 	"github.com/yetone/magpie/internal/autostart"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/codexcat"
@@ -1543,9 +1544,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		out := append(append([]byte("window.bootPrefs = "), b...), ";\n"...)
 		// a browser tab's title says the name from the first paint, set
 		// here so app.js's core carries no code for it (applyPrefs keeps
-		// it current); the app's windows keep "magpie"
+		// it current); the app's windows keep the product name.
 		if n, ok := boot["name"].(string); ok && isWeb(w) {
-			t, _ := json.Marshal(n + " · magpie")
+			t, _ := json.Marshal(n + " · " + brand.Name)
 			out = append(append(append(out, "document.title = "...), t...), ";\n"...)
 		}
 		// and the icons and window colours in the accent (webappmark.go)

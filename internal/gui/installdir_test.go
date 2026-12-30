@@ -20,6 +20,9 @@ func TestInstallWordsEveryLanguage(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: no words", lang)
 		}
+		if w.title != "better-workspace" || !strings.Contains(w.ask, w.title) || !strings.Contains(w.pick, w.title) {
+			t.Errorf("%s: wrong product name in %q, %q, %q", lang, w.title, w.ask, w.pick)
+		}
 		for name, s := range map[string]string{"title": w.title, "ask": w.ask, "install": w.install, "change": w.change, "pick": w.pick} {
 			if s == "" || strings.Contains(s, "%") {
 				t.Errorf("%s %s = %q", lang, name, s)

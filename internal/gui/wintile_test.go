@@ -79,5 +79,12 @@ func TestWindowsIconsFillTheirSquare(t *testing.T) {
 		if _, _, _, a := img.At(r.Dx()/2, r.Dy()/8).RGBA(); a != 0xffff {
 			t.Errorf("%s: the tile is not opaque inside", name)
 		}
+		if _, _, _, a := img.At(0, 0).RGBA(); a > 0x1000 {
+			t.Errorf("%s: the rounded corner is opaque", name)
+		}
+		red, green, blue, _ := img.At(r.Dx()/2, r.Dy()/2).RGBA()
+		if green <= blue || blue <= red || green < 0x9000 {
+			t.Errorf("%s: missing the mint workspace mark", name)
+		}
 	}
 }

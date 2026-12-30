@@ -16,12 +16,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// Several magpies added to the Dock, each named in its tab's title, all
-// had the one black bird (eachg0 on X). With an accent of the user's own,
-// magpie web's favicon, the home screen's icons and the manifest draw the
-// bird in that colour, and two accents draw two birds; with none, each is
-// the build's own file, as before. The icons and the manifest are still
-// served without the key, as a home screen may ask for them.
+// Installed copies keep their accent across browser and home-screen icons.
 func TestWebAppIconsTakeTheAccent(t *testing.T) {
 	h := t.TempDir()
 	t.Setenv("HOME", h)
@@ -94,27 +89,20 @@ func TestWebAppIconsTakeTheAccent(t *testing.T) {
 		t.Errorf("boot.js changes the icons with no accent: %s", boot)
 	}
 
-	// the default icon's ink and ground: a black pixel of the bird and a
-	// white one of its belly
+	// Interior samples of the upper left stroke, the centre fold and the tile.
 	base := decode("icon-512.png", own("icons/icon-512.png"))
-	var inkAt, whiteAt image.Point
-	for y := 0; y < 512; y++ {
-		for x := 0; x < 512; x++ {
-			r, _, _, _ := base.At(x, y).RGBA()
-			if r>>8 == 0 && inkAt == (image.Point{}) {
-				inkAt = image.Pt(x, y)
-			}
-			if r>>8 == 255 && x > 200 && y > 300 && whiteAt == (image.Point{}) {
-				whiteAt = image.Pt(x, y)
-			}
-		}
+	inkAt, foldAt, groundAt := image.Pt(90, 170), image.Pt(295, 260), image.Pt(256, 64)
+	if !near(base.At(inkAt.X, inkAt.Y), rgb{0x7c, 0xe7, 0xcf}) ||
+		!near(base.At(foldAt.X, foldAt.Y), rgb{0x50, 0xba, 0xa0}) ||
+		!near(base.At(groundAt.X, groundAt.Y), markGround) {
+		t.Fatal("the default icon is missing its mint W, centre fold or charcoal tile")
 	}
 
 	seen := map[string]string{}
 	for _, a := range []string{"#0d9488", "#ea580c"} {
 		accent(a)
 		c, _ := parseHex(a)
-		ink := markInk(c)
+		ink := accentOn(c, true)
 		q := "?accent=" + a[1:]
 
 		boot := get("/boot.js", true).Body.String()
@@ -128,7 +116,7 @@ func TestWebAppIconsTakeTheAccent(t *testing.T) {
 		}
 
 		svg := get("/icons/favicon.svg"+q, true)
-		if ct := svg.Header().Get("Content-Type"); ct != "image/svg+xml" || !strings.Contains(svg.Body.String(), "path{fill:"+ink.hex()+"}") || !strings.Contains(svg.Body.String(), "path{fill:"+accentOn(c, true).hex()+"}") {
+		if ct := svg.Header().Get("Content-Type"); ct != "image/svg+xml" || !strings.Contains(svg.Body.String(), `fill="`+ink.hex()+`"`) || !strings.Contains(svg.Body.String(), markTone(ink, 0xba).hex()) {
 			t.Errorf("%s: favicon %q %s", a, ct, svg.Body.String()[:200])
 		}
 		seen["svg"+a] = svg.Body.String()
@@ -142,7 +130,7 @@ func TestWebAppIconsTakeTheAccent(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &mf); err != nil || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 			t.Fatalf("%s: manifest %q %v", a, rec.Header().Get("Content-Type"), err)
 		}
-		if mf.Name != "magpie" || mf.ThemeColor != ground(lightBg, c, false).hex() || len(mf.Icons) != 2 {
+		if mf.Name != "better-workspace" || mf.ThemeColor != ground(lightBg, c, false).hex() || len(mf.Icons) != 2 {
 			t.Errorf("%s: manifest %+v", a, mf)
 		}
 		for _, ic := range mf.Icons {
@@ -163,10 +151,16 @@ func TestWebAppIconsTakeTheAccent(t *testing.T) {
 				continue
 			}
 			if got := img.At(inkAt.X, inkAt.Y); !near(got, ink) {
-				t.Errorf("%s: the bird's ink at %v is %v, want %s", a, inkAt, got, ink.hex())
+				t.Errorf("%s: the W's ink at %v is %v, want %s", a, inkAt, got, ink.hex())
 			}
-			if got := img.At(whiteAt.X, whiteAt.Y); !near(got, white) {
-				t.Errorf("%s: the belly at %v is %v, want white", a, whiteAt, got)
+			if got := img.At(foldAt.X, foldAt.Y); !near(got, markTone(ink, 0xba)) {
+				t.Errorf("%s: centre fold lost its shading: %v", a, got)
+			}
+			if got := img.At(groundAt.X, groundAt.Y); !near(got, markGround) {
+				t.Errorf("%s: the tile changed colour: %v", a, got)
+			}
+			if _, _, _, alpha := img.At(0, 0).RGBA(); alpha != 0 {
+				t.Errorf("%s: the corner is not transparent", a)
 			}
 		}
 	}

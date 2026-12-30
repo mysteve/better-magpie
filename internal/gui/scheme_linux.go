@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/deskentry"
 	"github.com/yetone/magpie/internal/proc"
 )
@@ -35,7 +36,7 @@ func dataHome() string {
 // entry that claims the scheme, then the desktop's default for it. The
 // entry also binds magpie's windows to it (StartupWMClass) and has its icon
 // installed beside it. An entry that already runs this executable, claims
-// it and names the window class is left alone.
+// it and names the window class only needs its original display name updated.
 func registerScheme() error {
 	// The package supplies the host entry; this executable is inside the sandbox.
 	if os.Getenv("FLATPAK_ID") != "" {
@@ -56,9 +57,20 @@ func registerScheme() error {
 	dir := filepath.Join(data, "applications")
 	path := filepath.Join(dir, "magpie.desktop")
 	run, entry := schemeEntry(exe)
-	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), run) && strings.Contains(string(old), "x-scheme-handler/magpie") &&
-		strings.Contains(string(old), "\nStartupWMClass="+programName+"\n") {
-		return iconErr
+	if old, err := os.ReadFile(path); err == nil {
+		text := string(old)
+		if strings.Contains(text, run) && strings.Contains(text, "x-scheme-handler/magpie") &&
+			strings.Contains(text, "\nStartupWMClass="+programName+"\n") {
+			// Preserve local changes, including any custom Name.
+			entry = strings.Replace(text, "\nName=magpie\n", "\nName="+brand.Name+"\n", 1)
+			if entry == text {
+				return iconErr
+			}
+		} else if _, rest, ok := strings.Cut(text, "\nName="); ok {
+			if name, _, _ := strings.Cut(rest, "\n"); name != "" && name != "magpie" {
+				entry = strings.Replace(entry, "\nName="+brand.Name+"\n", "\nName="+name+"\n", 1)
+			}
+		}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -75,7 +87,7 @@ func schemeEntry(exe string) (run, entry string) {
 	run = "Exec=" + deskentry.Word(exe) + " %u"
 	return run, `[Desktop Entry]
 Type=Application
-Name=magpie
+Name=` + brand.Name + `
 Comment=Every agent's model. One place.
 ` + run + `
 Icon=magpie

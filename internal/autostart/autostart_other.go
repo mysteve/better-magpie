@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/deskentry"
 	"github.com/yetone/magpie/internal/edit"
 )
@@ -167,8 +168,12 @@ func enable(exe string) error {
 	if starts(sys) {
 		return removeRecord()
 	}
-	return writeRecord("[Desktop Entry]\nType=Application\nName=magpie\nComment=one place to pick every agent's model\n" +
-		"Exec=" + deskentry.Quoted(exe) + " " + Arg + "\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
+	return writeRecord(loginEntry(exe))
+}
+
+func loginEntry(exe string) string {
+	return "[Desktop Entry]\nType=Application\nName=" + brand.Name + "\nComment=one place to pick every agent's model\n" +
+		"Exec=" + deskentry.Quoted(exe) + " " + Arg + "\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
 }
 
 // off: the user's entry goes. When the system's own entry starts magpie
@@ -194,7 +199,7 @@ func disable() error {
 // find, such as a store path collected since; MATE's passes over one with
 // no Exec. true is on every system, and COSMIC's session without systemd,
 // which reads no Hidden, starts it in magpie's place.
-const hiddenEntry = "[Desktop Entry]\nType=Application\nName=magpie\nExec=true\nHidden=true\n"
+const hiddenEntry = "[Desktop Entry]\nType=Application\nName=" + brand.Name + "\nExec=true\nHidden=true\n"
 
 // writeRecord writes the user's entry where the desktop reads it. A link
 // there (to magpie's launcher, the usual way to have an app open at
@@ -202,7 +207,7 @@ const hiddenEntry = "[Desktop Entry]\nType=Application\nName=magpie\nExec=true\n
 // replaced, not written through, so the file it leads to stays as it was.
 func writeRecord(body string) error {
 	p := record()
-	if linked(p) {
+	if fi, err := os.Lstat(p); err == nil && linked(fi) {
 		if err := os.Remove(p); err != nil {
 			return err
 		}
@@ -213,13 +218,9 @@ func writeRecord(body string) error {
 	return edit.WriteAtomic(p, []byte(body))
 }
 
-// linked is whether p is a link, or a file with other names (a hard
+// linked is whether the entry is a link, or a file with other names (a hard
 // link), which edit.WriteAtomic writes through.
-func linked(p string) bool {
-	fi, err := os.Lstat(p)
-	if err != nil {
-		return false
-	}
+func linked(fi os.FileInfo) bool {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	return fi.Mode()&fs.ModeSymlink != 0 || fi.Mode().IsRegular() && ok && st.Nlink > 1
 }
@@ -249,10 +250,27 @@ func appFor(exe string) string {
 	return ""
 }
 
-// refresh: nothing an older magpie wrote here needs writing again. An entry
-// a terminal build wrote at install.sh's path opens the app once the app
-// is installed there, at the same path.
-func refresh() error { return nil }
+// Only relabel the exact entry this installation used to write. Package
+// entries, links, custom desktop options and the login choice stay as set.
+func refresh() error {
+	p := record()
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() || linked(fi) {
+		return nil
+	}
+	old, err := readEntry(p)
+	if err != nil || !strings.Contains(string(old), "\nName=magpie\n") {
+		return nil
+	}
+	updated := strings.Replace(string(old), "\nName=magpie\n", "\nName="+brand.Name+"\n", 1)
+	if updated != hiddenEntry {
+		exe, err := self()
+		if err != nil || updated != loginEntry(exe) {
+			return nil
+		}
+	}
+	return writeRecord(updated)
+}
 
 // heldBack: nothing here is switched off apart from the record itself
 func heldBack() bool { return false }

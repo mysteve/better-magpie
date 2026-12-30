@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/brand"
 )
 
 // plistDict reads a plist file's top-level dict: each key and its value,
@@ -54,6 +56,21 @@ func plistDict(t *testing.T, name string) map[string]string {
 			}
 		case xml.EndElement:
 			depth--
+		}
+	}
+}
+
+func TestBundleDisplayNameKeepsTheInstalledIdentity(t *testing.T) {
+	info := plistDict(t, "Info.plist")
+	for key, want := range map[string]string{
+		"CFBundleName":        brand.Name,
+		"CFBundleDisplayName": brand.Name,
+		"CFBundleIdentifier":  "com.yetone.magpie",
+		"CFBundleExecutable":  "magpie",
+		"CFBundleIconFile":    "magpie",
+	} {
+		if got := info[key]; got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
 		}
 	}
 }

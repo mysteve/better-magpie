@@ -45,6 +45,7 @@
 #                      disconnect the agents with; nothing of it stays.
 set -eu
 
+product=better-workspace
 site=https://usemagpie.ai
 bin="${MAGPIE_BIN_DIR:-$HOME/.local/bin}"
 proxy="${MAGPIE_PROXY:-}"
@@ -55,7 +56,7 @@ nolibs=
 [ -z "${MAGPIE_CLI:-}" ] || build=tui
 
 say() { printf '  %s\n' "$*"; }
-die() { printf 'magpie: %s\n' "$*" >&2; exit 1; }
+die() { printf '%s: %s\n' "$product" "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -76,8 +77,8 @@ while [ $# -gt 0 ]; do
         "  --gui              Linux: the desktop app, even when GTK 3 and WebKitGTK 4.1 can't be installed now" \
         "  --tui              Linux: the terminal build (TUI, web UI, CLI), even on a desktop (or MAGPIE_CLI=1)" \
         "  --uninstall        disconnect every agent, putting back what each had, and take off what this script installed;" \
-        "                     your settings in ~/.config/magpie stay (a magpie deleted already is downloaded to do it)" \
-        "  --purge            with --uninstall: also delete magpie's settings, providers and usage (magpie uninstall)"
+        "                     your settings in ~/.config/magpie stay (a missing executable is downloaded to do it)" \
+        "  --purge            with --uninstall: also delete $product's settings, providers and usage (magpie uninstall)"
       exit 0 ;;
     *) die "unknown option $1 (--gui, --tui, --proxy <url>, --mirror <prefix>, --uninstall, --purge)" ;;
   esac
@@ -166,8 +167,8 @@ fetch() {
   case "$url" in
     https://github.com/*) [ -z "$mirror" ] || { from="$mirror$url" via=$mirror; } ;;
   esac
-  if [ -n "$via" ]; then say "downloading magpie $version ($file) through $mirror"
-  else say "downloading magpie $version ($file)"; fi
+  if [ -n "$via" ]; then say "downloading $product $version ($file) through $mirror"
+  else say "downloading $product $version ($file)"; fi
   if ! get -o "$tmp/$file" "$from"; then
     if [ -z "$via" ] && [ -n "$github" ] && [ "$github" != "$url" ]; then
       from=$github
@@ -263,7 +264,7 @@ if [ -n "$uninstall" ]; then
     if [ "$uninstall" = purge ]; then
       MAGPIE_UNINSTALL_SCRIPT=1 "$with" uninstall --yes || die "magpie uninstall didn't finish (see above), so the magpie command and app are left: run this again once it does"
     else
-      MAGPIE_UNINSTALL_SCRIPT=1 "$with" uninstall --yes --keep-data || die "magpie couldn't disconnect your agents (see above), so the magpie command and app are left: run this again once it can"
+      MAGPIE_UNINSTALL_SCRIPT=1 "$with" uninstall --yes --keep-data || die "$product couldn't disconnect your agents (see above), so the magpie command and app are left: run this again once it can"
     fi
   fi
   removed=
@@ -283,7 +284,7 @@ if [ -n "$uninstall" ]; then
           command -v systemctl >/dev/null && systemctl --user disable --now magpie.service >/dev/null 2>&1 || true
           rm -f "$unit"
         fi
-        removed=1; say "removed magpie's service ($unit)"
+        removed=1; say "removed $product's service ($unit)"
       fi
       login="$config/autostart/magpie.desktop"
       [ "$(runs "$login" Exec)" != "$exe" ] || gone "$login"
@@ -331,12 +332,12 @@ if [ -n "$uninstall" ]; then
       fi
     fi
   fi
-  [ "$removed" ] || say "no magpie installed by this script at $exe"
+  [ "$removed" ] || say "no $product installed by this script at $exe"
   if [ "$uninstall" != purge ]; then
     say "kept your settings, providers and usage in $config/magpie: install again to have them back, or run with --purge to delete them"
   fi
   # magpie uninstall said so already
-  [ "$uninstall" = purge ] || say "magpie is uninstalled"
+  [ "$uninstall" = purge ] || say "$product is uninstalled"
   exit 0
 fi
 
@@ -501,7 +502,7 @@ if [ "$os" = darwin ]; then
   rm -rf "$apps/magpie.app"
   mv "$apps/.magpie.app.new" "$apps/magpie.app"
   ln -sf "$apps/magpie.app/Contents/MacOS/magpie" "$bin/magpie"
-  say "installed $apps/magpie.app"
+  say "installed $product at $apps/magpie.app"
 else
   install -m 755 "$tmp/$file" "$bin/magpie"
   if [ "$file" = "magpie-linux-$arch" ]; then
@@ -510,7 +511,7 @@ else
     cat > "$share/applications/magpie.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=magpie
+Name=$product
 Comment=Every agent's model. One place.
 Exec=$(word "$bin/magpie") %u
 Icon=magpie
@@ -522,7 +523,7 @@ EOF
     # magpie://import links open in magpie
     command -v update-desktop-database >/dev/null && update-desktop-database "$share/applications" 2>/dev/null || true
     command -v xdg-mime >/dev/null && xdg-mime default magpie.desktop x-scheme-handler/magpie 2>/dev/null || true
-    say "installed the magpie desktop app (menu entry: magpie)"
+    say "installed the $product desktop app"
   elif [ "$os" = android ]; then
     say "installed the Termux build; use magpie web for the browser UI or magpie tui for the terminal UI"
   else
@@ -535,7 +536,7 @@ case ":$PATH:" in
   *) say "add $bin to your PATH to run magpie from a terminal" ;;
 esac
 case "$file" in
-  *.zip) say "open it: open -a magpie" ;;
+  *.zip) say "open it: open \"$apps/magpie.app\"" ;;
   magpie-cli-android-*) say "run it: magpie web" ;;
   magpie-linux-*) say "open it from your app menu, or run: magpie app" ;;
   *) say "run it: magpie" ;;

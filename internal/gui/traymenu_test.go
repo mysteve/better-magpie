@@ -50,7 +50,7 @@ func TestTrayMenuLabels(t *testing.T) {
 		}
 	}
 	de := trayMenuLabels("de", "0.1.500", "0.1.501", false)
-	if de != (trayLabels{"magpie öffnen", "Ressourcensparmodus", "Zugangspunkt pausieren", "Version 0.1.500", "Zum Aktualisieren auf 0.1.501 neu starten", "magpie beenden"}) {
+	if de != (trayLabels{"better-workspace öffnen", "Ressourcensparmodus", "Zugangspunkt pausieren", "Version 0.1.500", "Zum Aktualisieren auf 0.1.501 neu starten", "better-workspace beenden"}) {
 		t.Errorf("de: %+v", de)
 	}
 	for lang, want := range map[string]string{"de": "en", "ko": "en", "en": "en", "zh": "zh", "zh-TW": "zh"} {
@@ -59,23 +59,23 @@ func TestTrayMenuLabels(t *testing.T) {
 		}
 	}
 	zh := trayMenuLabels("zh", "0.1.500", "", false)
-	if zh != (trayLabels{"打开 magpie", "轻量模式", "暂停网关", "版本 0.1.500", "重启 magpie", "退出 magpie"}) {
+	if zh != (trayLabels{"打开 better-workspace", "轻量模式", "暂停网关", "版本 0.1.500", "重启 better-workspace", "退出 better-workspace"}) {
 		t.Errorf("zh: %+v", zh)
 	}
-	if tw := trayMenuLabels("zh-TW", "0.1.500", "0.1.501", false); tw != (trayLabels{"開啟 magpie", "輕量模式", "暫停閘道", "版本 0.1.500", "重新啟動以更新到 0.1.501", "結束 magpie"}) {
+	if tw := trayMenuLabels("zh-TW", "0.1.500", "0.1.501", false); tw != (trayLabels{"開啟 better-workspace", "輕量模式", "暫停閘道", "版本 0.1.500", "重新啟動以更新到 0.1.501", "結束 better-workspace"}) {
 		t.Errorf("zh-TW: %+v", tw)
 	}
-	if ja := trayMenuLabels("ja", "0.1.500", "", false); ja != (trayLabels{"magpie を開く", "軽量モード", "ゲートウェイを一時停止", "バージョン 0.1.500", "magpie を再起動", "magpie を終了"}) {
+	if ja := trayMenuLabels("ja", "0.1.500", "", false); ja != (trayLabels{"better-workspace を開く", "軽量モード", "ゲートウェイを一時停止", "バージョン 0.1.500", "better-workspace を再起動", "better-workspace を終了"}) {
 		t.Errorf("ja: %+v", ja)
 	}
-	if ko := trayMenuLabels("ko", "0.1.500", "0.1.501", false); ko != (trayLabels{"magpie 열기", "경량 모드", "게이트웨이 일시 중지", "버전 0.1.500", "재시작하여 0.1.501 버전으로 업데이트", "magpie 종료"}) {
+	if ko := trayMenuLabels("ko", "0.1.500", "0.1.501", false); ko != (trayLabels{"better-workspace 열기", "경량 모드", "게이트웨이 일시 중지", "버전 0.1.500", "재시작하여 0.1.501 버전으로 업데이트", "better-workspace 종료"}) {
 		t.Errorf("ko: %+v", ko)
 	}
 	if l := trayMenuLabels("zh", "0.1.500", "0.1.501", false); l.restart != "重启以更新到 0.1.501" {
 		t.Errorf("zh restart: %q", l.restart)
 	}
 	en := trayMenuLabels("en", "0.1.500", "0.1.501", false)
-	if en != (trayLabels{"Open magpie", "Lightweight mode", "Pause Gateway", "Version 0.1.500", "Restart to Update to 0.1.501", "Quit magpie"}) {
+	if en != (trayLabels{"Open better-workspace", "Lightweight mode", "Pause Gateway", "Version 0.1.500", "Restart to Update to 0.1.501", "Quit better-workspace"}) {
 		t.Errorf("en: %+v", en)
 	}
 	// paused, the menu's line resumes the gateway (me2seeks on X)
@@ -115,7 +115,7 @@ func TestSettingsLangRelabelsTray(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("relabelled %d times after en → zh, want 1", calls)
 	}
-	if l := trayMenuLabels(trayLang(settings.Load().Lang, systemLang), "1", "", false); l.quit != "退出 magpie" {
+	if l := trayMenuLabels(trayLang(settings.Load().Lang, systemLang), "1", "", false); l.quit != "退出 better-workspace" {
 		t.Fatalf("after the change the menu reads %+v", l)
 	}
 }

@@ -4,6 +4,8 @@ package shortcut
 
 func startMenuLink() (string, error) { return "", errNoStartMenu }
 
+func ownsShortcut(string, string, string) bool { return false }
+
 func writeShortcut(string, string) (bool, error) { return false, nil }
 
 func registerAppPath(string) {}

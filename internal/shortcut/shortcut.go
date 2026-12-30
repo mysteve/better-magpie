@@ -1,6 +1,6 @@
 // Package shortcut puts magpie in the Start menu on Windows. There it is
 // one exe with no installer, so nothing else would: the first start of the
-// desktop app makes a Magpie shortcut in the user's Start menu opening the
+// desktop app makes a shortcut in the user's Start menu opening the
 // exe it runs as, and Windows search finds it by that. It is made once:
 // magpie remembers it did, and a shortcut the user deleted stays deleted
 // (#508); one still there is pointed at the exe again when that was moved.
@@ -17,11 +17,14 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/lazyre"
 )
 
 // Name is what the shortcut is called, and what Windows search finds.
-const Name = "Magpie"
+const Name = brand.Name
+
+const legacyName = "Magpie"
 
 // StateName is the file in magpie's folder recording that the shortcut was
 // made, and for which exe.
@@ -29,8 +32,10 @@ const StateName = "start-menu-shortcut"
 
 // what Ensure asks of the system; the tests put fakes in
 var (
-	// startMenu is where the shortcut goes (…\Start Menu\Programs\Magpie.lnk)
+	// startMenu is where the shortcut goes in the user's Programs folder
 	startMenu = startMenuLink
+	// ownsLink checks the shortcut itself, not just its file name
+	ownsLink = ownsShortcut
 	// writeLink has the shortcut at lnk open exe, and reports whether it had to
 	writeLink = writeShortcut
 	// register has Win+R and `start magpie` find exe
@@ -80,9 +85,27 @@ func ensure(exe, portable, state string) error {
 	if err != nil {
 		return err
 	}
-	_, gone := os.Stat(lnk)
-	if gone != nil {
-		if _, err := os.Stat(state); err == nil {
+	record, stateErr := os.ReadFile(state)
+	if stateErr != nil && !os.IsNotExist(stateErr) {
+		return stateErr
+	}
+	previous := strings.TrimSpace(string(record))
+	if before && os.IsNotExist(stateErr) {
+		// Before the state file, only a link to this very exe is ours.
+		previous = exe
+	}
+	old := filepath.Join(filepath.Dir(lnk), legacyName+".lnk")
+	migrate := previous != "" && ownsLink(old, legacyName, previous)
+	current := false
+	if _, statErr := os.Lstat(lnk); statErr == nil {
+		current = ownsLink(lnk, Name, exe)
+		if !current && (previous == "" || previous == exe || !ownsLink(lnk, Name, previous)) {
+			return nil // an unrelated or customized shortcut occupies the new name
+		}
+	} else if !os.IsNotExist(statErr) {
+		return statErr
+	} else if !migrate {
+		if stateErr == nil {
 			// made once already: the user deleted it, and it stays deleted
 			return nil
 		}
@@ -92,8 +115,19 @@ func ensure(exe, portable, state string) error {
 			return remember(state, exe)
 		}
 	}
-	if _, err := writeLink(lnk, exe); err != nil {
-		return err
+	if !current {
+		if _, err := writeLink(lnk, exe); err != nil {
+			return err
+		}
+	}
+	// Keep the old link until the new one was written successfully.
+	if migrate {
+		if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if stateErr == nil && previous == exe {
+		return nil
 	}
 	return remember(state, exe)
 }
@@ -177,14 +211,20 @@ var unregister = unregisterAppPath
 // entry another copy of magpie registered stays that copy's.
 func Remove(exe string) error {
 	var errs []error
+	exe = Target(exe)
 	if lnk, err := startMenu(); err == nil {
-		if err := os.Remove(lnk); err != nil && !os.IsNotExist(err) {
-			errs = append(errs, err)
+		for _, name := range []string{Name, legacyName} {
+			path := filepath.Join(filepath.Dir(lnk), name+".lnk")
+			if ownsLink(path, name, exe) {
+				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					errs = append(errs, err)
+				}
+			}
 		}
 	} else if !errors.Is(err, errNoStartMenu) {
 		errs = append(errs, err)
 	}
-	if err := unregister(Target(exe)); err != nil {
+	if err := unregister(exe); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)

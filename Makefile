@@ -122,38 +122,46 @@ app: build-release
 	@mkdir -p magpie.app/Contents/MacOS magpie.app/Contents/Resources
 	@cp magpie magpie.app/Contents/MacOS/magpie
 	@cp build/darwin/magpie.icns magpie.app/Contents/Resources/magpie.icns
-	@cp build/darwin/Assets.car magpie.app/Contents/Resources/Assets.car
+	@if [ -f build/darwin/WorkspaceAssets.car ]; then cp build/darwin/WorkspaceAssets.car magpie.app/Contents/Resources/Assets.car; fi
 	@cp THIRD_PARTY_NOTICES magpie.app/Contents/Resources/THIRD_PARTY_NOTICES
 	@sed 's/@VERSION@/$(VERSION)/' build/darwin/Info.plist > magpie.app/Contents/Info.plist
 	@echo "  magpie.app"
 
-icons:
+.PHONY: workspace-icons
+workspace-icons:
+	@cp build/icon/workspace.svg internal/gui/assets/icons/favicon.svg
+	@cp build/icon/workspace.svg internal/gui/assets/icons/magpie.svg
+	@cp build/icon/workspace.svg internal/signinpage/magpie.svg
+	@go run build/icon/gen.go web 180 internal/gui/assets/icons/apple-touch-icon.png
+	@go run build/icon/gen.go web 512 internal/gui/assets/icons/icon-512.png
+	@go run build/icon/gen.go web 64 site/public/favicon.png
+	@cp internal/gui/assets/icons/apple-touch-icon.png site/public/apple-touch-icon.png
+	@go run build/icon/gen.go app 1024 internal/gui/icon-1024.png
+	@go run build/icon/gen.go app 256 internal/gui/icon-256.png
+	@cp internal/gui/icon-256.png site/public/img/icon-256.png
+	@for s in 16 20 24 32 40 48 64 128 256; do \
+		go run build/icon/gen.go win $$s build/windows/icon-$$s.png || exit 1; \
+	done
+	@go run build/icon/gen.go win-ico internal/gui/icon-windows.ico
+	@go run build/icon/gen.go glyph 1024 build/darwin/AppIcon.icon/Assets/magpie.png
+
+icons: workspace-icons
 	@go run build/icon/gen.go tray internal/gui/tray.png
 	@go run build/icon/gen.go tray-flap internal/gui/trayflap
 	@go run build/icon/gen.go tray-loop internal/gui/trayloop
 	@go run build/icon/gen.go tray-linux internal/gui/traylinux
-	@# Windows draws an app's icon to the edges of its square: the exe's
-	@# icon group (build/windows/winres.json) and the tray's .ico
-	@for s in 16 20 24 32 40 48 64 128 256; do \
-		go run build/icon/gen.go win $$s build/windows/icon-$$s.png; \
-	done
-	@go run build/icon/gen.go win-ico internal/gui/icon-windows.ico
-	@go run build/icon/gen.go app 1024 internal/gui/icon-1024.png
-	@go run build/icon/gen.go app 256 internal/gui/icon-256.png
 	@rm -rf build/darwin/magpie.iconset && mkdir -p build/darwin/magpie.iconset
 	@for s in 16 32 128 256 512; do \
 		go run build/icon/gen.go app $$s build/darwin/magpie.iconset/icon_$${s}x$${s}.png; \
 		go run build/icon/gen.go app $$((s*2)) build/darwin/magpie.iconset/icon_$${s}x$${s}@2x.png; \
 	done
 	@iconutil -c icns build/darwin/magpie.iconset -o build/darwin/magpie.icns && rm -rf build/darwin/magpie.iconset
-	@# macOS 26 draws the Dock icon from AppIcon.icon (Xcode 26's actool) in every icon
-	@# style: light, dark, and clear or tinted, where the bird's luminance takes the tint;
-	@# the compiled Assets.car is kept in the tree so a release needn't have it
-	@go run build/icon/gen.go glyph 1024 build/darwin/AppIcon.icon/Assets/magpie.png
+	@# Only ship the asset catalog compiled from the workspace mark.
+	@# Without Xcode 26, the app falls back to the matching .icns.
 	@rm -rf build/darwin/actool && mkdir -p build/darwin/actool
 	@xcrun actool build/darwin/AppIcon.icon --compile build/darwin/actool --platform macosx \
 		--minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist build/darwin/actool/partial.plist >/dev/null
-	@mv build/darwin/actool/Assets.car build/darwin/Assets.car && rm -rf build/darwin/actool
+	@mv build/darwin/actool/Assets.car build/darwin/WorkspaceAssets.car && rm -rf build/darwin/actool
 
 release: clean build-release
 	@mkdir -p dist

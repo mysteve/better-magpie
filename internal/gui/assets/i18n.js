@@ -35246,8 +35246,19 @@ function byWords(a, b, opts) {
   return c.compare(a, b);
 }
 
+// English lookup keys and identifiers exchanged with agents stay stable.
+// Only apply the display name to UI copy, before filling in user data.
+const PRODUCT_NAME = "better-workspace";
+function productWords(key, text) {
+  if (typeof key !== "string" || !key.includes("magpie") || typeof text !== "string") return text;
+  // Some instructions name a literal folder, provider, profile or command.
+  // Such names can move within the sentence in translation.
+  if (/(?:named|called|names|run) magpie\b|magpie command|magpie is Codex's provider|codex -p magpie|"magpie"|magpie\.cmd|_providers\b/.test(key)) return text;
+  return text.replace(/(^|[^\w./\\@-])magpie(?![\w/-]|\.\w|:\/\/| (?:web|serve|quota|claude-code|--help)\b)/g, "$1" + PRODUCT_NAME);
+}
+
 function t(s, vars) {
-  let out = I18N[locale]?.[s] ?? s;
+  let out = productWords(s, I18N[locale]?.[s] ?? s);
   if (vars) for (const k in vars) out = out.split("{" + k + "}").join(vars[k]);
   tSaid = out;
   tAsked = s;

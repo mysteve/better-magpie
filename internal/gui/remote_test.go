@@ -19,9 +19,13 @@ import (
 type remoteWin struct {
 	Windows
 	opened []string
+	title  string
 }
 
-func (w *remoteWin) OpenRemote(link, title string) { w.opened = append(w.opened, link) }
+func (w *remoteWin) OpenRemote(link, title string) {
+	w.opened = append(w.opened, link)
+	w.title = title
+}
 
 func remotePost(t *testing.T, w Windows, path, body string) (int, string) {
 	t.Helper()
@@ -220,6 +224,9 @@ func TestRemoteOpensTheOtherMagpie(t *testing.T) {
 	code, body = remotePost(t, w, "/api/remote", `{"url":`+jsonStr(other.URL+"/?k="+key)+`}`)
 	if code != http.StatusOK || len(w.opened) != 1 || w.opened[0] != other.URL+"/?k="+key {
 		t.Fatalf("open: %d %s %v", code, body, w.opened)
+	}
+	if w.title != "better-workspace · "+strings.TrimPrefix(other.URL, "http://") {
+		t.Fatalf("remote window title: %q", w.title)
 	}
 	if strings.Contains(body, key) {
 		t.Fatalf("the key went back to the page: %s", body)

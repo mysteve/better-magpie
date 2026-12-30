@@ -26,6 +26,7 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/applog"
 	"github.com/yetone/magpie/internal/autostart"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/ccswitchlink"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/library"
@@ -247,7 +248,7 @@ func (h *host) ChooseFolder(title string) (string, error) {
 }
 
 // panelTitle names the panel for Hyprland's rule, which places it, and
-// for niri and Umbriel, which find it by it (the main window is "magpie")
+// for niri and Umbriel, which find it by this stable identifier.
 const panelTitle = "magpie panel"
 
 // FitPanel grows or shrinks the panel to its content and keeps it anchored
@@ -494,7 +495,7 @@ func Run(version string, showMain bool, link string) error {
 		// second launch); it hands its arguments to the running one and quits.
 		// The Mac sends the link to the running app itself.
 		SingleInstance: singleInstance(h),
-		Name:           "magpie",
+		Name:           brand.Name,
 		Description:    "one place to pick every agent's model",
 		Icon:           appIconFor(),
 		Assets:         appAssets(handler),
@@ -724,10 +725,10 @@ func Run(version string, showMain bool, link string) error {
 	if runtime.GOOS == "linux" {
 		// set before the tray starts, it is the item's id too, which
 		// Omarchy's bar pins it by (Wails calls it "Wails" otherwise)
-		h.tray.SetLabel("magpie")
+		h.tray.SetLabel(brand.Name)
 		go dropTrayName()
 	}
-	h.tray.SetTooltip("magpie")
+	h.tray.SetTooltip(brand.Name)
 	if icon, template := trayIconFor(runtime.GOOS, traySchemeLight()); template {
 		h.tray.SetTemplateIcon(icon)
 	} else {
@@ -932,7 +933,8 @@ func Run(version string, showMain bool, link string) error {
 // go, and the program name is the window's Wayland app_id and X11 WM_CLASS,
 // which the desktop entry's StartupWMClass names (#2626).
 func linuxOptions() application.LinuxOptions {
-	return application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ProgramName: programName}
+	// Keep the GTK ID Wails previously derived from the application name.
+	return application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ProgramName: programName, ApplicationID: "org.wails." + programName}
 }
 
 // singleInstance makes a second launch hand over to this one, off the Mac.
@@ -1031,7 +1033,7 @@ func (h *host) setBird(b []byte) {
 func panelOptions(goos, theme string) application.WebviewWindowOptions {
 	o := application.WebviewWindowOptions{
 		Name:            "panel",
-		Title:           "magpie",
+		Title:           brand.Name,
 		URL:             "/?mode=panel" + theme,
 		Width:           panelWidth,
 		Height:          520,

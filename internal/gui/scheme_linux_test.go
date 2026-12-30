@@ -130,6 +130,9 @@ func checkDesktopBinding(t *testing.T, data, entry string) {
 // magpie: unquoted, the desktop ran the part before the space (#11656).
 func TestSchemeEntryQuotesItsPath(t *testing.T) {
 	run, entry := schemeEntry("/home/u/my apps/magpie")
+	if !strings.Contains(entry, "\nName=better-workspace\n") {
+		t.Fatalf("unexpected desktop name in %q", entry)
+	}
 	if run != `Exec="/home/u/my apps/magpie" %u` || !strings.Contains(entry, "\n"+run+"\n") {
 		t.Fatalf("%s in %q", run, entry)
 	}
@@ -177,6 +180,21 @@ func TestRegisterSchemeBindsAnOlderEntry(t *testing.T) {
 	checkDesktopBinding(t, data, string(got))
 	if c, err := os.ReadFile(calls); err != nil || string(c) != "update-desktop-database\nxdg-mime\n" {
 		t.Fatalf("registered %q, want once (%v)", c, err)
+	}
+	// The same executable is already registered. Upgrade only its original
+	// name, preserving the user's custom name and other desktop fields.
+	for _, name := range []string{"magpie", "My magpie"} {
+		before := strings.Replace(string(got), "\nName=better-workspace\n", "\nName="+name+"\n", 1) + "X-Local=keep\n"
+		if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := registerScheme(); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(before, "\nName=magpie\n", "\nName=better-workspace\n", 1)
+		if out, err := os.ReadFile(path); err != nil || string(out) != want {
+			t.Fatalf("renaming %q: %v\n%s", name, err, out)
+		}
 	}
 }
 

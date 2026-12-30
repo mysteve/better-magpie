@@ -1,12 +1,7 @@
 //go:build ignore
 
-// Icon generator. Everything magpie shows is drawn from one bird: a round
-// little magpie in profile, tail cocked, black and white, on a 44-unit grid.
-// magpie.svg is the full drawing, its belly, shoulder and the slits in its
-// tail cut out of the black; the app tile uses it from 64px up.
-// magpie-small.svg drops the eye, which would only be a speck; the tray and
-// the smaller tiles use it, and so does the header in
-// internal/gui/assets/index.html.
+// workspace.svg supplies the application, taskbar and browser icons.
+// The monochrome tray animations still use the original bird shapes.
 //
 //	go run build/icon/gen.go tray internal/gui/tray.png     # 44px black template icon (macOS menu bar)
 //	go run build/icon/gen.go tray-flap internal/gui/trayflap # its frames when clicked (a size after the folder for a bigger look)
@@ -22,6 +17,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/binary"
+	"encoding/xml"
 	"fmt"
 	"image"
 	"image/color"
@@ -34,6 +30,8 @@ import (
 )
 
 var (
+	//go:embed workspace.svg
+	workspaceSVG []byte
 	//go:embed magpie.svg
 	fullSVG string
 	//go:embed magpie-small.svg
@@ -72,13 +70,16 @@ func main() {
 		return
 	case len(os.Args) == 4 && os.Args[1] == "glyph":
 		n, _ := strconv.Atoi(os.Args[2])
-		img = glyph(n)
+		img = workspace(n, 0, false)
 	case len(os.Args) == 4 && (os.Args[1] == "app" || os.Args[1] == "app-dark"):
 		n, _ := strconv.Atoi(os.Args[2])
-		img = app(n, os.Args[1] == "app-dark")
+		img = workspace(n, float64(n)*0.1, true)
 	case len(os.Args) == 4 && os.Args[1] == "win":
 		n, _ := strconv.Atoi(os.Args[2])
 		img = win(n)
+	case len(os.Args) == 4 && os.Args[1] == "web":
+		n, _ := strconv.Atoi(os.Args[2])
+		img = workspace(n, 0, true)
 	case len(os.Args) == 3 && os.Args[1] == "win-ico":
 		if err := winICO(os.Args[2], trayICOSizes); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -86,7 +87,7 @@ func main() {
 		}
 		return
 	default:
-		fmt.Fprintln(os.Stderr, "usage: gen.go tray <out.png> | gen.go app|app-dark|win <size> <out.png> | gen.go win-ico <out.ico>")
+		fmt.Fprintln(os.Stderr, "usage: gen.go tray <out.png> | gen.go app|app-dark|win|glyph|web <size> <out.png> | gen.go win-ico <out.ico>")
 		os.Exit(2)
 	}
 	f, err := os.Create(os.Args[len(os.Args)-1])
@@ -527,91 +528,72 @@ func mask(rings [][][2]float64, n int, k float64) []bool {
 	return out
 }
 
-// glyph is the bird alone, black on clear, as big on an n-pixel canvas as
-// app draws it on its tile: the layer of build/darwin/AppIcon.icon, which
-// macOS 26 lays on a tile of its own, light or dark (#117).
-func glyph(n int) image.Image {
-	S := float64(n)
-	k := S * 0.8 / 44
-	o := S/2 - 22*k
-	cov := coverage(parse(fullSVG), n, 4, k, o, o)
-	img := image.NewNRGBA(image.Rect(0, 0, n, n))
-	for i, a := range cov {
-		img.SetNRGBA(i%n, i/n, color.NRGBA{0, 0, 0, uint8(a*255 + 0.5)})
-	}
-	return img
-}
-
-// app draws a rounded square, white shading to the palest grey, with the
-// bird on it in ink, on macOS's icon grid: the tile is ~80% of the
-// canvas, the rest left clear as the Dock and Finder expect.
-func app(n int, dark bool) image.Image {
-	S := float64(n)
-	inset := S * 0.1
-	return tile(n, inset, (S-2*inset)*0.225, dark)
-}
-
-// win is the same tile as Windows draws an app's icon: filling its square,
-// as the icons beside it in the taskbar, the tray and Start do. On macOS's
-// grid it was a fifth smaller than its neighbours there (dzxx0496). A
-// pixel is left round it from 32px up, a 32nd of the side, so the rounded
-// corners' soft edge stays inside the square; under 32px that pixel would
-// be most of the margin and only blur the edge, so the tile meets it.
+// The macOS Finder and Dock expect a 10% inset. Windows keeps one pixel
+// clear per 32px of canvas. Web icons and the macOS layer fill the square.
 func win(n int) image.Image {
-	inset := float64(n / 32)
-	return tile(n, inset, (float64(n)-2*inset)*0.2, false)
+	return workspace(n, float64(n/32), true)
 }
 
-// tile draws the rounded square inset from each edge of an n-pixel canvas,
-// its corners of the given radius, and the bird on it at .8 of its side.
-func tile(n int, inset, radius float64, dark bool) image.Image {
-	S := float64(n)
-	side := S - 2*inset
-	k := side * 0.8 / 44
-	o := inset + side/2 - 22*k
+func workspace(n int, inset float64, tile bool) image.Image {
+	var svg struct {
+		Rect struct {
+			Width  float64 `xml:"width,attr"`
+			Radius float64 `xml:"rx,attr"`
+			Fill   string  `xml:"fill,attr"`
+		} `xml:"rect"`
+		Paths []struct {
+			D    string `xml:"d,attr"`
+			Fill string `xml:"fill,attr"`
+		} `xml:"path"`
+	}
+	if err := xml.Unmarshal(workspaceSVG, &svg); err != nil {
+		panic(err)
+	}
+	paint := func(hex string) color.NRGBA {
+		c, err := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 24)
+		if err != nil {
+			panic(err)
+		}
+		return color.NRGBA{byte(c >> 16), byte(c >> 8), byte(c), 255}
+	}
+	side := float64(n) - 2*inset
+	k := side / svg.Rect.Width
 	ss := 4
 	if n <= 64 {
 		ss = 8
 	}
-	// under 64px the eye is a grey speck; leave it out
-	shape := fullSVG
-	if n < 64 {
-		shape = smallSVG
-	}
-	bird := coverage(parse(shape), n, ss, k, o, o)
-	if n < 64 {
-		// the belly's ring would be a grey haze: hinted, as the tray's is
-		bird = hinted(n, k, o, o, trayHint(n))
-	}
-	bg1, bg2 := 0xff, 0xec // top, bottom
-	ink := 0x16
-	if dark {
-		// the Dock's dark appearance (macOS 26): the bird in white on a
-		// dark tile, as macOS would otherwise darken the tile under a black
-		// bird and lose it (#117)
-		bg1, bg2, ink = 0x3a, 0x22, 0xf4
-	}
 	img := image.NewNRGBA(image.Rect(0, 0, n, n))
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
-			var tile float64
-			for sy := 0; sy < ss; sy++ {
-				for sx := 0; sx < ss; sx++ {
-					fx := float64(x) + (float64(sx)+0.5)/float64(ss)
-					fy := float64(y) + (float64(sy)+0.5)/float64(ss)
-					if roundRect(fx, fy, inset, inset, side, side, radius) {
-						tile++
+	if tile {
+		bg := paint(svg.Rect.Fill)
+		for y := range n {
+			for x := range n {
+				hits := 0
+				for sy := range ss {
+					for sx := range ss {
+						fx := float64(x) + (float64(sx)+.5)/float64(ss)
+						fy := float64(y) + (float64(sy)+.5)/float64(ss)
+						if roundRect(fx, fy, inset, inset, side, side, svg.Rect.Radius*k) {
+							hits++
+						}
 					}
 				}
+				bg.A = uint8(hits * 255 / (ss * ss))
+				img.SetNRGBA(x, y, bg)
 			}
-			if tile == 0 {
+		}
+	}
+	for _, path := range svg.Paths {
+		fg := paint(path.Fill)
+		for i, a := range coverage(pathData(path.D), n, ss, k, inset, inset) {
+			if a == 0 {
 				continue
 			}
-			t := float64(y) / S
-			bg := float64(bg1)*(1-t) + float64(bg2)*t
-			a := bird[y*n+x]
-			g := uint8(bg*(1-a) + float64(ink)*a + 0.5)
-			img.SetNRGBA(x, y, color.NRGBA{g, g, g, uint8(tile / float64(ss*ss) * 255)})
+			bg := img.NRGBAAt(i%n, i/n)
+			b := float64(bg.A) / 255 * (1 - a)
+			mix := func(ink, ground uint8) uint8 {
+				return uint8((float64(ink)*a+float64(ground)*b)/(a+b) + .5)
+			}
+			img.SetNRGBA(i%n, i/n, color.NRGBA{mix(fg.R, bg.R), mix(fg.G, bg.G), mix(fg.B, bg.B), uint8((a+b)*255 + .5)})
 		}
 	}
 	return img
@@ -695,6 +677,10 @@ func coverage(rings [][][2]float64, n, ss int, k, ox, oy float64) []float64 {
 func parse(svg string) [][][2]float64 {
 	d := svg[strings.Index(svg, ` d="`)+4:]
 	d = d[:strings.IndexByte(d, '"')]
+	return pathData(d)
+}
+
+func pathData(d string) [][][2]float64 {
 	f := strings.Fields(strings.NewReplacer("M", " M ", "L", " L ", "C", " C ", "Z", " Z ").Replace(d))
 	num := func(i int) float64 { x, _ := strconv.ParseFloat(f[i], 64); return x }
 	var rings [][][2]float64

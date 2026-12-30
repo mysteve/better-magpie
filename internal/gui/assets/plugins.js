@@ -912,7 +912,7 @@
   function byline(l) {
     const by = el("div", "pm-by");
     asPublished(by, l);
-    if (l.builtin) by.append(el("span", "", "magpie"));
+    if (l.builtin) by.append(el("span", "", PRODUCT_NAME));
     else if (l.community) {
       const v = el("span", "pm-verified");
       v.append(glyph(SHIELD, 11, 1.5), el("span", "", t("magpie community")));

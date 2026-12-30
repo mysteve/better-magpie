@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/applog"
 	"github.com/yetone/magpie/internal/backup"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/browsermcp"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/ccswitchlink"
@@ -71,7 +72,7 @@ func mainUsage() string {
 	return strings.Join(keep, "")
 }
 
-const usage = `magpie — one place to pick every agent's model
+const usage = brand.Name + ` — one place to pick every agent's model
 
   magpie                          open the app: a window plus a menu bar icon
   magpie tray                     start in the menu bar only
