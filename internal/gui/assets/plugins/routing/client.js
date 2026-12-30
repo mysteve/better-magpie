@@ -15591,7 +15591,7 @@ function routingPage(part) {
     // owner: the form was too much at once). Open when one of them is set,
     // or as it was left while this group is being edited
     const advOf = gEdit;
-    const [adv, advIn] = advFold({ cls: "advanced rt-gadv", editor: true, keep: (open) => { advOf.adv = open; }, open: gEdit.adv ?? !!(listedOf() || d.match.length || d.unlists || d.routing || d.sink === "sink" || d.sink === "" || d.waitFull || d.firstToken || d.patience || Object.keys(d.caps).length || d.context || d.compact || d.output || d.affinity || d.review || d.effort || d.speed || d.classifyPrompt || d.classifyImage || d.intentSure != null || d.levels?.length || d.keys.length || (g ? d.redact : gEdit.masked)) });
+    const [adv, advIn] = advFold({ cls: "advanced rt-gadv", editor: true, keep: (open) => { advOf.adv = open; }, open: gEdit.adv ?? !!(listedOf() || d.match.length || d.unlists || (d.routing && d.routing !== "order") || d.sink === "sink" || d.sink === "" || d.waitFull || d.firstToken || d.patience || Object.keys(d.caps).length || d.context || d.compact || d.output || d.affinity || d.review || d.effort || d.speed || d.classifyPrompt || d.classifyImage || d.intentSure != null || d.levels?.length || d.keys.length || (g ? d.redact : gEdit.masked)) });
     // the id agents are given for it in a case of the user's own
     // (煮酒 on Discord: GLM-5.3-Flash for glm-5.3-flash), as a model's
     // Listed as is in its settings; a group magpie found is listed by
@@ -16946,7 +16946,11 @@ function routingPage(part) {
     rbox.append(rlist, rAdds);
     const rw2 = el("div");
     rw2.append(rHint2, rbox);
-    ed.append(el("label", "", t("Rules")), rw2);
+    // Existing rules stay visible. A new fallback chain only needs its
+    // name and the order of the models. Rules are optional.
+    const ruleFields = [el("label", "", t("Rules")), rw2];
+    if (d.rules.length) ed.append(...ruleFields);
+    else advIn.prepend(...ruleFields);
     // the effort: the agent's, or the classifier's pick for each turn
     const eHint = infoTip("");
     const ew = el("div", "rt-pickrow");
@@ -17275,7 +17279,7 @@ function routingPage(part) {
     if (groupDirty() && !(await confirmDiscard())) return;
     gSel = null;
     if (gSmart) { gSmartAbort?.abort(); gSmartAbort = null; gSmart = null; gSmartFlow = null; gMorph = [SMART_SLOT, ""]; }
-    gEdit = { id: "", draft: { name: "", members: [], match: [], matched: [], fast: [], ultra: [], off: [], routing: "order", affinity: "", rules: [] } };
+    gEdit = { id: "", adv: false, draft: { name: "", members: [], match: [], matched: [], fast: [], ultra: [], off: [], routing: "order", affinity: "", rules: [] } };
     renderGroups();
     if (!ev) return;
     const ed = gList.querySelector(".rt-gedit");

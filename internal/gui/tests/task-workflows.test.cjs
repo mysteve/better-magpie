@@ -52,6 +52,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await open(p, "groups");
       await p.locator(".rt-global-settings > summary").click();
       await p.locator(".rt-global-settings .rt-gset").first().waitFor();
+      await p.locator("#view-groups .rt-gnew").click();
+      const advanced = p.locator(".rt-gedit details.rt-gadv");
+      await advanced.waitFor();
+      assert.equal(await advanced.getAttribute("open"), null);
+      await advanced.locator("summary").first().click();
+      await advanced.locator("[data-seg=order].on").first().waitFor();
+      await p.locator(".rt-gedit").getByRole("button", { name: "取消", exact: true }).last().click();
       await p.locator("#navBack").click();
       await open(p, "providers");
       assert.ok(!reads.some((u) => u.pathname.includes("/usefor")));
