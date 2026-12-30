@@ -104,6 +104,7 @@ var featured = []MarketServer{
 	memoryServer(),
 	settingsServer(),
 	mailboxServer(),
+	workspaceServer(),
 	evermeServer(),
 	nowledgeServer(),
 	hindsightServer(),
@@ -260,6 +261,14 @@ const mailboxServerName = "magpie-mailbox"
 func mailboxServer() MarketServer {
 	m := localServer(mailboxServerName, "Magpie Mailbox", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
 		"Channels where your agents, in Claude Code, Codex, OpenCode or any other, write to each other to share out and coordinate work: post, read on from where they left off, and wait for an answer.", magpieCommand, []string{"mcp", "mailbox"})
+	m.OptIn = true
+	return m
+}
+
+// Workspace is opt-in per agent and uses this installation's own executable.
+func workspaceServer() MarketServer {
+	m := localServer("better-workspace", "Better Workspace", "Better Workspace", "", "",
+		"记录项目任务的阶段进展、验证结果和交付状态。只向选定的本机助手提供。", magpieCommand, []string{"mcp", "workspace"})
 	m.OptIn = true
 	return m
 }
@@ -594,7 +603,7 @@ func serverKey(s *Server) string {
 	if s.Remote() {
 		return strings.TrimSuffix(strings.ToLower(s.URL), "/")
 	}
-	if len(s.Args) == 2 && s.Args[0] == "mcp" && (s.Args[1] == "browser" || s.Args[1] == "vision" || s.Args[1] == "memory" || s.Args[1] == "settings" || s.Args[1] == "mailbox") {
+	if len(s.Args) == 2 && s.Args[0] == "mcp" && (s.Args[1] == "browser" || s.Args[1] == "vision" || s.Args[1] == "memory" || s.Args[1] == "settings" || s.Args[1] == "mailbox" || s.Args[1] == "workspace") {
 		return "magpie mcp " + s.Args[1] // magpie's own, wherever its binary is
 	}
 	uv := progName(s.Command) == "uvx"

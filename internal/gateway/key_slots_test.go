@@ -30,7 +30,7 @@ var keySlotFree = []string{
 	"DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath, "POST " + provider.RemoteProvePath,
 	"POST " + RestartPath, "POST " + provider.RemoteUpdatePath, "POST " + update.PushPath, "POST /v1/messages/count_tokens",
 	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", "/mcp/run/{name}", VisionMCPPath,
-	BrowserMCPPath, MemoryMCPPath, SettingsMCPPath, MailboxMCPPath, // an artifact page's API: only a browser on this computer, at a loopback
+	BrowserMCPPath, MemoryMCPPath, SettingsMCPPath, MailboxMCPPath, WorkspaceMCPPath, // an artifact page's API: only a browser on this computer, at a loopback
 	// Host, reaches it, never with a gateway key (artifactAPIOpen)
 	ToolsMCPPath, ToolsMCPOne + "{plugin}",
 	HubMCPPath + "{agent}", HubMCPAll, "/", "POST " + joinData, AdminPath,

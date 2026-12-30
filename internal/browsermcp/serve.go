@@ -27,6 +27,8 @@ func Serve(name string) func(in io.Reader, out io.Writer, wd string) error {
 		return func(in io.Reader, out io.Writer, _ string) error { return serveSettings(in, out, gatewayBase()) }
 	case "mailbox":
 		return func(in io.Reader, out io.Writer, wd string) error { return serveMailbox(in, out, gatewayBase(), wd) }
+	case "workspace":
+		return func(in io.Reader, out io.Writer, _ string) error { return serveWorkspace(in, out, gatewayBase(), "") }
 	}
 	return nil
 }

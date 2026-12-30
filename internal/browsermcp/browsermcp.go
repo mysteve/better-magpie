@@ -39,6 +39,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -110,6 +111,29 @@ func RunMailbox(args []string) error {
 // minutes with Streamable HTTP SSE progress heartbeats forwarded to stdout.
 func serveMailbox(in io.Reader, out io.Writer, base, wd string) error {
 	return relay(in, withFolder(&bridge{base: base, path: gateway.MailboxMCPPath, title: "Magpie Mailbox", stream: true, client: &http.Client{Timeout: 10 * time.Minute}, out: out}, wd))
+}
+
+// RunWorkspace relays the agent's own folder and client name over stdio.
+func RunWorkspace(args []string) error {
+	if len(args) != 0 {
+		return fmt.Errorf("mcp workspace takes no arguments")
+	}
+	wd, _ := os.Getwd()
+	return serveWorkspace(os.Stdin, os.Stdout, gatewayBase(), wd)
+}
+
+// Never forward project names, paths or screenshots to a remote gateway.
+// When hosted by the router, wd is empty and each call supplies its own roots.
+func serveWorkspace(in io.Reader, out io.Writer, base, wd string) error {
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil ||
+		(!net.ParseIP(u.Hostname()).IsLoopback() && !strings.EqualFold(u.Hostname(), "localhost")) {
+		return fmt.Errorf("workspace requires a loopback gateway")
+	}
+	client := &http.Client{Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	return relay(in, withFolder(&bridge{base: base, path: gateway.WorkspaceMCPPath, title: "Better Workspace", keepSession: true, client: client, out: out}, wd))
 }
 
 // wslFilePath maps a Linux path or local file URI for the distro named

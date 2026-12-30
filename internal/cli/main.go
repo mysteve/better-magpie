@@ -618,10 +618,13 @@ func run(args []string) error {
 			if len(args) > 1 && args[1] == "mailbox" {
 				return browsermcp.RunMailbox(args[2:])
 			}
+			if len(args) > 1 && args[1] == "workspace" {
+				return browsermcp.RunWorkspace(args[2:])
+			}
 			if len(args) > 1 && args[1] == "hub" {
 				return browsermcp.RunHub(args[2:])
 			}
-			return fmt.Errorf("usage: magpie mcp browser|vision|memory|settings|mailbox|hub")
+			return fmt.Errorf("usage: magpie mcp browser|vision|memory|settings|mailbox|workspace|hub")
 		case "fast-tools": // what Antigravity's fast-tools plugin starts: its MCP server and SessionStart hook
 			return fasttools.Run(args[1:])
 		case "claude-mcp-helper": // internal: stdio MCP subprocess spawned by Claude Code

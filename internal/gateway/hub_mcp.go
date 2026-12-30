@@ -66,6 +66,9 @@ type HubTool struct {
 	// Roots: the server writes into the agent's project (magpie-image),
 	// so a call is made with the agent's folders (HubCaller)
 	Roots bool
+	// Workspace accepts explicit work directories only, never a lookup
+	// in the agent's conversation files.
+	Workspace bool
 	// Client: the server wants the caller's name (_meta["magpie/client"],
 	// without workspace roots): another magpie's MCP router bridge, or a
 	// custom server that opted in with PassClient (#10906)
@@ -221,6 +224,8 @@ type HubServer struct {
 	// another computer's caller by a key the user let use it
 	// (access.Key.Memory), as memoryReaches holds its own route.
 	Memory bool
+	// Workspace is available only to unrestricted local callers.
+	Workspace bool
 	// Own is the gateway's own route that serves what the server does to
 	// a caller on another computer, held to its gateway key: magpie's
 	// image server (`magpie mcp image`, ImageMCPPath), image recognition
@@ -252,8 +257,9 @@ type HubServer struct {
 // every server. Key is the gateway key an Away visitor came with, whose
 // browsers it is given (HubServer's Keyed).
 type HubVisitor struct {
-	Away, Held bool
-	Key        string
+	Away, Held    bool
+	Key           string
+	denyWorkspace bool
 	// Memory: an Away visitor by a key let use Magpie Memory
 	// (access.Key.Memory), given that server (HubServer's Memory).
 	Memory bool
@@ -261,6 +267,9 @@ type HubVisitor struct {
 
 // Gives is whether v is given s.
 func (v HubVisitor) Gives(s HubServer) bool {
+	if s.Workspace {
+		return !v.Away && !v.Held && !v.denyWorkspace
+	}
 	if !v.Away || v.Twin(s) {
 		return true
 	}
@@ -309,6 +318,7 @@ func hubVisitor(r *http.Request) HubVisitor {
 		held.Models = nil
 	}
 	v := HubVisitor{Away: away, Held: away && nativeHeld(held)}
+	v.denyWorkspace = FromRouter(r.Context()) || heldKey(access.Caller(r.Context()))
 	if !local(r) && !hubFromPage(r) {
 		v.Key = access.Caller(r.Context()).KeyID
 		v.Memory = access.Caller(r.Context()).Memory
@@ -1331,7 +1341,20 @@ func (s *Server) hubCall(r *http.Request, agent string, t hubTool, args json.Raw
 		// its browser is its key's, whatever session it names (browser.go)
 		c.Session = keyedSession(v.Key, c.Session)
 	}
-	if t.Roots {
+	if t.Workspace {
+		if thread := boundedSession(meta.ThreadID); thread != "" {
+			c.Session = thread
+		}
+		if len(meta.Turn.Workspaces) != 0 {
+			if dir := workspaceTurnDir(meta); dir != "" {
+				c.Roots = []string{fileURI(dir)}
+			}
+		} else {
+			// roots/list only. The fallback to session files is disabled.
+			meta.ThreadID = ""
+			c.Roots = hubRoots(r, meta)
+		}
+	} else if t.Roots {
 		c.Roots = hubRoots(r, meta)
 	}
 	if t.Roots || t.Client {

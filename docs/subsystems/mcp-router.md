@@ -1,5 +1,11 @@
 # MCP router
 
+The optional [Better Workspace tracker](../workspace-mcp.md) is installed per
+agent as `mcp workspace`. Its single tool receives the local caller's roots,
+client and session, and is withheld from pages, forwarded router requests,
+restricted gateway keys and other computers. It never reads conversation files
+to discover a work directory.
+
 With the Library's switch "MCP router" on (#2679, @minggang123 on X), each agent is given one MCP server, `magpie`, in place of the Library's MCP servers ticked for it. magpie serves it at `/mcp/magpie/hub/<agent>` (Streamable HTTP) and hands each call on to the Library server behind it. Any other app (Cursor, VS Code, Windsurf, an app on another computer) connects at `/mcp/magpie/hub`, which serves every server in the Library (but one turned off, `ServerOn`, or a plugin's server hidden from agents). A server written once is then set up once, for every agent and app, and a command server runs once, not once in each. The servers themselves are the [Library](library.md)'s; the endpoint is the gateway's, guarded as [Plugin tools](plugin-tools.md)' `/mcp/magpie/tools` is. The switch is off by default.
 
 ## Responsibilities and sources of truth

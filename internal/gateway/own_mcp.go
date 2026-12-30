@@ -56,6 +56,7 @@ func ownMCP() []OwnMCP {
 	}
 	// and the mailbox: channels the agents here write to each other in
 	out = append(out, OwnMCP{mailboxServerName, "Magpie Mailbox", MailboxMCPPath})
+	out = append(out, OwnMCP{workspaceServerName, "Better Workspace", WorkspaceMCPPath})
 	// and the artifacts: pages kept on this computer
 	if gwtool.Served(gwtool.PluginTools) {
 		// a note that can't be read says nothing: the server is listed,
@@ -71,6 +72,9 @@ func (s *Server) ownMCPList(w http.ResponseWriter, r *http.Request) {
 	// a gateway key held to some MCP servers is told of those alone
 	who := access.Caller(r.Context())
 	ss := slices.DeleteFunc(ownMCP(), func(o OwnMCP) bool {
+		if o.Path == WorkspaceMCPPath && (!local(r) || hubFromPage(r) || heldKey(who) || r.Header.Get(RouterHeader) != "") {
+			return true
+		}
 		ok, _ := who.MCPServer(o.Name)
 		// nor is one told of the plugins' tools it is refused
 		return !ok || o.Path == ToolsMCPPath && !toolsGiven(r)
@@ -137,6 +141,8 @@ func OwnMCPTools(ctx context.Context) []OwnMCPServer {
 			s.Tools = settingsToolNames()
 		case mailboxServerName:
 			s.Tools = []string{mailboxListTool, mailboxPostTool, mailboxReadTool, mailboxWaitTool}
+		case workspaceServerName:
+			s.Tools = []string{workspaceTool}
 		case "magpie-tools":
 			ts, _ := servedTools(ctx)
 			for _, t := range ts {

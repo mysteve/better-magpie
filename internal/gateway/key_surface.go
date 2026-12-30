@@ -69,7 +69,8 @@ var keyMCPRoutes = map[string]bool{
 	"/mcp/{name}": true, "/mcp/run/{name}": true,
 	VisionMCPPath: true, BrowserFiles + "{name}": true,
 	BrowserMCPPath: true, MemoryMCPPath: true, SettingsMCPPath: true, MailboxMCPPath: true,
-	ToolsMCPPath: true, ToolsMCPOne + "{plugin}": true,
+	WorkspaceMCPPath: true,
+	ToolsMCPPath:     true, ToolsMCPOne + "{plugin}": true,
 	HubMCPPath + "{agent}": true, HubMCPAll: true,
 	"GET " + OwnMCPPath: true,
 }
