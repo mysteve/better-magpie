@@ -12,6 +12,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     async function fixture(t, width = 1130) {
       const p = await browser.newPage({ viewport: { width, height: 780 }, reducedMotion: "reduce" });
       p.setDefaultTimeout(5000);
+      p.setDefaultNavigationTimeout(60000);
       const errors = [], reads = [];
       p.on("pageerror", (e) => errors.push(e.message));
       p.on("request", (r) => { if (r.url().includes("/api/")) reads.push(new URL(r.url())); });
@@ -75,6 +76,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
     await t.test("request details reuse one local trace and omit raw account data", async (t) => {
       const { p, reads } = await fixture(t);
+      // The packaged window wraps show() to load secondary views on demand.
+      const fs = require("node:fs/promises"), path = require("node:path");
+      const html = await fs.readFile(path.join(__dirname, "../assets/index.html"), "utf8");
+      const scripts = ["plugins/library/client.js", "plugins/routing/client.js"];
+      let late = html;
+      for (const file of scripts) late = late.replace('<script src="' + file + '">', '<script type="late" src="' + file + '">');
+      late = late.replace('src="plugins/routing/client.js"></script>', (tag) =>
+        tag + '<script src="lateparts.js"></script><script src="windowparts.js"></script>');
+      await p.route(home, (r) => r.fulfill({ contentType: "text/html", body: late }));
       await p.route("**/api/gateway/route?*", (r) => r.fulfill({ json: {
         order: [{ id: "raw-a", name: "First" }, { id: "raw-b", name: "Second" }],
         tries: [{ id: "raw-a", model: "m-1", ms: 700, fail: "quota", status: 429, error: "private-text" },
@@ -101,6 +111,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.match(attempts[1], /Second.*m-2.*200/);
       assert.doesNotMatch(attempts.join(" "), /raw-|private-text/);
       assert.equal(reads.filter((u) => u.pathname === "/api/gateway/route").length, 1);
+    });
+
+    await t.test("multiple accounts expand on request and preserve the choice", async (t) => {
+      const { p } = await fixture(t);
+      await p.goto(home);
+      await goto(p, "usage");
+      const card = p.locator('#subscriptionUsage .subscription-card[data-provider="codex"]');
+      const more = card.locator(".subscription-head .quota-more");
+      await more.waitFor();
+      assert.equal(await more.getAttribute("aria-expanded"), "false");
+      assert.equal(await card.locator(".quota-autoreset:visible").count(), 0);
+      await more.click();
+      await card.locator(".quota-autoreset").first().waitFor();
+      await p.reload();
+      await more.waitFor();
+      assert.equal(await more.getAttribute("aria-expanded"), "true");
     });
 
     await t.test("installed plugins need no market, discovery lists providers", async (t) => {

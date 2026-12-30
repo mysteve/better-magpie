@@ -15792,6 +15792,9 @@ magpie.plugin("library", (ctx) => {
       askedTab = id;
       if (id === "skills" || id === "mcp") partOf[id] = "discover";
       openTab(id);
+      if (id === "instructions") loading?.then(() => {
+        if (lib && !page.hidden && tab === id && askedTab === id) openLibMarket(id);
+      });
     },
     relang: () => load(),
     // one of the market's servers up close, from another page (Settings ›

@@ -373,6 +373,7 @@
     onlyNew = false;
     agentsFor = ev;
     draw();
+    load().catch(statusErr);
   };
 
   let reads = 0, readShown = 0;

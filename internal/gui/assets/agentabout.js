@@ -180,6 +180,7 @@ function pluginAgentsRow() {
 // openPluginAgents: the Plugins tab, at its Agents
 async function openPluginAgents(e) {
   if (mode !== "window") { api("window/main?view=plugins", {}).catch(() => {}); return; }
+  jumpFrom("plugins");
   if (!await show("plugins")) return;
   window.pluginAgentsTo?.(e);
 }
@@ -301,6 +302,9 @@ window.paintAgentInstalls = function () {
   const items = installInfo.filter((x) => x.missing || !here.has(x.id));
   const instIDs = new Set(items.map((x) => x.id));
   const catalog = (installCatalog || []).filter((x) => !here.has(x.id) && !instIDs.has(x.id));
+  // Only consult the market when the installation choices are requested.
+  // With no local commands, the plugin row itself is the only choice.
+  if (installsReady && (installsOpen || !items.length)) suggestedAgents();
   if (!items.length && !pluginAgents.length) {
     box?.remove();
     box = null;
@@ -356,9 +360,7 @@ window.paintAgentInstalls = function () {
         parts.push(r);
       }
     }
-    // the agents plugins add, installed from Plugins as every plugin is: in
-    // sight with the commands folded (the owner: not folded away with them)
-    if (pluginAgents.length) parts.push(pluginAgentsRow());
+    if ((open || !items.length) && pluginAgents.length) parts.push(pluginAgentsRow());
     box.replaceChildren(...parts);
   }
   paintCatalog(box || list, catalog);

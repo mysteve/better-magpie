@@ -10849,7 +10849,7 @@ function routingPage(part) {
     const shown = words.length ? all.filter((g) => gEdit?.id === g.id || gSmart?.of?.id === g.id || groupMatches(g, words)) : all;
     if (gSel) gSel = new Set([...gSel].filter((id) => shown.some((g) => g.id === id)));
     if (gSel && !all.length) gSel = null;
-    const own = all.some((g) => !g.auto), tpls = groups.templates || [];
+    const tpls = groups.templates || [];
     if (!filterOnly) {
       // the page's toolbar (11-06): the filter and how many there are on the
       // left, what makes or picks groups on the right, New group the one
@@ -10876,11 +10876,8 @@ function routingPage(part) {
       // up in the title bar, the filter goes first among them (gQTo)
       if (withQ && gDocked) acts.push(gQ);
       if (!gSel) acts.push(plansButton());
-      // templates: a group for a common need made of the user's own models
-      // in a click (provider.Templates). Cards while the user has no group of
-      // their own, a menu by New group after
       if (!gSel) {
-        if (own && tpls.length) acts.push(templateButton(tpls));
+        if (tpls.length) acts.push(templateButton(tpls));
         // the groups others shared, on their own page (galSec), beside
         // Import (a globe alone where the toolbar is tight: max720)
         const gal = el("button", "text rt-togallery", "");
@@ -10930,7 +10927,6 @@ function routingPage(part) {
       drawDefaults();
     }
     const rows = [];
-    if (!gSel && !own && !words.length && tpls.length) rows.push(templateCards(tpls));
     if (gSel) rows.push(selectBar(shown));
     if (gImport && !gSel) { groupImportRow ||= importBox(); rows.push(groupImportRow); }
     if (gSmart && !gSmart.of && !gSel) rows.push(smartBox());
@@ -13821,11 +13817,6 @@ function routingPage(part) {
     : tp.need === "plan" ? t("Needs a subscription or token plan")
     : tp.need ? t("Add a provider first") : "";
   const tplMembers = (tp) => tp.group.members.map((id) => memberName(id)).join(" → ");
-  async function addTemplate(tp) {
-    if (groupDirty() && !(await confirmDiscard())) return;
-    const name = tplName(tp);
-    groupAction("template", { kind: tp.kind, name }, t("Added {name}", { name }));
-  }
   // editTemplate: the template in the editor, filled in, to change before
   // it is saved, brought into view: the groups can sit well below the
   // click that asked for it. Its top, name first: the editor is taller
@@ -13840,40 +13831,7 @@ function routingPage(part) {
     if (ed && window.scrollOnPurpose?.(ev)) ed.scrollIntoView({ block: "start", behavior: "smooth" });
     ed?.querySelector("input")?.focus({ preventScroll: true });
   }
-  function templateCards(tpls) {
-    const box = el("div", "rt-gtpl");
-    box.append(el("div", "rt-gtpl-head", t("Start from a template: made of your own models, added in a click")));
-    const cards = el("div", "rt-gtpl-cards");
-    for (const tp of tpls) {
-      const c = el("div", "rt-gtpl-card" + (tp.need ? " off" : ""));
-      c.dataset.kind = tp.kind;
-      const hd = el("div", "hd");
-      hd.append(el("b", "", tplName(tp)));
-      if (!tp.need) hd.append(stackIcon([...new Set(tp.group.members.map((id) => modelOf(id)?.icon).filter(Boolean))]));
-      c.append(hd, el("div", "desc", t(TPL[tp.kind]?.[1] || "")));
-      if (tp.need) c.append(el("div", "mem why", tplNeed(tp)));
-      else {
-        const mem = el("div", "mem", tplMembers(tp));
-        mem.title = tp.group.members.map((id) => memberLabel(tp.group, id)).join("\n");
-        const acts = el("div", "acts");
-        const add = el("button", "text primary rt-gtpl-add", t("Add"));
-        add.type = "button";
-        add.onclick = () => addTemplate(tp);
-        const edit = el("button", "text rt-gtpl-edit", t("Edit first"));
-        edit.type = "button";
-        edit.onclick = (e) => editTemplate(tp, e);
-        acts.append(add, edit);
-        c.append(mem, acts);
-      }
-      cards.append(c);
-    }
-    box.append(cards);
-    return box;
-  }
-  // templateButton: the templates as a menu by New group, once the user
-  // has groups of their own. A pick opens the template filled in, in the
-  // editor and in view, rather than adding a group out of sight (owner,
-  // 10-14: a group added somewhere below left the user lost)
+  // Always preview a template in the editor before saving a group.
   function templateButton(tpls) {
     const b = el("button", "text rt-gtplbtn");
     b.type = "button";

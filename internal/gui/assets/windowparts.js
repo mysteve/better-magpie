@@ -107,10 +107,10 @@
     };
     const page = window.show;
     let asked = 0;
-    window.show = (v) => {
+    window.show = (v, target) => {
       const my = ++asked, files = PAGES[magpie.replacing?.(v) || v];
       window.comingView = "";
-      if (!tags(files).length) return page(v);
+      if (!tags(files).length) return page(v, target);
       window.comingView = v; // leaveGone() judges it, not the page left
       const jump = jumpNext;
       jumpNext = false;
@@ -118,7 +118,7 @@
         if (my !== asked) return false; // another page was asked for since
         window.comingView = "";
         jumpNext = jump;
-        return page(v);
+        return page(v, target);
       }, (err) => {
         statusErr(err);
         if (my === asked) { window.comingView = ""; leaveGone(); }

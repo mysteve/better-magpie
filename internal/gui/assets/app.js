@@ -2687,20 +2687,25 @@ function goneSaid(a) {
     : t("{agent}'s settings are still here ({path}), but its command-line program isn't found: it may have been uninstalled. Its settings are offered here again once it is installed.", { agent: a.name, path: a.path });
 }
 
-let pluginAgents = []; // the names of the agents a suggested plugin adds, not installed
+let pluginAgents = [], pluginAgentsRead, installsReady = false;
+function suggestedAgents() {
+  pluginAgentsRead ??= api("plugins/agents").then((r) => {
+    pluginAgents = Array.isArray(r) ? r : [];
+    paintInstalls();
+  }, () => { pluginAgentsRead = null; });
+}
 
 // The rendering of #agentsInstall and #agentsCatalog lives in agentabout.js.
 async function loadInstalls() {
   if (mode === "panel") return;
   const mod = import("./agentabout.js").catch(() => {});
-  // the plugins' agents come from the market, which may be fetched: the
-  // commands aren't held for them
-  api("plugins/agents").then((r) => { pluginAgents = Array.isArray(r) ? r : []; mod.then(paintInstalls); }, () => {});
   let r;
   try { [r] = await Promise.all([api("agents/install"), mod]); } catch { return; } // it just isn't shown
   installInfo = Array.isArray(r?.agents) ? r.agents : [];
   installCatalog = Array.isArray(r?.catalog) ? r.catalog : [];
   installPM = r?.packageManager || "";
+  pluginAgentsRead = null;
+  installsReady = true;
   paintInstalls();
 }
 
@@ -15881,7 +15886,9 @@ const usageAcctKey = (q) => q.provider + "\n" + (q.user || "").toLowerCase();
 function usageAcctOpen(q, subs) {
   const v = usageAccts[usageAcctKey(q)];
   if (typeof v === "boolean") return v;
-  return usageOpen.has(q.provider) || q === usageShown(subs);
+  // Multiple accounts start in brief. Keep the tray's last-used account
+  // and respect existing explicit per-account and provider preferences.
+  return usageOpen.has(q.provider) || (subs.length === 1 || mode === "panel") && q === usageShown(subs);
 }
 // setUsageAccts: the accounts in list in full (open true) or in brief;
 // byMore: true when the card's button opened them, false when it or
@@ -21363,8 +21370,7 @@ async function show(v, target) {
   if (!backTo && taskParent[tabOf(v)]) {
     backTo = { view: taskRoot(v), tab: { gateway: "network", masking: "privacy", plugins: "general" }[v] };
   }
-  // Plugins opened from another page: on Installed when an update waits, and
-  // the opening counted for its partners (plugins.js pmOpen, provider.CountPage)
+  // The marketplace is opened by explicit discovery actions only.
   if (v !== view && v === "plugins") window.pmOpen?.(pluginUpdates);
   const toAgents = v === "agents" && v !== view;
   view = v;
@@ -21472,7 +21478,7 @@ function taskRoot(v) {
   if (parent === "usage" && featuresOff.has("usage")) return "providers";
   return parent || tab;
 }
-const navMine = () => navList("Hidden").filter((id) => !taskParent[id]);
+const navMine = () => navList("Hidden").filter((id) => id !== "providers" && !taskParent[id]);
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-task-page]");
   if (!b || b.disabled || featureHides(b)) return;
