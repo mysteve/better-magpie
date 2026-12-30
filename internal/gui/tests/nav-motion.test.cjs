@@ -302,7 +302,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.mouse.move(40, 880);
       await page.waitForFunction(() => document.documentElement.classList.contains("navlamp"));
       await page.waitForFunction(() => [...document.styleSheets].some((s) => /navmotion\.css$/.test(s.href || "")));
-      for (const row of ['#nav > button[data-view="routing"]', ".nav-sub > .nav-s:nth-of-type(2)", "#prefs"]) {
+      for (const row of ['#nav > button[data-view="usage"]', ".nav-sub > .nav-s:nth-of-type(2)", "#prefs"]) {
         await page.hover(row, { position: { x: 8, y: 6 } });
         await page.waitForTimeout(120);
         assert.deepEqual(await page.$eval(`${row} > :is(svg, .nav-s-ic)`, atRest), [], `${row} stays still`);

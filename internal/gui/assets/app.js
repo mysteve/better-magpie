@@ -597,6 +597,7 @@ function renderAgents() {
   if (!state.agents.length) {
     const e = el("div", "empty-state");
     e.append(el("b", "", t("No agents found")), el("span", "", t("Install Claude Code, Codex, Gemini CLI, OpenCode… and magpie will list them here.")));
+    self.leiBox?.empty(e);
     list.append(e);
   }
   const { shown: used, folded } = arrangeAgents();
@@ -1999,6 +2000,7 @@ function agentsLead(list) {
   requests.dataset.taskPage = "usage";
   requests.dataset.feature = "usage";
   requests.dataset.requests = "";
+  self.leiBox?.tools(add, resources, requests);
   lead.replaceChildren(add, resources, requests);
 }
 
@@ -7131,7 +7133,8 @@ function renderAdd() {
     setRoom(view, 0);
   }
   sheet.hidden = !adding;
-  $("#modelTools").hidden = editing !== null || !!importing || !!importingApps || (adding && providers.providers.length > 0);
+  // The modal already makes the toolbar inert. Keep the row it grows from in place.
+  $("#modelTools").hidden = !!importing || !!importingApps || (adding && providers.providers.length > 0);
   // Duplicate and Add another open a new provider's editor with no sheet
   if (!adding) return editing && typeof editing === "object" ? renderEditor(null, editing.preset) : null;
   const head = el("div", "row-head");
@@ -8607,7 +8610,9 @@ function fromRect(from, to) {
 const MORPH_REST = "inset(-100px round 14px)";
 function morphFrom(from, to) {
   const s = Math.max(.3, Math.min(1, from.width / to.width));
-  const w = Math.min(to.width, from.width / s), h = Math.min(to.height, from.height / s);
+  // Only the minimum scale needs a horizontal clip. A second division
+  // otherwise leaves fractional insets even when the widths match.
+  const w = s > .3 ? to.width : Math.min(to.width, from.width / s), h = Math.min(to.height, from.height / s);
   const r = Math.min(10, from.height / 2) / s;
   return { transform: fromRect(from, to), clipPath: `inset(${(to.height - h) / 2}px ${(to.width - w) / 2}px round ${r}px)` };
 }
@@ -8865,9 +8870,21 @@ $("#modal").addEventListener("focusin", () => import("./modalpin.js").catch(() =
   // 11-27: a sheet rising as it was scrolled read as absurd)
   m.addEventListener("scroll", () => { modalMark(modalHold.at); }, true);
 }
+// Sample before cancelling. commitStyles is absent on older WebKit and
+// writing the old transform inline would also move the new layout box.
+function modalFrame(m, d) {
+  const css = getComputedStyle(d), backdrop = getComputedStyle(m), veil = {};
+  for (const key of Object.keys(veilOff())) if (backdrop[key]) veil[key] = backdrop[key];
+  return { veil, opacity: css.opacity, position: { transform: css.transform, clipPath: css.clipPath } };
+}
+function modalTiming(quick) {
+  return window.leiTiming?.("lei-dialog", quick ? "quick" : "normal", quick ? 160 : 200)
+    || { duration: quick ? 160 : 200, easing: IOS_EASE };
+}
 function openModal(content, quiet) {
   const m = $("#modal"), d = m.firstElementChild;
-  const fresh = m.hidden || m.classList.contains("out");
+  const resume = !m.hidden && m.classList.contains("out") ? modalFrame(m, d) : null;
+  const fresh = m.hidden || !!resume;
   const prevBody = fresh ? null : d.querySelector(".ebody");
   const top = prevBody?.scrollTop || 0;
   const wasHolds = !!prevBody?.classList.contains("holds");
@@ -8876,7 +8893,7 @@ function openModal(content, quiet) {
   const kept = fresh ? [] : [...d.querySelectorAll("[data-keep]")].map((n) => [n.dataset.keep, n.scrollTop]);
   m.classList.remove("out");
   d.classList.remove("swap");
-  if (!fresh && !quiet) { void d.offsetWidth; d.classList.add("swap"); } // content changed: a soft refresh, not a re-entrance
+  if (!fresh && !quiet && !calm()) { void d.offsetWidth; d.classList.add("swap"); } // a soft refresh
   frame(content);
   // a prompt's editor is wider, a provider's grows with the window, long
   // release notes make room for their outline (whatsnew.js wnOutline)
@@ -8897,7 +8914,7 @@ function openModal(content, quiet) {
   const me = active && said(active), alike = (n) => [...n.querySelectorAll(tag)].filter((c) => said(c) == me);
   const focusIndex = [...d.querySelectorAll(ctl)].indexOf(active), focusNth = alike(d).indexOf(active);
   const held = !fresh && d.contains(modalHold.at) ? modalHold.at : null;
-  if (fresh) modalReturnFocus = document.activeElement;
+  if (fresh && (!resume || !active && document.activeElement !== document.body)) modalReturnFocus = document.activeElement;
   d.replaceChildren(content);
   d.setAttribute("role", "dialog");
   d.setAttribute("aria-modal", "true");
@@ -8943,13 +8960,18 @@ function openModal(content, quiet) {
   d.style.opacity = d.style.transform = d.style.clipPath = "";
   unveil(m);
   modalDone = null;
-  modalOrigin = pressed && performance.now() - pressed.time < 1000 ? pressed : null;
+  modalOrigin = pressed && performance.now() - pressed.time < 1000 ? pressed : resume ? modalOrigin : null;
   pressed = null;
-  m.animate([{ ...veilOff(), offset: 0 }], { duration: 280, easing: "ease-out" });
-  if (calm()) { d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
-  const to = d.getBoundingClientRect(), from = originRect(modalOrigin);
-  const grow = d.animate(from ? [morphFrom(from, to), { transform: "none", clipPath: MORPH_REST }] : [{ transform: "translateY(24px) scale(.94)" }, { transform: "none" }], { duration: from ? 280 : 180, easing: "cubic-bezier(.2, .8, .4, .88)" });
-  d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: from ? 140 : 240, easing: "ease-out" });
+  const reduced = calm(), from = reduced || resume ? null : originRect(modalOrigin);
+  const quick = modalTiming(true), shape = from ? modalTiming(false) : quick;
+  m.animate([{ ...(resume?.veil || veilOff()), offset: 0 }], shape);
+  d.animate([{ opacity: resume?.opacity ?? 0 }, { opacity: 1 }], quick);
+  if (reduced) return;
+  const to = d.getBoundingClientRect();
+  const start = resume?.position || (from ? morphFrom(from, to) : { transform: "translateY(18px) scale(.96)" });
+  const rest = { transform: "none" };
+  if (start.clipPath && start.clipPath !== "none") rest.clipPath = MORPH_REST;
+  const grow = d.animate([start, rest], shape);
   if (!from) return;
   // an editor can settle its size after it was measured (a provider's grew
   // 30px shorter as it filled in), which left the strip off the row; while
@@ -9001,21 +9023,19 @@ function closeModal() {
   m.classList.add("out");
   modalBackground(false);
   modalFormBase = "";
-  for (const a of [...m.getAnimations(), ...d.getAnimations()]) a.commitStyles?.(), a.cancel();
-  // where it would sit at rest, whatever an opening cut short left it at
-  const was = d.style.transform;
-  d.style.transform = "none";
-  const to = d.getBoundingClientRect(), from = calm() ? null : originRect(modalOrigin);
-  d.style.transform = was;
-  const clip = d.style.clipPath || MORPH_REST;
-  const shape = { duration: from ? 300 : 200, easing: IOS_EASE, fill: "forwards" };
-  const moves = [
-    m.animate([veilOff()], { ...shape, easing: "ease-out" }),
-    calm() ? d.animate([{ opacity: 0 }], { duration: 140, fill: "forwards" })
-      : d.animate(from ? [{ transform: was || "none", clipPath: clip }, morphFrom(from, to)] : [{ transform: "translateY(14px) scale(.95)" }], shape),
-  ];
-  // it fades as it lands, linear: on IOS_EASE it was all but gone halfway
-  if (!calm()) moves.push(d.animate([{ offset: from ? .6 : .2, opacity: getComputedStyle(d).opacity, easing: "ease-in" }, { opacity: 0 }], { ...shape, easing: "linear" }));
+  const { veil, opacity, position } = modalFrame(m, d);
+  for (const a of [...m.getAnimations(), ...d.getAnimations()]) a.cancel();
+  const reduced = calm(), from = !reduced && originRect(modalOrigin);
+  const shape = { ...modalTiming(!from), fill: "forwards" };
+  if (from) shape.duration *= 1.5; // a longer trip back into its row
+  const moves = [m.animate([veil, veilOff()], shape)];
+  if (!reduced) {
+    if (from && position.clipPath === "none") position.clipPath = MORPH_REST;
+    const end = from ? morphFrom(from, d.getBoundingClientRect()) : { transform: "translateY(10px) scale(.97)" };
+    moves.push(d.animate([position, end], shape));
+  }
+  // Keep the row visible as it lands. Start at the actual interrupted opacity.
+  moves.push(d.animate([{ opacity }, { offset: from ? .6 : .2, opacity, easing: "ease-in" }, { opacity: 0 }], { ...shape, easing: "linear" }));
   // A cancelled exit still releases the backdrop unless another dialog opened
   const done = modalDone = Promise.allSettled(moves.map((a) => a.finished)).then(() => {
     if (modalDone !== done) return;
@@ -21366,6 +21386,8 @@ async function show(v, target) {
     // the page left lets go of what was only for this visit
     magpie.call(view, "leave");
   }
+  const motion = v === view ? null : !jump && backTo?.view === v ? "back"
+    : jump || taskParent[tabOf(v)] ? "enter" : "switch";
   if (v !== view && !jump) backTo = null;
   if (!backTo && taskParent[tabOf(v)]) {
     backTo = { view: taskRoot(v), tab: { gateway: "network", masking: "privacy", plugins: "general" }[v] };
@@ -21419,6 +21441,7 @@ async function show(v, target) {
   if (toAgents && load.done && performance.now() - (load.at || 0) > 15e3) loadBack();
   syncTitle();
   syncURL();
+  if (motion) window.leiNavigate?.($("#view-" + v), motion);
   return true;
 }
 
@@ -21864,6 +21887,7 @@ function fitTop() {
   c.remove(...steps);
   let i = 0;
   while (i < 6 && !((i > 3 || middle) && fits())) c.add(steps[i++]);
+  if (!nav) return; // The tray uses its own tabs.
   for (const b of nav.querySelectorAll(":scope > button[data-view]:not([data-plugin-page])")) {
     if (c.contains("packed")) b.title = b.textContent.trim();
     else b.removeAttribute("title");

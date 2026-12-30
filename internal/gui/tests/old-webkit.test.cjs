@@ -328,11 +328,23 @@ test("with Safari 15.0's built-ins, the panel and the window draw every page", a
         await page.locator(".profiles.naming > .chip-input").waitFor().catch(() => {});
         assert(await page.locator(".profiles.naming > .chip-input").isVisible(), "Save current opens the name field");
       } else {
-        for (const v of ["providers", "gateway", "routing", "usage", "sessions", "library", "agents"]) {
-          await page.locator(`#nav button[data-view="${v}"]`).click();
+        const open = async (v, from = `#nav > button[data-view="${v}"]`) => {
+          await page.locator(from).click();
           await page.locator(`#view-${v}`).waitFor();
           await page.waitForTimeout(200);
-        }
+        };
+        await open("providers");
+        await open("gateway", "#modelTools [data-task-page=gateway]");
+        await open("providers", "#navBack");
+        await open("groups", "#modelTools [data-task-page=groups]");
+        await open("usage");
+        const tabs = page.locator(":is(#usageTab .opt, .nav-sub[data-view=usage] .nav-s):visible");
+        await tabs.filter({ hasText: "Sessions" }).click();
+        await page.locator("#sessionsPane").waitFor();
+        await tabs.filter({ hasText: "Requests" }).click();
+        await open("routing", "#ledgerPane [data-task-page=routing]");
+        await open("library");
+        await open("agents");
       }
       assert.deepEqual(errors, [], mode + ": no error on the page");
       await page.close();

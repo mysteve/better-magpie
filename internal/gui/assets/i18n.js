@@ -1203,8 +1203,8 @@ const I18N = {
     "models.dev's list could not be read": "无法读取 models.dev 的列表",
 
     // agents
-    "No agents found": "没有找到 Agent",
-    "Install Claude Code, Codex, Gemini CLI, OpenCode… and magpie will list them here.": "安装 Claude Code、Codex、Gemini CLI、OpenCode 等之后，会列在这里。",
+    "No agents found": "未检测到编程助手",
+    "Install Claude Code, Codex, Gemini CLI, OpenCode… and magpie will list them here.": "安装 Claude Code、Codex、Gemini CLI 或 OpenCode 后，重新检测即可。",
     "Show {n} more": "显示其余 {n} 个",
     "Show all {n} agents": "显示全部 {n} 个 Agent",
     "Show less": "收起",

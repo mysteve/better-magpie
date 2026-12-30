@@ -1,0 +1,13 @@
+{
+  "name": "magpie-leibox-assets",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "bot-avatars": "0.2.2",
+    "esbuild": "0.25.12",
+    "preact": "10.27.2",
+    "thinking-orbs": "0.3.2"
+  }
+}

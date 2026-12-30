@@ -35,6 +35,7 @@
 <link rel="stylesheet" href="plugins/redact/settings.css">
 <link rel="stylesheet" href="plugins/redact/redact.css">
 <link rel="stylesheet" href="context.css">
+<link rel="stylesheet" href="leibox.css">
 <link rel="stylesheet" href="omarchy.css">
 </head>
 <body>
@@ -153,9 +154,9 @@
 
 <main class="view" id="view-providers" hidden>
   <div class="task-tools" id="modelTools">
-    <button type="button" class="text" data-task-page="groups" data-feature="routing groups" data-t>Fallback order</button>
-    <button type="button" class="text" data-task-page="gateway" data-feature="gateway" data-t>Gateway</button>
-    <button type="button" class="text" data-task-page="plugins" data-t>Provider plugins</button>
+    <button type="button" class="text" data-task-page="groups" data-feature="routing groups"><span data-t>Fallback order</span></button>
+    <button type="button" class="text" data-task-page="gateway" data-feature="gateway"><span data-t>Gateway</span></button>
+    <button type="button" class="text" data-task-page="plugins"><span data-t>Provider plugins</span></button>
   </div>
   <div id="fileError" hidden></div>
   <div id="movable" hidden></div>
@@ -727,6 +728,8 @@
 <script src="plugins/routing/purposes.js"></script>
 <script src="plugins/routing/names.js"></script>
 <script src="app.js"></script>
+<script src="leibox.js"></script>
+<script src="leimotion.js"></script>
 <script src="plugins.js"></script>
 <script src="pluginpages.js"></script>
 <script src="context.js"></script>
