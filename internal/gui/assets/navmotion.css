@@ -22,11 +22,6 @@
 /* Library: two pages turn over the spine */
 .nav-play .l-pg { transform-origin: 0 50%; animation: nm-flip 340ms var(--nm-io) backwards; }
 .nav-play .l-pg2 { animation-delay: 70ms; }
-/* Artifacts: the title bar loads, the brackets open, a slash drops in: </> */
-.nav-play .ar-t { animation: nm-draw 220ms var(--nm-out); }
-.nav-play .ar-l { animation: nm-arL 360ms var(--nm-out); }
-.nav-play .ar-r { animation: nm-arR 360ms var(--nm-out); }
-.nav-play .ar-s { animation: nm-slashIn 360ms var(--nm-out); }
 /* Providers: the key goes in, turns half a turn, turns back, comes out */
 .nav-play .k-key { animation: nm-kIn 420ms var(--nm-out); }
 .nav-play .k-bit { transform-origin: 50% 0; animation: nm-kTurn 420ms var(--nm-io); }
@@ -59,9 +54,6 @@
 .nav-play .p-pc { transform-origin: center; animation: nm-pLift 400ms var(--nm-out); }
 .nav-play .p-slot { animation: nm-pSlot 400ms ease; }
 .nav-sub .p-slot { stroke-dasharray: 1.1 1.5; }
-/* Skydive: the pointer moves in and clicks */
-.nav-play .sd-pt { transform-origin: 8px 8px; transform-box: view-box; animation: nm-sdPt 340ms var(--nm-out); }
-.nav-play .sd-ck { animation: nm-draw 200ms var(--nm-out) 180ms backwards; }
 /* Settings: the gear turns one tooth */
 .nav-play .st-g { transform-origin: center; animation: nm-spin60 300ms var(--nm-io); }
 
@@ -172,7 +164,6 @@
 @keyframes nm-sigR { 0% { opacity: 0; transform: none; } 30% { opacity: 1; transform: translateX(.5px); } 100% { opacity: 0; transform: translateX(1.8px) scale(1.15); } }
 @keyframes nm-blink { 0%, 100% { transform: none; } 40% { transform: scaleY(.12); } }
 @keyframes nm-spin60 { from { transform: none; } to { transform: rotate(60deg); } }
-@keyframes nm-sdPt { 0% { transform: translate(3px, 3px); } 50% { transform: none; } 65% { transform: scale(.88); } 100% { transform: none; } }
 @keyframes nm-pop { 0%, 100% { transform: none; } 40% { transform: scale(1.07); } }
 @keyframes nm-pop2 { 0%, 100% { transform: none; } 35% { transform: scale(.9); } }
 @keyframes nm-typing { 0% { opacity: 0; transform: translateY(1px); } 35%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
@@ -181,9 +172,6 @@
 @keyframes nm-drawR { from { stroke-dashoffset: -1; } to { stroke-dashoffset: 0; } }
 @keyframes nm-apartL { 0%, 100% { transform: none; } 35%, 70% { transform: translateX(-1.4px); } }
 @keyframes nm-apartR { 0%, 100% { transform: none; } 35%, 70% { transform: translateX(1.4px); } }
-@keyframes nm-arL { 0%, 100% { transform: none; } 35%, 70% { transform: translateX(-1px); } }
-@keyframes nm-arR { 0%, 100% { transform: none; } 35%, 70% { transform: translateX(1px); } }
-@keyframes nm-slashIn { 0% { opacity: 0; transform: translateY(-2px); } 35% { opacity: 1; transform: none; } 72% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes nm-kIn { 0% { transform: none; } 25%, 78% { transform: translateX(1.8px); } 100% { transform: none; } }
 @keyframes nm-kTurn { 0%, 25% { transform: none; } 52%, 66% { transform: scaleY(-1); } 92%, 100% { transform: none; } }
 @keyframes nm-kBow { 0%, 25% { transform: none; } 38% { transform: scaleY(.3); } 52%, 66% { transform: none; } 79% { transform: scaleY(.3); } 92%, 100% { transform: none; } }

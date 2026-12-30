@@ -2709,13 +2709,6 @@ magpie.plugin("library", (ctx) => {
     return det;
   }
 
-  // ---------- RTK ----------
-
-  // RTK (rtk-ai.app) cuts down what the shell commands an agent runs print,
-  // so their output costs fewer tokens. magpie runs rtk's own installer for
-  // each agent switched on, takes out what it wrote for one switched off
-  // (with or without rtk), and reads the agents' files for which have it.
-
   // ---------- omp plugins ----------
 
   // Each omp here (the default one and each profile) with the plugins it

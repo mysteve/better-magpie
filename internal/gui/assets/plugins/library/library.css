@@ -1,4 +1,4 @@
-@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {  body.web .lib-more, body.web .lib-discover, body.web .lib-backups, body.web .lib-toart { flex: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {  body.web .lib-more, body.web .lib-discover, body.web .lib-backups { flex: none; }
   /* the rules' or instructions' market by its glyph too: its name is
      longer than Discover's, and Backups keeps its line */
   body.web .lib-tomarket > span:not(.lib-mini) { display: none; }
@@ -8,7 +8,7 @@
   body.web .lib-problems-head .lib-x { width: 44px; }
 }
 .lib-headacts { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-.lib-more, .lib-discover, .lib-backups, .lib-toart { display: inline-flex; align-items: center; gap: 5px; }
+.lib-more, .lib-discover, .lib-backups { display: inline-flex; align-items: center; gap: 5px; }
 .lib-mini { display: inline-grid; place-items: center; color: var(--muted); }
 .lib-mini svg { width: 13px; height: 13px; }
 /* as wide as the cards under it: held to 640px it broke off mid-sentence with
@@ -1714,25 +1714,3 @@ button.row.lib-mcpfailrow:focus-visible { outline: 2px solid var(--accent); outl
 .lib-unused-says { margin: 0; color: var(--fg-2); overflow-wrap: anywhere; }
 .lib-unused-foot { display: flex; align-items: center; gap: 6px; }
 .lib-unused-foot .grow { flex: 1; }
-
-.art-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-.art-quick[hidden] { display: none; }
-.art-qbtn { height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--fg-2); font-size: 12px; cursor: pointer; }
-.art-qbtn:hover { color: var(--fg); border-color: var(--fg-3, var(--line)); }
-.art-qbtn:disabled { opacity: .45; cursor: default; }
-.art-tplgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 6px 0 12px; }
-.art-tpl { display: flex; flex-direction: column; gap: 3px; text-align: start; padding: 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--card-2); color: var(--fg); cursor: pointer; }
-.art-tpl:hover { border-color: var(--accent); }
-.art-tpl b { font-size: 12.5px; }
-.art-tpl span { font-size: 11px; color: var(--muted); line-height: 1.35; }
-.art-access-dlg .art-dbox { width: min(460px, 92vw); }
-.art-access-body { display: flex; flex-direction: column; gap: 10px; max-height: 62vh; overflow-y: auto; padding: 4px 0; }
-.art-acc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.art-acc-form { display: flex; gap: 6px; align-items: center; }
-.art-acc-form input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 12px; }
-.art-acc-sec { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 4px; }
-.art-acc-empty { font-size: 12px; color: var(--muted); }
-.art-acc-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 7px; background: var(--card-2); font-size: 12px; }
-.art-acc-btns { display: flex; gap: 6px; align-items: center; }
-/* Earlier versions: a label or an agent's name with no space to break at stays in the menu */
-.art-versions :is(.pm-name, .pm-note) { overflow-wrap: anywhere; }
