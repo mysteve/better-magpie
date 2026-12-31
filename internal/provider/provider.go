@@ -1956,7 +1956,10 @@ func SavePicks(p Provider) error { return save(p, true, stampEdits) }
 // the user last edited the provider (edited.go).
 func saveKept(p Provider) error { return save(p, false, stampKept) }
 
-func save(p Provider, picked bool, stamps stampMode) error {
+// prepareSave validates and normalizes an edit without writing it. An import
+// can check a whole batch before replacing the catalog once.
+func prepareSave(input *Provider, endpointOnly bool) error {
+	p := *input
 	// a key given a Vertex AI provider is refused here, before normalize
 	// drops it: it would never be sent
 	if p.IsVertex() && len(p.Keys) > 0 {
@@ -2003,7 +2006,13 @@ func save(p Provider, picked bool, stamps stampMode) error {
 	if p.Name == "" {
 		p.Name = p.ID
 	}
-	if _, ok := find(Accounts(), p.ID); ok || p.ID == "kiro" && (p.Key != "" || stored(p.ID)) {
+	// Endpoint imports already reserve subscription IDs. Looking for live
+	// sign-ins would touch the keychain and remember logins during preview.
+	var signedIn bool
+	if !endpointOnly {
+		_, signedIn = find(Accounts(), p.ID)
+	}
+	if signedIn || p.ID == "kiro" && (p.Key != "" || stored(p.ID)) {
 		// an account keeps only the user's model picks; the rest is the
 		// agent's own sign-in. One the user removed stays removed: only
 		// ShowAccount brings it back. Kiro's alone also keeps a key, which
@@ -2084,6 +2093,14 @@ func save(p Provider, picked bool, stamps stampMode) error {
 		if p.Key == "" && !keyOptional(p) && !p.IsVertex() {
 			return fmt.Errorf("%s needs an API key", p.Name)
 		}
+	}
+	*input = p
+	return nil
+}
+
+func save(p Provider, picked bool, stamps stampMode) error {
+	if err := prepareSave(&p, false); err != nil {
+		return err
 	}
 	f, err := read()
 	if err != nil {

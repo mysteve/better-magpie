@@ -403,23 +403,6 @@ func Run(version string, showMain bool, link string) error {
 	if stopBesideElevated() {
 		return nil
 	}
-	// Windows: the app opened from Downloads (or the Desktop, or a zip)
-	// opens the copy installed in the user's programs folder, putting
-	// itself there first, and Open at login opens that one from now on.
-	// The first time, it asks where (installdir_windows.go).
-	askInstallFolder()
-	if from, to := update.Settle(); to != "" {
-		err := update.Forward(from, to)
-		if err == nil {
-			if err := autostart.Repoint(from, to); err != nil {
-				log.Println("open at login:", err)
-			}
-			return nil
-		}
-		log.Println("install:", err)
-	}
-	// A restart to update on a Mac or Linux started this one beside the
-	// magpie before, which hands it the gateway (handover.go).
 	startExe, _ = update.Executable()
 	handoverHost.Store(true)
 	pausable.Store(true) // the gateway paused from its menu (gatewaypause.go)
@@ -430,8 +413,6 @@ func Run(version string, showMain bool, link string) error {
 	// After an update off the Mac, the old process starts this one and then
 	// quits; let it go before looking for the gateway.
 	update.AwaitPredecessor()
-	// installed from a download just now: what magpie left beside it goes
-	update.Settled()
 	// the Mac's second launch hands over to the magpie already running
 	if runningAlready(showMain || OpenPanel, link) {
 		return nil
@@ -526,7 +507,6 @@ func Run(version string, showMain bool, link string) error {
 			}
 			finishAgentRoutesOnQuit()
 			saveSessionsOnQuit()
-			updates.install(false)
 		},
 		// Wails exits on some webview errors; say why before it does.
 		ErrorHandler: func(err error) {
@@ -634,40 +614,16 @@ func Run(version string, showMain bool, link string) error {
 			}
 		}()
 	})
-	var ready string // the version waiting for a restart; on the main thread
 	restart.OnClick(func(*application.Context) {
-		// the window comes back if it was open; the tray alone if not
-		if updates.json().State != "ready" {
-			// no update: magpie as it is (restart.go), its requests
-			// handed over where the gateway can be
-			go func() {
-				if restartSelfNow(false, h.MainShown(), "") {
-					leave(h.app.Quit)
-				}
-			}()
-			return
-		}
-		// on Before updating, what changed comes first, in the window
-		// (updateask.go)
-		if waiting, _ := updates.waitingFor(); trayAsksFirst(updates.json(), waiting, settings.Shared().WhatsNewWhen()) {
-			go h.AskUpdate()
-			return
-		}
-		now := func() bool {
-			if restartToUpdate(false, h.MainShown(), "") {
+		go func() {
+			if restartSelfNow(false, h.MainShown(), "") {
 				leave(h.app.Quit)
-				return true
 			}
-			return false
-		}
-		updates.restartAsked(now)
+		}()
 	})
 	quit.OnClick(func(*application.Context) { go h.AskQuit() })
 	relabel := func() {
-		l := trayMenuLabels(trayLang(settings.Shared().Lang, systemLang), version, ready, pausedNow())
-		if waiting, b := updates.waitingFor(); waiting && ready != "" {
-			l.restart = trayRestartNow(trayLang(settings.Shared().Lang, systemLang), b)
-		}
+		l := trayMenuLabels(trayLang(settings.Shared().Lang, systemLang), version, "", pausedNow())
 		labelTray(items, l)
 		if appQuit != nil {
 			appQuit.SetLabel(l.quit)
@@ -675,27 +631,6 @@ func Run(version string, showMain bool, link string) error {
 	}
 	onLang = func() { application.InvokeSync(relabel) }
 	onPaused = onLang
-	updates.onReady = func(v string) {
-		application.InvokeSync(func() {
-			ready = v
-			relabel()
-		})
-	}
-	updates.onWait = func() { application.InvokeSync(relabel) }
-	// Settings' AutoRestart, and the other restarts nobody clicked: back
-	// as the window is now, behind the app in front (restartBySelf), and
-	// not while it is full screen (heldAt)
-	fullscreen := h.mainFullscreen
-	inFullscreen.Store(&fullscreen)
-	updates.autoRestart = func() bool {
-		if restartBySelf(h.mainAsLeft()) {
-			leave(h.app.Quit)
-			return true
-		}
-		return false
-	}
-	updates.start()
-	news.start()
 	// the library written into the agents again, once: one installed or
 	// updated since (or an edit by hand) gets it without a visit to the page
 	go func() {

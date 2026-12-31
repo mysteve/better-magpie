@@ -59,6 +59,9 @@ type RemotePush struct {
 // remotePushInfo is update.PushPath's GET answer from p, or the reason it
 // gave none, as RemotePush.
 func remotePushInfo(ctx context.Context, p Provider) (RemotePush, error) {
+	if update.Disabled {
+		return RemotePush{State: "off"}, update.ErrDisabled
+	}
 	b, err := remoteBodyAs(ctx, p, http.MethodGet, update.PushPath, remotePushLookWait, 1<<20, errRemoteNoPush)
 	switch {
 	case err == nil:

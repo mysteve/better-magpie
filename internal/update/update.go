@@ -1,12 +1,5 @@
-// Package update keeps magpie current. Builds are published as GitHub
-// releases of yetone/magpie-releases; usemagpie.ai/api/latest describes the
-// newest one: its version, notes, and every file with its SHA-256.
-//
-// The macOS app replaces its own bundle: the new zip is downloaded, checked
-// against its hash, unpacked, and accepted only if it is signed by the same
-// team as the app already installed. A bare binary (the terminal build,
-// and the desktop app on Windows and Linux) replaces itself the same way,
-// minus the signature.
+// Package update retains local executable, launcher and version utilities.
+// Better Workspace does not consume or install Magpie releases.
 package update
 
 import (
@@ -14,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -39,21 +31,17 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/rosetta"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/source"
 	"github.com/yetone/magpie/internal/winarm"
 )
 
-// Site is magpie's home; its /api/latest is the update feed.
-const Site = "https://usemagpie.ai"
+// Disabled is fixed at build time. No saved preference, environment variable
+// or incoming gateway request may enable the upstream updater.
+const Disabled = true
+const Site = ""
 
-// Feed is where the newest release is described. MAGPIE_UPDATE_FEED points
-// it elsewhere, for testing an update against a local server.
-func Feed() string {
-	if f := os.Getenv("MAGPIE_UPDATE_FEED"); f != "" {
-		return f
-	}
-	return siteFeed
-}
+var ErrDisabled = errors.New("updates are disabled in Better Workspace")
+
+func Feed() string { return "" }
 
 // Release is one published version.
 type Release struct {
@@ -130,93 +118,12 @@ func (u updateProxy) CloseIdleConnections() {
 	}
 }
 
-// Latest asks the feed for the newest release, its notes in English.
-func Latest(ctx context.Context) (*Release, error) { return LatestIn(ctx, "") }
-
-// LatestIn asks the feed for the newest release, its notes in lang (see
-// InLang): the app's language, which What's new follows. On Settings'
-// Stable channel it is Stable's release (see Stable).
-func LatestIn(ctx context.Context, lang string) (*Release, error) {
-	return latestAt(ctx, withChannel(withLang(Feed(), lang)), lang, Channel())
-}
-
-// LatestEvery is LatestIn on every version, whatever Settings' channel:
-// what Stable's "up to date" leaves out, the newest release out.
-func LatestEvery(ctx context.Context, lang string) (*Release, error) {
-	return latestAt(ctx, withLang(Feed(), lang), lang, "")
-}
-
-// LatestStable is the Stable channel's release, whatever Settings'
-// channel: what a fresh install compares itself with, to stay on Stable
-// when it is Stable's version (the site's Stable download). The site picks
-// it; GitHub keeps a copy of the pick (fallback.go), which GitHub only
-// reads and a failed feed goes on to.
-func LatestStable(ctx context.Context) (*Release, error) {
-	u, err := url.Parse(Feed())
-	if err != nil {
-		return nil, err
-	}
-	q := u.Query()
-	q.Set("channel", settings.UpdateStable)
-	u.RawQuery = q.Encode()
-	return latestAt(ctx, u.String(), "", settings.UpdateStable)
-}
-
-// latestAt is channel's release ("" every version) from feed, which asks
-// for it, or from GitHub as Settings' update source says (fallback.go).
-func latestAt(ctx context.Context, feed, lang, channel string) (*Release, error) {
-	if githubOnly() {
-		return githubLatest(ctx, lang, channel)
-	}
-	if !fallsBack(ctx) {
-		return latestFrom(ctx, feed, lang)
-	}
-	// the site may be unreachable where github.com is (a company's allow
-	// list): after a failed feed, GitHub's own release is read and held
-	// to the same signature (fallback.go)
-	fctx, cancel := context.WithTimeout(ctx, feedWait)
-	defer cancel()
-	rel, err := latestFrom(fctx, feed, lang)
-	if err == nil {
-		return rel, nil
-	}
-	if ctx.Err() != nil {
-		return nil, err
-	}
-	rel, gerr := githubLatest(ctx, lang, channel)
-	if gerr != nil {
-		return nil, fmt.Errorf("%w (and GitHub: %v)", err, gerr)
-	}
-	return rel, nil
-}
-
-func latestFrom(ctx context.Context, feed, lang string) (*Release, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", feed, nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := source.Do(client, req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("update feed: %s", res.Status)
-	}
-	var r Release
-	if err := json.NewDecoder(res.Body).Decode(&r); err != nil {
-		return nil, fmt.Errorf("update feed: %w", err)
-	}
-	if parse(r.Version) == nil {
-		return nil, fmt.Errorf("update feed: no version")
-	}
-	if err := r.verify(); err != nil {
-		return nil, fmt.Errorf("update feed: %w", err)
-	}
-	r.Notes = InLang(r.Notes, lang)
-	r.githubAddresses()
-	return &r, nil
-}
+// Keep callers in the CLI, gateway and window offline on every channel.
+func Latest(context.Context) (*Release, error)                           { return nil, ErrDisabled }
+func LatestIn(context.Context, string) (*Release, error)                 { return nil, ErrDisabled }
+func LatestEvery(context.Context, string) (*Release, error)              { return nil, ErrDisabled }
+func LatestStable(context.Context) (*Release, error)                     { return nil, ErrDisabled }
+func latestAt(context.Context, string, string, string) (*Release, error) { return nil, ErrDisabled }
 
 // Released reports whether v is a release version rather than a build from
 // source ("dev", "0bcb2cc-dirty", git describe's "v0.1.0-3-g0bcb2cc");
@@ -412,6 +319,9 @@ func Writable(dir string) bool {
 // bundle, ready for Install. It returns the unpacked app, a bundle whose
 // folder is named stagedName.
 func Stage(ctx context.Context, rel *Release, bundle string) (string, error) {
+	if Disabled {
+		return "", ErrDisabled
+	}
 	a, ok := rel.Assets[AppAsset()]
 	if !ok {
 		return "", fmt.Errorf("release %s has no %s", rel.Version, AppAsset())
@@ -514,6 +424,9 @@ func stageDir(dir string) string {
 // two, as a shutdown that won't wait does. Where the volume can't swap,
 // it is the two renames.
 func Install(staged, bundle string) error {
+	if Disabled {
+		return ErrDisabled
+	}
 	// the copies nothing runs from go first, so this one takes the
 	// lowest free place (retiredPath)
 	RemoveRetired(bundle)
@@ -557,6 +470,9 @@ func Install(staged, bundle string) error {
 // delete. The old copies nothing runs from any more go in the same
 // script, since magpie can't remove what the administrator moved.
 func InstallAsAdmin(staged, bundle string) error {
+	if Disabled {
+		return ErrDisabled
+	}
 	old := retiredPath(bundle)
 	script := swapScript(staged, bundle, old)
 	if stale := unusedRetired(bundle); len(stale) > 0 {
@@ -769,6 +685,9 @@ func openCommand(bundle string, window, quiet bool) string {
 // ReplaceBinary puts the release's build for this binary where the
 // running one is.
 func ReplaceBinary(ctx context.Context, rel *Release) error {
+	if Disabled {
+		return ErrDisabled
+	}
 	exe, err := Executable()
 	if err != nil {
 		return err
@@ -787,6 +706,9 @@ func ReplaceBinary(ctx context.Context, rel *Release) error {
 // StageBinary downloads the release's build for this binary out of sight
 // (binaryStage), ready for InstallBinary.
 func StageBinary(ctx context.Context, rel *Release) (string, error) {
+	if Disabled {
+		return "", ErrDisabled
+	}
 	a, ok := rel.Assets[BinaryAsset()]
 	if !ok {
 		return "", fmt.Errorf("release %s has no %s", rel.Version, BinaryAsset())
@@ -963,6 +885,9 @@ func InstallBinary(staged, exe string) error {
 // (Smart App Control, #894) isn't put in: a *BlockedError, and the
 // download removed.
 func InstallBinaryAside(staged, exe string) (string, error) {
+	if Disabled {
+		return "", ErrDisabled
+	}
 	var old string
 	var linked bool
 	if runtime.GOOS == "windows" {
@@ -1325,6 +1250,9 @@ func fileHash(path string) string {
 // renamed over it: a mv from another volume is a copy onto exe, which a
 // magpie ended part way left half there.
 func InstallBinaryAsAdmin(staged, exe string) error {
+	if Disabled {
+		return ErrDisabled
+	}
 	err := asAdmin(adminSwapScript(staged, exe))
 	if !errors.Is(err, ErrCanceled) {
 		os.Remove(staged)
@@ -1430,117 +1358,8 @@ var errStalled = errors.New("no data came for a while")
 // where it broke off. A var for tests.
 var retryWaits = []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second}
 
-// download fetches a to path and checks its hash. A connection that drops
-// is tried again after each of retryWaits, over HTTP/1.1 (OverHTTP1),
-// asking with Range for what is still missing; the hash is checked over the whole file, the bytes kept
-// from the tries before included.
-func download(ctx context.Context, a Asset, path string) error {
-	if a.SHA256 == "" {
-		return errors.New("the release lists no checksum for " + filepath.Base(path))
-	}
-	// a file another magpie pushed to this one (push.go), and nothing else
-	if p, ok := ctx.Value(pushedKey{}).(pushedFile); ok {
-		return takePushed(ctx, p, a, path)
-	}
-	// the attestation of the signed checksum, before the bytes are fetched
-	if err := attestedFile(ctx, a, filepath.Base(path)); err != nil {
-		return err
-	}
-	// a file left by an earlier run is no part of this one; one that can't
-	// go is said so here, not asked to go on from its end (416)
-	if err := clearFile(path); err != nil {
-		return err
-	}
-	// another magpie this one uses, when it has the file (upstream.go):
-	// its bytes are checked against the same signed checksum
-	if fromUpstream(ctx, a, path) {
-		return nil
-	}
-	var err error
-	// the tries go to a's own address, then, once it answered busy,
-	// timed out, stalled or couldn't be resolved, or for the
-	// last tries after connections that broke, to the routes after it:
-	// github.com's address of a file the feed names elsewhere (GitHub,
-	// through the user's mirror when one is set), then GitHub's API
-	// route (apiroute.go), never through a mirror.
-	on, viaAPI := a, false
-	toGitHub := a.GitHub != "" && a.GitHub != a.URL
-	toAPI := mirrorOf(ctx) == ""
-	// Settings' update source (source.go): GitHub only starts at github.com
-	// and goes on to its API route; the site only goes to no other
-	switch Source() {
-	case settings.UpdateSourceGitHub:
-		if toGitHub {
-			on.URL, toGitHub = a.GitHub, false
-		}
-	case settings.UpdateSourceSite:
-		toGitHub, toAPI = false, false
-	}
-	var before []string // each route left, and how it failed
-	for try := 0; try <= len(retryWaits); try++ {
-		if try > 0 {
-			step(ctx, StepRetry)
-			select {
-			case <-ctx.Done():
-				return err
-			case <-time.After(retryWaits[try-1]):
-			}
-		}
-		step(ctx, StepDownload)
-		tctx := ctx
-		if viaAPI {
-			tctx = withAPIRoute(ctx)
-		}
-		// Probe only on the first automatic site attempt. Keep pinned
-		// sources, explicit mirrors and every subsequent retry as they are.
-		if try != 0 || !toGitHub || !toAPI {
-			on.GitHub = ""
-		}
-		if err = fetch(tctx, on, path); err == nil || ctx.Err() != nil || !Network(err) {
-			break
-		}
-		left := 0
-		if toGitHub {
-			left++
-		}
-		if toAPI {
-			left++
-		}
-		if left > 0 && (errors.Is(err, errFasterRoute) || leaveRoute(err) || try >= len(retryWaits)-left) {
-			if toGitHub {
-				toGitHub = false
-				before = append(before, fmt.Sprintf("%v (from %s)", err, hostOf(on.URL)))
-				on.URL = a.GitHub
-			} else {
-				toAPI = false
-				if api, aerr := apiRoute(ctx, a); api != "" {
-					before = append(before, err.Error())
-					on.URL, viaAPI = api, true
-				} else if aerr != nil {
-					err = fmt.Errorf("%w (GitHub's API route couldn't be found: %v)", err, aerr)
-				}
-			}
-		}
-		// the tries after a connection that broke go over HTTP/1.1: a
-		// proxy that cuts HTTP/2 streams part way cuts every try made
-		// over it the same way, while HTTP/1.1 through it holds
-		// (biubiu8802 on X: "unexpected EOF" on each try)
-		ctx = netproxy.OverHTTP1(ctx)
-	}
-	if err != nil {
-		if len(before) > 0 {
-			last := "from " + hostOf(on.URL)
-			if viaAPI {
-				last = "through api.github.com"
-			}
-			err = fmt.Errorf("%s, and %s: %w", strings.Join(before, ", "), last, err)
-		}
-		if cerr := clearFile(path); cerr != nil {
-			err = errors.Join(err, cerr)
-		}
-	}
-	return err
-}
+// Never consume an update, including a cached or pushed payload.
+func download(context.Context, Asset, string) error { return ErrDisabled }
 
 // removeFile is os.Remove; tests have it fail as a file another program
 // holds open does on Windows.
@@ -1628,203 +1447,7 @@ func Network(err error) bool { return errors.As(err, new(*NetError)) }
 // the hash is asked. A var for tests.
 var fetchMax int64 = upstreamMax
 
-// fetch downloads a to path, or the rest of it when path holds the start
-// already (a try before broke off): what is there is asked for no more
-// (Range), and a host that sends the whole file again has it written from
-// the beginning. A try the network breaks off keeps what came, for the next
-// one; any other failure removes it.
-func fetch(ctx context.Context, a Asset, path string) error {
-	// through a mirror when one is given (mirror.go): the hash checked
-	// below is still the feed's
-	u := a.URL
-	if !onAPIRoute(ctx) {
-		u = mirrored(mirrorOf(ctx), a.URL)
-	}
-	mirror := strings.TrimSuffix(u, a.URL)
-	name := filepath.Base(path)
-	var have int64
-	if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
-		have = fi.Size()
-	}
-	fail := func(err error) error {
-		if !Network(err) {
-			os.Remove(path) // what stays, download clears or says it can't
-		}
-		if u != a.URL && !errors.As(err, new(*MirrorError)) {
-			err = &MirrorError{Mirror: mirror, Err: err}
-		}
-		return err
-	}
-	// the whole file came on a try before (the connection broke after its
-	// last byte): there is nothing left to ask for, and a Range from its
-	// end is one no host can satisfy (416); the hash says whether it is
-	// the release's, and one that isn't is fetched again from the start
-	if a.Size > 0 && have >= a.Size {
-		if have == a.Size && strings.EqualFold(fileHash(path), a.SHA256) {
-			if report, ok := ctx.Value(progressKey{}).(func(done, total int64)); ok {
-				report(have, have)
-			}
-			return nil
-		}
-		have = 0
-	}
-	// a try that hears nothing for stallAfter, from the ask to the last
-	// byte, is broken off as the network's (errStalled)
-	tctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	idle := time.AfterFunc(stallAfter, func() { cancel(errStalled) })
-	defer idle.Stop()
-	netErr := func(err error) error {
-		if errors.Is(context.Cause(tctx), errStalled) {
-			err = errStalled
-		}
-		return &NetError{File: name, Err: err}
-	}
-	var res *http.Response
-	flag := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
-	for restarted := false; ; restarted = true {
-		req, err := http.NewRequestWithContext(tctx, "GET", u, nil)
-		if err != nil {
-			return err
-		}
-		if have > 0 {
-			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
-		}
-		if onAPIRoute(ctx) {
-			// the file itself; GitHub redirects to it, and Go's client
-			// carries Accept and Range to where it is
-			req.Header.Set("Accept", "application/octet-stream")
-		}
-		res, err = source.Do(fileClient(), req)
-		if err != nil {
-			if ctx.Err() != nil {
-				return fail(err)
-			}
-			return fail(netErr(err))
-		}
-		if res.StatusCode == http.StatusRequestedRangeNotSatisfiable && have > 0 && !restarted {
-			// what was kept isn't the start of the file the host has (it
-			// changed, or the feed's size is off): once more, whole
-			res.Body.Close()
-			have = 0
-			continue
-		}
-		if res.StatusCode == http.StatusPartialContent && have > 0 && !restarted && !strings.HasPrefix(res.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", have)) {
-			// a 206 that doesn't say it starts where it was asked to (a
-			// host whose Content-Range is bytes NaN-NaN/…, usemagpie.ai
-			// before 0.1.3733): what came can't be laid after what was kept,
-			// so once more, whole
-			res.Body.Close()
-			have = 0
-			continue
-		}
-		break
-	}
-	defer res.Body.Close()
-	switch {
-	case res.StatusCode == http.StatusPartialContent && have > 0 && strings.HasPrefix(res.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", have)):
-		flag = os.O_WRONLY | os.O_APPEND
-	case res.StatusCode == http.StatusOK:
-		have = 0 // the whole file again
-	case busyStatus(res.StatusCode):
-		// the host is busy or its edge timed out (GitHub's asset host
-		// answered 504 Gateway Timeout, 0.1.3316): tried again, as a
-		// connection that broke, with what came kept
-		return fail(&NetError{File: name, Err: statusError(res.Status)})
-	default:
-		if u != a.URL {
-			return fail(&MirrorError{Mirror: mirror, Err: fmt.Errorf("download %s through the mirror %s: %s", name, mirror, res.Status)})
-		}
-		return fail(fmt.Errorf("download %s: %s", name, res.Status))
-	}
-	f, err := os.OpenFile(path, flag, 0o644)
-	if err != nil {
-		return fail(err)
-	}
-	// a read that fails is the network's; a write that fails (a full
-	// disk) is not, and isn't tried again
-	idle.Reset(stallAfter)
-	in := &readErr{r: res.Body, idle: idle}
-	if a.GitHub != "" && a.Size-have >= 4<<20 {
-		in.r = &slowBody{Reader: res.Body, ctx: tctx, idle: idle, url: a.GitHub, size: a.Size, done: have, start: time.Now()}
-	}
-	var body io.Reader = in
-	if report, ok := ctx.Value(progressKey{}).(func(done, total int64)); ok {
-		total := res.ContentLength
-		if total > 0 {
-			total += have
-		} else {
-			total = a.Size
-		}
-		body = &counter{r: in, done: have, total: max(total, 0), report: report}
-		report(have, max(total, 0))
-	}
-	limit := max(fetchMax, a.Size)
-	n, err := io.Copy(f, io.LimitReader(body, limit-have+1))
-	if err == nil && have+n > limit {
-		err = fmt.Errorf("download %s: more than %d MB came, which no file of magpie's is", name, limit>>20)
-	}
-	if err == nil {
-		// on disk before it is checked and put in: a power cut just after
-		// the swap would otherwise find the name of a program whose bytes
-		// were never written
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		if ctx.Err() == nil && in.err != nil {
-			err = netErr(err)
-		}
-		return fail(err)
-	}
-	idle.Stop()
-	// the whole file, what earlier tries kept included, against the feed's
-	step(ctx, StepVerify)
-	if !strings.EqualFold(fileHash(path), a.SHA256) {
-		err = fmt.Errorf("%s does not match its checksum", name)
-		if u != a.URL {
-			err = fmt.Errorf("%s from the mirror %s does not match its checksum from %s; not installed", name, mirror, Site)
-		}
-		return fail(err)
-	}
-	return nil
-}
-
-// readErr keeps the error its reader returned, io.EOF aside, and puts
-// idle off again with each byte.
-type readErr struct {
-	r    io.Reader
-	err  error
-	idle *time.Timer
-}
-
-func (r *readErr) Read(p []byte) (int, error) {
-	n, err := r.r.Read(p)
-	if n > 0 && r.idle != nil {
-		r.idle.Reset(stallAfter)
-	}
-	if err != nil && err != io.EOF {
-		r.err = err
-	}
-	return n, err
-}
-
-// counter reports bytes as they are read.
-type counter struct {
-	r      io.Reader
-	done   int64
-	total  int64
-	report func(done, total int64)
-}
-
-func (c *counter) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.done += int64(n)
-	c.report(c.done, c.total)
-	return n, err
-}
+func fetch(context.Context, Asset, string) error { return ErrDisabled }
 
 // Alive reports whether the process pid is still running.
 func Alive(pid int) bool { return alive(pid) }
@@ -1852,15 +1475,4 @@ func StartBeside(exe string, window bool, view string) error {
 	return err
 }
 
-// githubAddresses gives each file the feed names on the site its
-// github.com address, where download goes on when the site's can't be
-// reached; the hash it is checked against is the same.
-func (rel *Release) githubAddresses() {
-	for name, a := range rel.Assets {
-		if a.GitHub != "" || rel.Version == "" || !strings.HasPrefix(a.URL, Site+"/") {
-			continue
-		}
-		a.GitHub = fmt.Sprintf("%s/%s/releases/download/v%s/%s", githubWeb, releaseRepo, rel.Version, url.PathEscape(name))
-		rel.Assets[name] = a
-	}
-}
+func (*Release) githubAddresses() {}

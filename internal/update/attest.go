@@ -1,16 +1,13 @@
 package update
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
-	"net/http"
 	"net/url"
 	"os"
 	"regexp"
@@ -22,7 +19,6 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/verify"
 
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/source"
 )
 
 // A release file is also checked against its GitHub build attestation
@@ -95,7 +91,7 @@ const attestRepo = "yetone/magpie-releases"
 var attestRootJSON []byte
 
 // attestAPI is the address of the attestation API; a var for tests.
-var attestAPI = "https://api.github.com"
+var attestAPI string
 
 // attestSite is where a file the feed names on Site has its release's
 // bundles asked first; a var for tests.
@@ -218,77 +214,8 @@ func siteBundlesURL(a Asset) string {
 	return attestSite + "/files/" + url.PathEscape(tag) + "/" + siteBundles
 }
 
-// fetchSiteBundles reads the site's attestations.jsonl at u, nil on any
-// miss. A tag the site no longer keeps is a redirect to GitHub's release,
-// which has no such file; it is not followed, and the API is asked instead.
-func fetchSiteBundles(ctx context.Context, u string) []json.RawMessage {
-	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
-	if err != nil {
-		return nil
-	}
-	c := *client
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	res, err := c.Do(req)
-	if err != nil {
-		return nil
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil
-	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
-	if err != nil {
-		return nil
-	}
-	var raws []json.RawMessage
-	for _, line := range bytes.Split(body, []byte("\n")) {
-		line = bytes.TrimSpace(line)
-		if len(line) > 0 && line[0] == '{' && json.Valid(line) {
-			raws = append(raws, json.RawMessage(line))
-		}
-	}
-	return raws
-}
-
-// fetchAttestations asks GitHub for the bundles attesting digest. The
-// bundles check themselves, so a mirror of the API (source.Do) can't make a
-// bad one pass.
-func fetchAttestations(ctx context.Context, digest string) ([]json.RawMessage, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", attestAPI+"/repos/"+attestRepo+"/attestations/sha256:"+digest, nil)
-	if err != nil {
-		return nil, errUnknown{err}
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	res, err := source.Do(client, req)
-	if err != nil {
-		return nil, errUnknown{fmt.Errorf("GitHub's attestation API: %w", err)}
-	}
-	defer res.Body.Close()
-	switch {
-	case res.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf("%w: GitHub has no build attestation for sha256:%s in %s", errUnattested, digest, attestRepo)
-	case res.StatusCode != http.StatusOK:
-		return nil, errUnknown{fmt.Errorf("GitHub's attestation API answered %s", res.Status)}
-	}
-	var out struct {
-		Attestations []struct {
-			Bundle json.RawMessage `json:"bundle"`
-		} `json:"attestations"`
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out); err != nil {
-		return nil, errUnknown{fmt.Errorf("GitHub's attestation API: %w", err)}
-	}
-	var raws []json.RawMessage
-	for _, x := range out.Attestations {
-		if len(x.Bundle) > 0 {
-			raws = append(raws, x.Bundle)
-		}
-	}
-	if len(raws) == 0 {
-		return nil, fmt.Errorf("%w: GitHub lists no build attestation for sha256:%s", errUnattested, digest)
-	}
-	return raws, nil
-}
+func fetchSiteBundles(context.Context, string) []json.RawMessage           { return nil }
+func fetchAttestations(context.Context, string) ([]json.RawMessage, error) { return nil, ErrDisabled }
 
 // verifyBundle checks one Sigstore bundle against the embedded trusted root
 // and the identity above, for an artifact of digest sum.
