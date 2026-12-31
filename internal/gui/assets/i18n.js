@@ -4,6 +4,8 @@
 // works. {name} slots are filled by t(str, vars).
 const I18N = {
   zh: {
+    "Weekly report": "周报",
+    "Not pushed": "未推送",
     "Inherit": "跟随",
     "Pending": "待验证",
     "Passed": "通过",
@@ -7029,6 +7031,8 @@ const I18N = {
     "extra body's \"{f}\" is not JSON": "额外请求体中「{f}」的值不是 JSON",
   },
   "zh-TW": {
+    "Weekly report": "週報",
+    "Not pushed": "未推送",
     "Inherit": "跟隨",
     "Pending": "待驗證",
     "Passed": "通過",
@@ -14038,6 +14042,8 @@ const I18N = {
     "extra body's \"{f}\" is not JSON": "額外請求體中「{f}」的值不是 JSON",
   },
   ja: {
+    "Weekly report": "週報",
+    "Not pushed": "未プッシュ",
     "Inherit": "継承",
     "Pending": "確認待ち",
     "Passed": "合格",
@@ -21049,6 +21055,8 @@ const I18N = {
     "extra body's \"{f}\" is not JSON": "追加ボディの「{f}」が JSON ではありません",
   },
   de: {
+    "Weekly report": "Wochenbericht",
+    "Not pushed": "Nicht gepusht",
     "Inherit": "Erben",
     "Pending": "Ausstehend",
     "Passed": "Bestanden",
@@ -28060,6 +28068,8 @@ const I18N = {
     "extra body's \"{f}\" is not JSON": "„{f}“ im zusätzlichen Body ist kein JSON",
   },
   ko: {
+    "Weekly report": "주간 보고서",
+    "Not pushed": "푸시하지 않음",
     "Inherit": "상속",
     "Pending": "검증 대기",
     "Passed": "통과",

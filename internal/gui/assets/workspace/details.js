@@ -77,6 +77,11 @@ export function taskDetails({state,project},t,tab) {
 export function results({state,project,mains},q,choose) {
   const matches = (...words) => words.filter(Boolean).join(" ").toLocaleLowerCase().includes(q.trim().toLocaleLowerCase());
   const tasks = choose ? mains.filter(t=>!["cancelled","completed"].includes(t.stage)) : state.tasks;
+  const shortcuts = choose ? "" : [
+    ["weekly",t("Weekly report"),"周报","週報","weekly report"],
+    ["unpushed",t("Not pushed"),"未推送","unpushed","not pushed"],
+  ].filter(([,label,...aliases])=>[label,...aliases].some(word=>matches(word)))
+    .map(([key,label])=>action(key,label,"","ws-quiet")).join("");
   const links = choose ? "" : [
     ["tasks",tr("任务管理","Task board")],["projects",tr("项目管理","Project overview")],
     ["delivery",tr("交付看板","Delivery board")],["records",tr("工作记录和汇报","Work history and reports")],
@@ -85,7 +90,7 @@ export function results({state,project,mains},q,choose) {
   ].filter(([,name])=>matches(name)).map(([key,label])=>action("go",label,key,"ws-quiet")).join("")+
     action("settings",tr("工作管理设置","Work preferences"),"","ws-quiet")+action("findSettings",tr("查找设置","Find a setting"),"","ws-quiet");
   const matching = new Set(q ? state.records.filter(r=>matches(r.assistant,r.sessionId,r.summary,r.evidence,r.check)).map(r=>r.taskId) : []);
-  return (choose?"":`<div class="ws-buttons">${links}</div>`)+
+  return (choose?"":`<div class="ws-buttons">${shortcuts}${links}</div>`)+
     (choose?"":state.projects.filter(p=>matches(p.name,p.directory,p.group,...p.aliases||[])).slice(0,10)
       .map(p=>`<button class="ws-recent" data-ws="project" data-id="${p.id}">${folder(p.id)}${esc(p.name)}</button>`).join(""))+
     tasks.filter(t=>matches(t.title,t.feature,t.summary,t.next,project(t)?.name,stage()[t.stage])||matching.has(t.id))
