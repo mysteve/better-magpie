@@ -61,6 +61,14 @@ async function setup(t,width=1360,lang="zh",dirty=false) {
     const cmd=req.postDataJSON();
     calls.push(cmd);
     if(cmd.op==="settings") state.settings=cmd.settings;
+    if(cmd.op==="project" && cmd.project) {
+      const id=cmd.projectId||"created";
+      const project=state.projects.find(p=>p.id===id)||{id};
+      if(!cmd.projectId) state.projects.push(project);
+      Object.assign(project,cmd,{name:cmd.project});
+      for(const field of cmd.clear) delete project[field];
+      return r.fulfill({json:{projectId:id}});
+    }
     if(cmd.op==="progress") {
       const task=state.tasks.find(t=>t.id===cmd.taskId);
       task.stage=task.development=cmd.stage;
@@ -72,9 +80,7 @@ async function setup(t,width=1360,lang="zh",dirty=false) {
     await page.locator("#view-"+key+" .ws-head").waitFor();
   };
   const capture=async name=>{
-    await page.evaluate(async()=>{
-      await Promise.allSettled(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished));
-    });
+    await settled(page);
     if(process.env.WS_SCREENSHOTS) await page.screenshot({path:path.join(process.env.WS_SCREENSHOTS,name+".png")});
     const issues=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(".ws-page:not([hidden]),.ws-page:not([hidden]) .ws-main,dialog[open] .ws-content,.ws-mcp,.ws-mcp pre,.ws-assistants")]
       .filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.id||el.className,el.scrollWidth,el.clientWidth]));
@@ -84,6 +90,279 @@ async function setup(t,width=1360,lang="zh",dirty=false) {
   await page.locator(".ws-plan").waitFor();
   return {page,calls,go,capture,state};
 }
+
+async function settled(page) {
+  await page.evaluate(()=>Promise.allSettled(document.getAnimations()
+    .filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished)));
+}
+
+async function checkEditor(page,core=false) {
+  await settled(page);
+  const issues=await page.locator("dialog.ws-editor[open]").evaluate((dialog,core)=>{
+    const issues=[];
+    const view=dialog.querySelector(".ws-content"), header=dialog.querySelector("header"),footer=dialog.querySelector("footer");
+    const d=dialog.getBoundingClientRect(),v=view.getBoundingClientRect(),f=footer.getBoundingClientRect();
+    if(d.top<0 || d.bottom>innerHeight || d.left<0 || d.right>innerWidth || d.width>560.5) issues.push("dialog bounds");
+    if(header.getBoundingClientRect().bottom>v.top+.5 || v.bottom>f.top+.5 || f.bottom>d.bottom) issues.push("overlap");
+    for(const b of footer.querySelectorAll("button")) {
+      const r=b.getBoundingClientRect();
+      if(r.bottom+2>f.bottom || r.top<f.top || r.left<d.left || r.right>d.right ||
+        !b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))) issues.push(b.textContent);
+    }
+    for(const el of [document.documentElement,dialog,view,footer,...dialog.querySelectorAll(".ws-project-fields,.ws-fields,.ws-segments,.ws-path,.ws-tokens")]) {
+      if(el.scrollWidth>el.clientWidth+1) issues.push([el.className,el.scrollWidth,el.clientWidth]);
+    }
+    if(core) {
+      const last=view.querySelector(".ws-presets").getBoundingClientRect();
+      if(view.scrollTop || last.bottom>v.bottom || view.querySelector(".ws-project-preview").getBoundingClientRect().top<v.top) issues.push("core");
+    }
+    return issues;
+  },core);
+  assert.deepEqual(issues,[]);
+}
+
+const folderResult={directory:"D:/dev/studio/星河笔记",name:"星河笔记",exists:true,hasGit:true,repo:"https://git.example.org/studio/notes.git"};
+async function projectEditor(t,width=1360,dark=false,lang="zh") {
+  const ctx=await setup(t,width,lang);
+  const {page,go}=ctx;
+  await go("projects");
+  if(dark) {
+    await page.locator(".ws-theme").click();
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark" && !document.querySelector("#status").textContent);
+  }
+  const probes=[];
+  await page.route("**/api/workspace/folder",r=>{
+    const body=r.request().postDataJSON();
+    probes.push(body);
+    return r.fulfill({json:folderResult});
+  });
+  await page.locator("#view-projects [data-ws=newProject]").click();
+  const dialog=page.locator("dialog.ws-editor");
+  await dialog.waitFor();
+  await page.mouse.move(1,1);
+  await checkEditor(page,true);
+  assert.equal(await dialog.locator("details[open],select").count(),0);
+  assert.equal(await dialog.locator(".ws-presets [role=radio]").count(),6);
+  return {...ctx,dialog,probes};
+}
+
+test("New project light: presets, directory, tokens and complete command",async t=>{
+  const {page,capture,dialog,calls,probes}=await projectEditor(t);
+  await capture("new-project-light-1360");
+  const directory=dialog.locator("[name=directory]"),name=dialog.locator("[name=project]");
+  await directory.fill(folderResult.directory);
+  await dialog.getByText("已识别 Git 仓库",{exact:true}).waitFor();
+  assert.deepEqual(probes,[{choose:false,directory:folderResult.directory}]);
+  assert.equal(await name.inputValue(),folderResult.name);
+  assert.equal(await dialog.locator("[name=repo]").inputValue(),folderResult.repo);
+  assert.match(await dialog.locator(".ws-more summary").innerText(),/已填 1 项/);
+  assert.equal(await dialog.locator(".ws-project-preview strong").textContent(),folderResult.name);
+  await dialog.locator(".ws-project-preview .ws-git").waitFor();
+  await name.fill("实训平台");
+  await dialog.getByText("已有同名项目").waitFor();
+  await name.fill("星河笔记");
+  const radio=name=>dialog.getByRole("radio",{name,exact:true});
+  await radio("个人项目").click();
+  await radio("个人项目").press("ArrowRight");
+  assert.ok(await radio("团队项目").isChecked());
+  await radio("团队项目").press("ArrowRight");
+  assert.ok(await radio("多环境项目").isChecked());
+  await settled(page);
+  const more=dialog.locator(".ws-more");
+  await more.locator("[name=repo]").waitFor();
+  await more.locator("[name=group]").fill("效率工具");
+  const tags=dialog.getByRole("textbox",{name:"标签"});
+  await tags.fill("客户端");
+  await tags.press("Enter");
+  assert.equal(calls.length,0);
+  assert.equal(await more.locator("[name=tags]").inputValue(),"客户端");
+  await tags.fill("协作，协作,草稿,");
+  assert.equal(await more.locator("[name=tags]").inputValue(),"客户端,协作,草稿");
+  await tags.press("Backspace");
+  await more.getByRole("button",{name:"移除 协作"}).click();
+  assert.equal(await more.locator("[name=tags]").inputValue(),"客户端");
+  await tags.fill("同步");
+  await tags.press(",");
+  const aliases=dialog.getByRole("textbox",{name:"项目别名"});
+  await aliases.fill("Nebula,星河");
+  await aliases.press("Enter");
+  for(const env of ["dev","test","prod","prod"]) await more.locator("[data-quick="+env+"]").click();
+  assert.equal(await more.locator("[name=environments]").inputValue(),"dev,test");
+  assert.match(await more.locator("summary").innerText(),/已填 5 项/);
+  await page.mouse.move(1,1);
+  await checkEditor(page);
+  await capture("new-project-expanded-light-1360");
+  await dialog.locator(".ws-permissions summary").click();
+  await settled(page);
+  const row=dialog.getByRole("radiogroup",{name:"记录验证"});
+  await row.getByRole("radio",{name:"跟随"}).press("ArrowRight");
+  assert.ok(await row.getByRole("radio",{name:"允许"}).isChecked());
+  await dialog.locator("[type=submit]").click();
+  await page.getByRole("dialog",{name:"项目详情"}).waitFor();
+  assert.deepEqual(calls,[{op:"project",project:"星河笔记",directory:folderResult.directory,repo:folderResult.repo,
+    group:"效率工具",deliveryTemplate:"multi-env",tags:["客户端","同步"],aliases:["Nebula","星河"],environments:["dev","test"],
+    permissions:{verify:"allow"},clear:[]}]);
+});
+
+for(const width of [1360,480]) test("New project dark: picker, permissions and footer "+width,async t=>{
+  const {page,capture,dialog,probes}=await projectEditor(t,width,true);
+  await dialog.getByRole("button",{name:"选择目录"}).click();
+  await dialog.getByText("已识别 Git 仓库",{exact:true}).waitFor();
+  assert.deepEqual(probes,[{choose:true,directory:""}]);
+  await dialog.getByRole("radio",{name:"团队项目"}).click();
+  await page.mouse.move(1,1);
+  await checkEditor(page,true);
+  if(width===480) await capture("new-project-dark-480");
+  const permissions=dialog.locator(".ws-permissions");
+  const duration=await permissions.evaluate(d=>{
+    d.querySelector("summary").click();
+    return d.getAnimations()[0]?.effect.getTiming().duration;
+  });
+  assert.ok(duration>=180 && duration<=240);
+  await settled(page);
+  assert.equal(await permissions.getByRole("radiogroup").count(),8);
+  for(const [label,value] of [["建立任务","允许"],["开发完成","需确认"],["覆盖人工判断","禁止"]]) {
+    await permissions.getByRole("radiogroup",{name:label}).getByRole("radio",{name:value}).click();
+  }
+  assert.match(await permissions.locator("summary").innerText(),/自定义 3 项/);
+  await page.mouse.move(1,1);
+  await checkEditor(page);
+  if(width===1360) await capture("new-project-perms-dark-1360");
+  await dialog.locator(".ws-more summary").click();
+  await settled(page);
+  await dialog.getByRole("textbox",{name:"标签"}).fill("very-long-value".repeat(20)+",");
+  await dialog.locator("[name=project]").fill("很长的项目名".repeat(40));
+  await checkEditor(page);
+  await page.route("**/api/workspace",r=>r.fulfill({status:400,json:{error:"保存失败".repeat(100)}}));
+  await dialog.locator("[type=submit]").click();
+  await dialog.locator("footer [role=alert]").waitFor();
+  await checkEditor(page);
+  await dialog.getByRole("button",{name:"取消"}).click();
+  await dialog.waitFor({state:"detached"});
+});
+
+test("Project directory preserves drafts on cancellation, unsupported picker and stale reads",async t=>{
+  const {page,dialog}=await projectEditor(t,480,false,"en");
+  const directory=dialog.locator("[name=directory]"),name=dialog.locator("[name=project]");
+  const choose=dialog.getByRole("button",{name:"Choose directory"});
+  const probe="**/api/workspace/folder";
+  await page.route(probe,r=>r.fulfill({json:{unsupported:true}}),{times:1});
+  await choose.click();
+  await dialog.getByText("Enter the directory path manually").waitFor();
+  let old;
+  await page.route(probe,r=>{old=r;},{times:1});
+  const sent=page.waitForRequest(probe);
+  await directory.fill("D:/dev/old");
+  await directory.press("Tab");
+  await sent;
+  await directory.fill(folderResult.directory);
+  await dialog.getByText("Git repository detected").waitFor();
+  const done=page.waitForResponse(r=>r.url().endsWith("/folder") && r.request().postDataJSON().directory==="D:/dev/old");
+  await old.fulfill({json:{...folderResult,name:"Old folder",repo:"stale"}});
+  await (await done).finished();
+  await dialog.locator(".ws-more summary").click();
+  await settled(page);
+  const repo=dialog.locator("[name=repo]");
+  assert.equal(await name.inputValue(),folderResult.name);
+  assert.equal(await repo.inputValue(),folderResult.repo);
+  await repo.fill("custom/repo");
+  await name.fill("Custom");
+  await page.route(probe,r=>r.fulfill({json:{cancelled:true}}),{times:1});
+  await choose.click();
+  await page.waitForFunction(()=>!document.querySelector(".ws-path button").disabled);
+  assert.equal(await directory.inputValue(),folderResult.directory);
+  await page.route(probe,r=>r.fulfill({json:{directory:"D:/dev/not-here",name:"not-here",repo:"",exists:false,hasGit:false}}),{times:1});
+  await directory.fill("D:/dev/not-here");
+  await directory.press("Tab");
+  await dialog.getByText("Directory not found").waitFor();
+  assert.ok(await dialog.locator(".ws-git").isHidden());
+  await choose.click();
+  await dialog.getByText("Git repository detected").waitFor();
+  assert.equal(await name.inputValue(),"Custom");
+  assert.equal(await repo.inputValue(),"custom/repo");
+  await checkEditor(page);
+});
+
+test("Project save waits for directory defaults and skips motion on request",async t=>{
+  const {page,dialog,calls}=await projectEditor(t);
+  const more=dialog.locator(".ws-more");
+  await page.evaluate(()=>document.body.dataset.wsMotion="rich");
+  const reversed=await more.evaluate(async d=>{
+    const summary=d.querySelector("summary");
+    summary.click();
+    const animation=d.getAnimations()[0];
+    animation.currentTime=90;
+    summary.click();
+    await d.getAnimations()[0].finished;
+    return [animation.playState,d.open];
+  });
+  assert.deepEqual(reversed,["idle",false]);
+  for(const mode of ["minimal","standard"]) {
+    if(mode==="standard") await page.emulateMedia({reducedMotion:"reduce"});
+    await page.evaluate(m=>document.body.dataset.wsMotion=m,mode);
+    await more.locator("summary").click();
+    assert.deepEqual(await more.evaluate(d=>[d.open,d.getAnimations().length]),[true,0]);
+    await more.locator("summary").click();
+    assert.deepEqual(await more.evaluate(d=>[d.open,d.getAnimations().length]),[false,0]);
+  }
+  await dialog.locator("[name=directory]").fill(folderResult.directory);
+  await dialog.locator("[type=submit]").click();
+  await page.getByRole("dialog",{name:"项目详情"}).waitFor();
+  assert.deepEqual(calls,[{op:"project",project:folderResult.name,directory:folderResult.directory,repo:folderResult.repo,
+    group:"",tags:[],aliases:[],permissions:{},clear:["group"]}]);
+});
+
+test("Project settings edit keeps saved fields, MCP and clear semantics",async t=>{
+  const {page,go,capture,state,calls}=await setup(t);
+  const {status}=await mockMCP(page);
+  const p=state.projects[0];
+  Object.assign(p,{deliveryTemplate:"team",environments:["dev","test"],aliases:["Training"],tags:["教学","实训"],
+    directory:"D:/dev/training-platform",repo:"git.example.org/edu/training-platform",permissions:{query:"allow",manual:"deny",merge:"ask"}});
+  await go("projects");
+  await page.locator("#view-projects .ws-project[data-id=p0]").click();
+  await page.getByRole("tab",{name:"项目设置"}).click();
+  const form=page.locator(".ws-project-form"),mcp=page.locator(".ws-mcp");
+  await mcp.getByText(status.httpEndpoint,{exact:true}).waitFor();
+  await form.locator("[name=repo]").waitFor();
+  assert.equal(await form.locator("[name=repo]").inputValue(),p.repo);
+  assert.ok(await form.getByRole("radio",{name:"团队项目"}).isChecked());
+  assert.equal(await form.locator(".ws-tokens button").count(),5);
+  await form.evaluate(el=>el.closest(".ws-content").scrollTop=el.closest(".ws-content").scrollHeight);
+  await page.mouse.move(1,1);
+  await capture("project-settings-edit-1360");
+  await form.locator("[name=project]").fill("实训平台管理端");
+  await form.getByRole("radio",{name:"默认流程"}).click();
+  await form.getByRole("button",{name:"移除 教学"}).click();
+  await form.locator("[name=repo]").fill("");
+  await form.locator("[data-quick=test]").click();
+  await form.locator(".ws-permissions summary").click();
+  await settled(page);
+  const query=form.getByRole("radiogroup",{name:"查询任务"});
+  assert.ok(await query.getByRole("radio",{name:"允许"}).isChecked());
+  await query.getByRole("radio",{name:"跟随"}).click();
+  await form.getByRole("button",{name:"保存"}).click();
+  await page.locator(".ws-fixed h2").getByText("实训平台管理端").waitFor();
+  assert.deepEqual(calls,[{op:"project",projectId:"p0",project:"实训平台管理端",directory:p.directory,group:"教学产品",repo:"",
+    tags:["实训"],aliases:["Training"],environments:["dev"],permissions:{manual:"deny",merge:"ask"},clear:["repo","deliveryTemplate"]}]);
+  await mcp.getByText(status.httpEndpoint,{exact:true}).waitFor();
+  assert.equal(await mcp.getByRole("switch").count(),1);
+});
+
+test("New task footer stays in the dialog when the body scrolls",async t=>{
+  const {page,go,capture}=await setup(t);
+  await go("tasks");
+  await page.locator("#view-tasks .ws-head [data-ws=newTask]").click();
+  await page.mouse.move(1,1);
+  await checkEditor(page);
+  await capture("new-task-footer-1360");
+  await page.setViewportSize({width:480,height:460});
+  const footer=page.locator(".ws-form-footer");
+  const start=await footer.boundingBox();
+  assert.ok(await page.locator("dialog .ws-content").evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop>0;}));
+  await checkEditor(page);
+  assert.deepEqual(await footer.boundingBox(),start);
+});
+
 
 for(const width of [1360,480]) test("Workspace layout "+width,async t=>{
   const {page,go,capture}=await setup(t,width);
@@ -162,11 +441,11 @@ test("Rail, fluid tooltip, project morph and four project tabs",async t=>{
   assert.deepEqual((await sync).postDataJSON(),{projectId:"p0"});
   await page.locator("dialog .ws-activity[data-state=done]").waitFor();
   await tabs.getByText("项目设置").click();
-  await page.locator("[name=deliveryTemplate]").selectOption("multi-env");
-  await page.locator("[name=environments]").fill("dev, test, prod");
+  await page.getByRole("radio",{name:"多环境项目"}).click();
+  await page.getByRole("textbox",{name:"部署环境"}).fill("dev, test, prod");
   await capture("project-settings");
-  await page.locator(".ws-project-form summary").click();
-  await page.locator("[name=perm-query]").selectOption("ask");
+  await page.locator(".ws-project-form .ws-permissions summary").click();
+  await page.getByRole("radiogroup",{name:"查询任务"}).getByRole("radio",{name:"需确认"}).click();
   await page.locator(".ws-project-form [type=submit]").click();
   assert.equal(calls[0].permissions.query,"ask");
   assert.equal(calls[0].deliveryTemplate,"multi-env");

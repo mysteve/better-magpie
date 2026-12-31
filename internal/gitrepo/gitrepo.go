@@ -43,6 +43,16 @@ func Root(dir string) (root, common string, err error) {
 // Origin is the url of [remote "origin"] in a git config file, else of the
 // first remote it has; "" with none.
 func Origin(config string) (string, error) {
+	return remoteURL(config, true)
+}
+
+// OriginOnly reads only the named origin. A project form must not suggest
+// another remote (such as upstream) as the user's own repository.
+func OriginOnly(config string) (string, error) {
+	return remoteURL(config, false)
+}
+
+func remoteURL(config string, fallback bool) (string, error) {
 	f, err := os.Open(config)
 	if err != nil {
 		return "", err
@@ -61,7 +71,7 @@ func Origin(config string) (string, error) {
 			continue
 		}
 		v = strings.Trim(strings.TrimSpace(v), `"`)
-		if first == "" {
+		if fallback && first == "" {
 			first = v
 		}
 		if section == `remote "origin"` && origin == "" {

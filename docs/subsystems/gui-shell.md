@@ -25,6 +25,16 @@ The panel reads status on open. Copying configuration does not install
 it. Only Apply writes assistant configuration and shared instructions.
 See `workspace-modern-ui.test.cjs`.
 
+Workspace form dialogs keep the heading and save actions outside the
+scrolling content. The project drawer and new-project dialog bind the
+same [form](../../internal/gui/assets/workspace/forms.js). Only a directory
+edit or picker request calls `POST /api/workspace/folder` in
+[`workspace.go`](../../internal/gui/workspace.go). Picking is desktop-only.
+Cancellation leaves the draft alone and a browser can still send a typed
+path. The read-only probe checks the directory and its own Git origin
+(including linked worktrees). Suggestions never replace saved or edited
+values. Only Save sends a project command. See `TestWorkspaceFolder`.
+
 The UI reads `GET /api/workspace` through the existing unchanged-response
 cache. Manual commands and the opt-in MCP tool share the state machine
 in `internal/workspace`. Only the transport sets the source of a record.

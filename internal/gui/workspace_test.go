@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"net/http"
@@ -13,9 +14,74 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gitrepo/repotest"
 	"github.com/yetone/magpie/internal/testenv"
 	"github.com/yetone/magpie/internal/workspace"
 )
+
+type cancelledWorkspacePicker struct{ Windows }
+
+func (cancelledWorkspacePicker) ChooseFolder(string) (string, error) {
+	return "", errors.New("cancelled by user")
+}
+
+func TestWorkspaceFolder(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "教学平台")
+	linked := filepath.Join(root, "linked")
+	sub := filepath.Join(root, "sub")
+	const origin = "git@example.org:group/project.git"
+	repotest.Clone(t, project, origin)
+	repotest.Worktree(t, project, linked)
+	repotest.Put(t, filepath.Join(sub, ".git"), "gitdir: ../data\n")
+	config := filepath.Join(root, "data", "config")
+	repotest.Put(t, config, "[remote \"upstream\"]\nurl = https://example.org/other\n")
+
+	request := func(host Windows, choose bool, dir string) map[string]any {
+		t.Helper()
+		mux := http.NewServeMux()
+		workspaceRoutes(mux, host)
+		body, err := json.Marshal(map[string]any{"choose": choose, "directory": dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/workspace/folder", bytes.NewReader(body)))
+		var v map[string]any
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &v) != nil {
+			t.Fatalf("folder: %d %s", w.Code, w.Body)
+		}
+		return v
+	}
+	for _, host := range []Windows{nil, webHost{}} {
+		if v := request(host, true, project); len(v) != 1 || v["unsupported"] != true {
+			t.Fatal(v)
+		}
+	}
+	for _, host := range []Windows{pickFolder{}, cancelledWorkspacePicker{}} {
+		if v := request(host, true, project); len(v) != 1 || v["cancelled"] != true {
+			t.Fatal(v)
+		}
+	}
+	check := func(v map[string]any, dir string, exists, git bool, repo string) {
+		t.Helper()
+		if v["directory"] != dir || v["name"] != filepath.Base(dir) || v["exists"] != exists || v["hasGit"] != git || v["repo"] != repo {
+			t.Fatalf("folder %q: %+v", dir, v)
+		}
+	}
+	check(request(pickFolder{dir: project}, true, root), project, true, true, origin)
+	check(request(nil, false, linked), linked, true, true, origin)
+	check(request(nil, false, sub), sub, true, true, "")
+	repotest.Put(t, config, "[remote \"origin\"]\n url = \"https://user:pass@example.org/repo.git?token=test\"\n")
+	check(request(nil, false, sub), sub, true, true, "https://example.org/repo.git")
+	check(request(webHost{}, false, root), root, true, false, "")
+	check(request(nil, false, config), config, false, false, "")
+	missing := filepath.Join(root, "missing")
+	check(request(nil, false, missing), missing, false, false, "")
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("probe created %q", missing)
+	}
+}
 
 func TestWorkspaceRoutes(t *testing.T) {
 	home := t.TempDir()
@@ -23,7 +89,7 @@ func TestWorkspaceRoutes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("XDG_CACHE_HOME", home)
 	mux := http.NewServeMux()
-	workspaceRoutes(mux)
+	workspaceRoutes(mux, nil)
 	request := func(method, path, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()

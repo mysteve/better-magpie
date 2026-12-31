@@ -1374,7 +1374,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	pluginPageRoutes(mux, isWeb(w))
 	feedbackRoutes(mux)
 	appearanceRoutes(mux, w)
-	workspaceRoutes(mux)
+	workspaceRoutes(mux, w)
 	if !isWeb(w) {
 		workspaceReportRoutes(mux)
 	}

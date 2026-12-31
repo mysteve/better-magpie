@@ -1,7 +1,6 @@
 import {tr,esc,action,segments,icon,badge,verdicts,stage,progress,folder,taskRow,timeline,stamp,empty,count} from "./parts.js";
 import {totals,latestDeliveries,byRecent} from "./model.js";
 import {deliveryRow,deliveryTable,syncButton} from "./delivery.js";
-import {projectForm} from "./forms.js";
 
 export function projectDetails({state},p,tab) {
   const tasks=state.tasks.filter(t=>t.projectId===p.id && !t.parentId && t.stage!=="cancelled");
@@ -18,12 +17,11 @@ export function projectDetails({state},p,tab) {
       ${toggle("favorite",tr("取消收藏","Unfavorite"),tr("收藏","Favorite"))}
       ${toggle("pinned",tr("取消置顶","Unpin"),tr("置顶","Pin"))}
       ${toggle("archived",tr("恢复","Restore"),tr("归档","Archive"))}
-    </div>${progress(totals(tasks))}`}${segments("project",tabs,tab,tr("项目详情","Project details"),true)}</div>`;
+    </div>${progress(totals(tasks))}`}${segments("project",tabs,tab,tr("项目详情","Project details"),{tabs:true})}</div>`;
   if(tab==="history") return title+timeline(state.records.filter(r=>r.projectId===p.id));
   if(tab==="delivery") return title+`<div class="ws-line">${syncButton(p.id)}<div class="ws-sync-status"></div></div>`+deliveryTable(tasks,state.deliveries,()=>p);
   if(tab==="settings") return title+`<section class="ws-mcp"></section>
-    <form class="ws-project-form"><h3>${tr("项目信息","Project information")}</h3>${projectForm(p).html}<p role="alert" class="ws-error" hidden></p>
-    <footer><button type="submit" class="ws-btn ws-primary">${tr("保存","Save")}</button></footer></form>`;
+    <form class="ws-project-form"><h3>${tr("项目信息","Project information")}</h3></form>`;
   return title+(!p.archived?action("newTask",tr("新建任务","New task"),p.id,"ws-primary","plus"):"")+
     ([...groups].map(([group,items])=>`<section class="ws-feature"><div class="ws-section"><h3>${esc(group)} ${count(items.length)}</h3>
       ${p.archived?"":action("featureTask",tr("新建任务","New task"),items[0].feature||"","ws-quiet","plus")}</div>
@@ -50,7 +48,7 @@ export function taskDetails({state,project},t,tab) {
     <div class="ws-buttons">${action("edit",tr("更新进展","Update"),t.id,"ws-primary")}
       ${action("verify",tr("记录验证","Log check"),t.id)}
       ${t.parentId?"":action("plan",tr("调整排期","Reschedule"),t.id)}</div>
-    ${segments("task",tabs,tab,tr("任务详情","Task details"),true)}</div>`;
+    ${segments("task",tabs,tab,tr("任务详情","Task details"),{tabs:true})}</div>`;
   if (tab==="checks") {
     const items=t.checks.map((item,i)=>`<button type="button" class="ws-check" data-ws="check" data-id="${i}">
       <span class="ws-body"><strong>${esc(item.name)}</strong><small>${esc(item.evidence)}</small></span>${badge(item.verdict,verdicts())}</button>`).join("");
