@@ -26,6 +26,8 @@ function serve(hc, loc) {
 }
 
 const cases = [
+  { hc: "h23", locale: "en-US", sys: "en-US@posix", plain: "15:05", fixed: "15:05" },
+  { hc: "", locale: "en-US", sys: "en_GB.UTF-8", plain: "15:05", fixed: "15:05" },
   // the region says 12 hours; the system says 24
   { hc: "h23", locale: "en-US", plain: "15:05", fixed: "15:05" },
   // the region says 24 hours; the system says 12
@@ -39,7 +41,7 @@ const cases = [
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const c of cases) {
-    test(`${engine} ${c.locale} system ${c.hc || "silent"}: times follow the system's clock`, async (t) => {
+    test(`${engine} ${c.sys || c.locale} system ${c.hc || "silent"}: times follow the system's clock`, async (t) => {
       const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
       t.after(() => browser.close());
       const page = await (await browser.newContext({ locale: c.locale, timezoneId: "UTC", viewport: { width: 1100, height: 800 } })).newPage();
@@ -60,6 +62,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       if (c.hc === "h12") { assert.match(out.plain, /3:05/); assert.match(out.plain, /pm/i); assert.match(out.fixed, /pm/i); }
       if (c.hc === "h23") { assert.match(out.plain, /^15:05/); assert.match(out.fixed, /^15:05/); }
       if (c.sys === "en-JP") { assert.match(out.plain, /^15:05/); assert.equal(await page.evaluate(() => intlLang()), "en-JP"); }
+      else if (c.sys === "en_GB.UTF-8") { assert.match(out.plain, /^15:05/); assert.equal(await page.evaluate(() => intlLang()), "en-GB"); }
       else if (c.hc === "") { assert.match(out.plain, /3:05.*pm/i); assert.match(out.fixed, /^15:05/); }
       assert.deepEqual(errors, []);
     });

@@ -15,6 +15,13 @@ project overview, delivery board and work history register in
 `assets/workspace/register.js` before the shell binds its navigation.
 The controller imports the report editor only on the history page.
 
+Workspace search (Ctrl/Cmd+K) passes a one-time target through `show` to
+[`open`](../../internal/gui/assets/workspace/ui.js). Weekly report opens
+this week's composer without losing a draft, record exclusions or project
+filters. Not pushed opens the delivery board across projects for that visit
+without overwriting the saved filters. Neither shortcut appears in the
+task picker. See the workspace search cases in `workspace-modern-ui.test.cjs`.
+
 The task and project headers open the global MCP setup dialog. Project
 settings mount the same [panel](../../internal/gui/assets/workspace/integration.js)
 with the saved directory and project ID. Its switch edits only that ID in

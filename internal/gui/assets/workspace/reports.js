@@ -290,6 +290,10 @@ function newView() {
 
 export function renderReports(root,state,ctx) {
   view ||= newView();
+  if (ctx.weekly) {
+    view.filters.range="week";
+    view.composing=true;
+  }
   const {zh, heading, notify, openTask, escape:esc} = ctx;
   const tr = (cn,en) => zh ? cn : en;
   const projects = state.projects || [];

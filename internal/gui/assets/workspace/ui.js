@@ -68,6 +68,7 @@ function updateLater() {
   },6000);
 }
 function getFilter(key) {
+  if (current?.key===key && current.quickFilter) return current.quickFilter;
   const f=filters[key]??=pref("filters."+key,{});
   if (f.projectId && !data.projects.some(p=>p.id===f.projectId)) f.projectId="";
   if (f.feature && !data.mains.some(t=>t.feature===f.feature)) f.feature="";
@@ -78,12 +79,14 @@ async function paint(previous) {
   const {main,key}=current;
   const root=main.querySelector(".ws-main");
   if (key==="records") {
+    const page=current;
     const {renderReports}=await import("./reports.js");
-    if (main.hidden) return;
+    if (main.hidden || page!==current) return;
     const fresh=document.createElement("div");
     fresh.className="ws-main";
     root.replaceWith(fresh);
-    renderReports(fresh,data.state,{openTask:id=>run("task",id),escape:esc,dateKey,notify,zh:zh(),heading,feedback,reportDivider});
+    renderReports(fresh,data.state,{weekly:page.target==="weekly",openTask:id=>run("task",id),escape:esc,dateKey,notify,zh:zh(),heading,feedback,reportDivider});
+    page.target=undefined;
     return;
   }
   const old=positions(root);
@@ -115,11 +118,13 @@ function filter(name,value) {
   f[name]=value;
   if(name==="status") delete f.stage;
   if(name==="stage") delete f.status;
-  keep("filters."+current.key,f);
+  if (!current.quickFilter) keep("filters."+current.key,f);
   return paint(data);
 }
-export async function open(main,key) {
-  current={main,key};
+export async function open(main,key,target) {
+  current={main,key,target};
+  // A search jump should not inherit a project restriction or overwrite saved filters.
+  if (key==="delivery" && target==="unpushed") current.quickFilter={status:"unpushed"};
   if (!main.querySelector(".ws-main")) {
     main.innerHTML='<div class="ws-main"></div>';
     main.addEventListener("click",click);
@@ -291,7 +296,15 @@ function search(choose) {
   p.body.innerHTML=field("q",title,"","search","autofocus")+'<div></div>';
   const input=p.body.querySelector("input");
   (input.oninput=()=>{p.body.lastElementChild.innerHTML=results(data,input.value,choose);})();
-  input.onkeydown=e=>{if(e.key==="Enter") p.body.querySelector('[data-ws="task"],[data-ws="project"]')?.click();};
+  input.onkeydown=e=>{
+    if(e.key!=="Enter" || e.isComposing) return;
+    const query=input.value.trim().toLocaleLowerCase();
+    const shortcut=query && p.body.querySelector('[data-ws="weekly"],[data-ws="unpushed"]');
+    const result=p.body.querySelector('[data-ws="task"],[data-ws="project"]');
+    if(shortcut && (!result || shortcut.textContent.toLocaleLowerCase()===query || query===shortcut.dataset.ws)) {
+      shortcut.click();
+    } else result?.click();
+  };
   p.dialog.showModal();
 }
 function preview(id) {
@@ -325,6 +338,8 @@ async function run(name,id) {
     case "close":return dismiss();
     case "expand":return p.dialog.classList.toggle("ws-full");
     case "go":dismiss(true);return show(id);
+    case "weekly":dismiss(true);return show("records","weekly");
+    case "unpushed":dismiss(true);return show("delivery","unpushed");
     case "findSettings":dismiss(true);return findSettings();
     case "image":return preview(id);
     case "prev":return p.move(-1);
