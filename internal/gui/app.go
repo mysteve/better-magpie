@@ -5,9 +5,7 @@ package gui
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"errors"
 	"io/fs"
 	"log"
@@ -906,12 +904,6 @@ func singleInstance(h *host) *application.SingleInstanceOptions {
 			}
 		},
 	}
-}
-
-// instanceID is the single instance's id, the config dir's.
-func instanceID() string {
-	sum := sha256.Sum256([]byte(settings.Dir()))
-	return brand.InstancePrefix + hex.EncodeToString(sum[:6])
 }
 
 // flap plays trayFlap on the tray icon, a frame every 30ms as they were
