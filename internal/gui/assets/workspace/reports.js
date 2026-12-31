@@ -1,3 +1,4 @@
+import {filterChip} from "./parts.js";
 import {dateKey} from "./model.js";
 
 const kinds = {
@@ -73,8 +74,8 @@ function progress(done,total,zh) {
 
 function eventText(r, zh, evidence) {
   if (zh && r.type === "delivery") {
-    const labels={unknown:"未知",uncommitted:"未提交",unpushed:"未推送",pushed:"已推送",pending:"待合并",merged:"已合并",deployed:"已部署",failed:"失败"};
-    return text(r.summary).replace(/ · (unknown|uncommitted|unpushed|pushed|pending|merged|deployed|failed)$/,(_,key)=>" · "+labels[key]);
+    const labels={unknown:"未知",committed:"已提交",uncommitted:"未提交",unpushed:"未推送",pushed:"已推送",pending:"待合并",merged:"已合并",deployed:"已部署",failed:"失败"};
+    return text(r.summary).replace(/ · (unknown|committed|uncommitted|unpushed|pushed|pending|merged|deployed|failed)$/,(_,key)=>" · "+labels[key]);
   }
   if (r.type !== "verify") return text(r.summary) || rowText(stages, r.stage, zh);
   return [r.check, rowText(verdicts, r.verdict, zh), r.summary, evidence && r.evidence].filter(Boolean).map(text).join(" · ");
@@ -299,8 +300,7 @@ export function renderReports(root,state,ctx) {
   const check = (key,label) => `<label class="wr-check"><input type="checkbox" data-filter="${key}" ${view.filters[key] ? "checked" : ""}>${esc(label)}</label>`;
   const select = (key,label,values,blank=true) => {
     const choices = blank ? [["",label],...values] : values;
-    return `<select aria-label="${esc(label)}" data-filter="${key}">${choices.map(([value,name]) =>
-      `<option value="${esc(value)}" ${view.filters[key]===value ? "selected":""}>${esc(name)}</option>`).join("")}</select>`;
+    return filterChip(key,Object.fromEntries(choices),view.filters[key]||"",label);
   };
   const shot = (image,label) => `<button type="button" class="wr-link" data-ws="image" data-id="${esc(image)}">${esc(label)}</button>`;
   const filters = () => {
@@ -399,10 +399,11 @@ export function renderReports(root,state,ctx) {
     </aside>`;
     const top = root.querySelector(".wr-history")?.scrollTop || 0;
     const focused = document.activeElement;
-    const keep = root.contains(focused) && ["record","project","filter","wr","all"].find(k => k in focused.dataset);
+    const keep = root.contains(focused) && ["record","project","filter","pick","wr","all"].find(k => k in focused.dataset);
     const projectOpen = root.querySelector(".wr-projects")?.open;
     root.innerHTML = heading(tr("工作记录","Work history"),actions)+`<div class="wr-root">${filters()}
-      <div class="wr-body ${composing ? "wr-split" : ""}"><section class="wr-history">${timeline(selection.rows,valid)}</section>${panel}</div></div>`;
+      <div class="wr-body ${composing ? "wr-split" : ""}"><section class="wr-history">${timeline(selection.rows,valid)}</section>${composing?`<div class="wr-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="${tr("调整预览宽度","Resize preview")}" aria-valuemin="32" aria-valuemax="68"></div>`:""}${panel}</div></div>`;
+    if(composing) ctx.reportDivider(root.querySelector(".wr-grip"));
     root.querySelector(".wr-history").scrollTop = top;
     if (projectOpen) root.querySelector(".wr-projects").open = true;
     const all = root.querySelector("[data-all]");
@@ -424,7 +425,9 @@ export function renderReports(root,state,ctx) {
   },listener);
   root.addEventListener("change",e => {
     const el = e.target;
-    const {project,record,filter} = el.dataset;
+    const {project,record,pick} = el.dataset;
+    const filter=pick||el.dataset.filter;
+    const value=pick?el.dataset.value:el.value;
     if (el.hasAttribute("data-all")) {
       for (const row of selection.rows) update(row,el.checked);
     } else if (record) update({id:record},el.checked);
@@ -434,10 +437,10 @@ export function renderReports(root,state,ctx) {
       else ids.delete(project);
       view.filters.projectIds = [...ids];
     } else if (filter === "template") {
-      if (!el.value) return;
-      view.filters = {...defaults(),...view.templates[Number(el.value)].values};
+      if (!value) return;
+      view.filters = {...defaults(),...view.templates[Number(value)].values};
       view.excluded.clear();
-    } else if (filter) view.filters[filter] = el.type === "checkbox" ? el.checked : el.value;
+    } else if (filter) view.filters[filter] = el.type === "checkbox" ? el.checked : value;
     else return;
     draw();
   },listener);
@@ -456,6 +459,11 @@ export function renderReports(root,state,ctx) {
           break;
         case "compose":
           view.composing = !view.composing;
+          if(view.composing) return ctx.feedback(tr("生成中","Generating"),async()=>{
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            draw();
+            return tr("汇报已生成","Report ready");
+          }).catch(statusErr);
           break;
         case "extra": case "options": case "edit":
           view[key] = !view[key];

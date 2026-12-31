@@ -23,17 +23,19 @@ export function totals(items) {
   const counts = {devDone:0,devTotal:0,verifyDone:0,verifyTotal:0};
   for (const task of items) {
     if (task.parentId || task.stage === "cancelled") continue;
-    for (const k in counts) counts[k] += task[k];
+    for (const k in counts) counts[k] += task[k] || 0;
   }
   return counts;
 }
 export function todayGroups(tasks, deliveries, today = dateKey()) {
   const active = tasks.filter(t => !t.parentId && t.stage !== "cancelled");
   const plan = [], done = [], alerts = [], suggestions = [];
-  const concerns = new Map();
+  const concerns = new Map(),pipelineFailures=new Set();
   for (const d of latestDeliveries(deliveries)) {
-    if (d.paused || !["failed","uncommitted","unpushed","merged"].includes(d.status)) continue;
-    if (!concerns.has(d.taskId) || d.status === "failed") concerns.set(d.taskId,d.status);
+    const status=deliveryStatus(d);
+    if (d.paused || !["failed","uncommitted","unpushed","merged"].includes(status)) continue;
+    if(d.pipelineStatus==="failed") pipelineFailures.add(d.taskId);
+    if (!concerns.has(d.taskId) || status==="failed") concerns.set(d.taskId,status);
   }
   for (const t of active) {
     const finished = t.stage === "completed";
@@ -45,5 +47,28 @@ export function todayGroups(tasks, deliveries, today = dateKey()) {
     else if (!finished && (t.next || t.dueDate === today) && (!t.planDate || t.planDate <= today)) suggestions.push(t);
     if (finished && dateKey(t.completedAt) === today) done.push(t);
   }
-  return {plan,done:done.sort(byRecent),alerts:alerts.sort(byRecent),suggestions:suggestions.sort(byRecent),concerns};
+  return {plan,done:done.sort(byRecent),alerts:alerts.sort(byRecent),suggestions:suggestions.sort(byRecent),concerns,pipelineFailures};
+}
+
+export function deliveryStatus(d) {
+  if(d.pipelineStatus==="failed" || d.status==="failed") return "failed";
+  if(d.dirty) return "uncommitted";
+  if(d.aheadCount>0) return "unpushed";
+  return d.status || "unknown";
+}
+
+// Count a repo once. An older deployment must not complete a newer revision.
+export function repositoryState(events,project) {
+  const newest=events[0];
+  const status=deliveryStatus(newest);
+  const template=project.deliveryTemplate;
+  const same=events.filter(d=>d===newest || newest.commit && d.commit===newest.commit);
+  const failed=same.some(d=>deliveryStatus(d)==="failed");
+  const pushed=["pushed","pending","merged","deployed"].includes(newest.status) && !newest.dirty && !(newest.aheadCount>0);
+  const merged=pushed && ["merged","deployed"].includes(newest.status);
+  const deployed=status==="deployed" && (project.environments||[]).every(env=>same.some(d=>d.environment===env && deliveryStatus(d)==="deployed"));
+  const done=!failed && (template==="personal"?pushed:template==="team"?merged:
+    template==="local"?status==="committed" || pushed || status==="unpushed":deployed);
+  const filter=failed?"failed":done?"":merged?"merged":pushed?"pending":status;
+  return {newest,pushed,merged,done,failed,filter};
 }

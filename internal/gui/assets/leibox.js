@@ -25,8 +25,8 @@
     check.setAttribute("aria-busy", String(busy));
     if (check.lastChild) check.lastChild.textContent = busy ? t("Checking…") : t("Check again");
     const show = !page.hidden && scene.isConnected && !document.hidden;
-    const stop = calm();
-    const working = busy && !document.hidden && !stop;
+    const stop = calm() || document.body.dataset.wsMotion === "minimal";
+    const working = busy && !document.querySelector(".ws-page:not([hidden])") && !document.hidden && !stop;
     if (!renderer) {
       if ((show || working) && !loading) {
         loading = import("./vendor/leibox/scenes.js").then((module) => {
@@ -70,6 +70,7 @@
 
   const observer = new MutationObserver(update);
   observer.observe($("#agents"), { childList: true });
+  observer.observe(document.body, { attributeFilter: ["data-ws-motion"] });
   observer.observe(sync, { attributeFilter: ["class"] });
   observer.observe(page, { attributeFilter: ["hidden"] });
   observer.observe(document.documentElement, { attributeFilter: ["data-motion"] });

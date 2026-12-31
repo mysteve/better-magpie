@@ -171,3 +171,31 @@
   .wr-print :is(h2,h3,h4) { break-after: avoid; margin-top: 1em; }
   .wr-print img { max-width: 100%; max-height: 76vh; break-inside: avoid; }
 }
+
+.wr-history,.wr-panel { background:var(--ws-card); border:1px solid var(--ws-line); border-radius:14px; box-shadow:var(--ws-shadow); }
+.wr-history { padding:6px; }
+.wr-history .wr-day { font:600 13px/1.6 "Segoe UI",sans-serif; color:var(--ws-good); background:var(--ws-soft); border:0; border-radius:9px; padding:7px 12px; }
+.wr-row { position:relative; border-bottom:none; }
+.wr-row+.wr-row { border-top:1px solid var(--ws-line); }
+.wr-row time { font-family:Consolas,monospace; }
+.wr-row time::before { content:""; display:inline-block; width:6px; height:6px; border-radius:100%; background:var(--ws-good); margin-right:9px; vertical-align:2px; }
+.wr-root input[type=checkbox] {
+  appearance:none; display:grid; place-items:center; border:1px solid var(--ws-edge); border-radius:5px; width:16px; height:16px; background:var(--ws-card);
+}
+.wr-root input:is(:checked,:indeterminate) { background:var(--accent); border-color:var(--accent); }
+.wr-root input:checked::after { content:""; height:8px; width:4px; border:solid var(--accent-fg); border-width:0 2px 2px 0; transform:rotate(45deg) translate(-1px,-1px); }
+.wr-root input:indeterminate::after { content:""; width:9px; height:2px; background:var(--accent-fg); }
+.wr-grip { cursor:col-resize; position:relative; align-self:stretch; touch-action:none; transition:translate .2s var(--ws-spring); }
+.wr-grip::before { content:""; position:absolute; inset:0 auto 0 50%; width:1px; background:var(--ws-edge); }
+.wr-grip:focus-visible { outline:1px solid var(--ws-accent); }
+.wr-projects>summary { border-radius:10px; }
+@container records (min-width:741px) {
+  .wr-split { grid-template-columns:minmax(0,var(--split,46%)) 20px minmax(0,1fr); gap:0; }
+}
+@container records (max-width:740px) {
+  .wr-grip { display:none; }
+}
+@container records (max-width:480px) {
+  .wr-root .wr-menu { left:0; }
+  .wr-root .ws-chip { max-width:150px; }
+}
