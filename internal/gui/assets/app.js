@@ -21888,16 +21888,21 @@ function loadBack() {
   loadBack.flight = flight;
   return flight.done;
 }
-// and one gone from view, hidden or closed (which hides it first), says
-// so: what its Sessions and Usage pages keep goes 30 s later unless a page
-// asks again (pageAwayFor)
-// A background read may finish after the user opened an editor or changed pages.
-let pointerBusy = false;
-for (const event of ["pointerdown", "dragstart", "pointerup", "pointercancel", "dragend", "drop", "blur"]) {
-  window.addEventListener(event, () => { pointerBusy = event === "pointerdown" || event === "dragstart"; }, event !== "blur");
+// Native dragstart is followed by pointercancel before the drag ends.
+let pointerBusy = false, draggingPage = false;
+window.addEventListener("pointerdown", () => { pointerBusy = true; }, true);
+for (const event of ["pointerup", "pointercancel"]) {
+  window.addEventListener(event, () => { pointerBusy = false; }, true);
 }
+window.addEventListener("dragstart", e => {
+  queueMicrotask(() => { draggingPage = !e.defaultPrevented; });
+}, true);
+for (const event of ["dragend", "drop", "blur"]) {
+  window.addEventListener(event, () => { pointerBusy = draggingPage = false; }, event !== "blur");
+}
+// A background read may finish after the user opened an editor or changed pages.
 function canPoll(page) {
-  if (document.hidden || page !== view || pointerBusy || !$("#modal").hidden ||
+  if (document.hidden || page !== view || pointerBusy || draggingPage || !$("#modal").hidden ||
       document.querySelector("dialog[open], .pop:not([hidden]), .dragging, .ws-options") ||
       document.activeElement?.matches("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return false;
   if (page === "providers") return providers && !providers.last && editing === null && (!adding || !providers.providers.length) &&
@@ -21941,6 +21946,7 @@ function resumePage() {
   if (mode === "window" && (document.querySelector("#nav .ws-link.on") || ["agents", "providers", "usage", "library"].includes(view))) return pollPage(view);
   return loadBack();
 }
+// When the window goes away, release Sessions and Usage after 30 s (pageAwayFor).
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { playViews(); resumePage(); refreshLanes(); }
   else fetch("api/page-away", { method: "POST", keepalive: true }).catch(() => {});

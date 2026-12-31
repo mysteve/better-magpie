@@ -9,7 +9,7 @@ import {feedback,suggestion,reportDivider,dockStatus} from "./shell.js";
 import {extension} from "./integration.js";
 
 const views={today:todayView,tasks:tasksView,projects:projectsView,delivery:deliveryView};
-let current, data, serial=0, timer, drag, day;
+let current, data, serial=0, reading=false, timer, drag, day;
 const filters={};
 const stack=[];
 const top=()=>stack.at(-1);
@@ -32,9 +32,21 @@ function context(state) {
   return {state,projects,mains,project:t=>t && (map.get(t.projectId)||project(t.projectId))};
 }
 async function reload(force=false) {
-  const token=++serial, snapshot=await api("workspace");
+  const token=++serial;
+  reading=true;
+  let snapshot;
+  try {
+    snapshot=await api("workspace");
+  } catch (err) {
+    // Rejecting a page hook would replace the last good view with an error.
+    if (force) throw err;
+    return;
+  } finally {
+    if (token===serial) reading=false;
+  }
   if (token!==serial) return;
-  if (!force && (!ready() || sameRead(snapshot,data?.state) && day===dateKey())) return;
+  if (!force && (!ready() || !Array.isArray(snapshot?.projects) || !Array.isArray(snapshot.tasks))) return;
+  if (!force && sameRead(snapshot,data?.state) && day===dateKey()) return;
   const previous=data;
   data=context(snapshot);
   day=dateKey();
@@ -45,7 +57,7 @@ function ready() {
     !current.main.querySelector(".wr-editor,.wr-projects[open]") && canPoll(current.key);
 }
 export async function poll(key) {
-  if (current?.key===key && data && ready()) await reload();
+  if (current?.key===key && data && !reading && ready()) await reload();
 }
 function updateLater() {
   clearTimeout(timer);

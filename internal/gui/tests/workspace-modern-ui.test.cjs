@@ -387,6 +387,13 @@ test("Silent refresh tracks visibility, focus and the active page without replac
   await read;
   await settled();
   assert.ok(await first.evaluate(el=>el.isConnected));
+  await page.route("**/api/workspace",r=>r.fulfill({status:503,json:{error:"offline"}}),{times:1});
+  const failed=page.waitForResponse(r=>r.url().endsWith("/api/workspace") && r.status()===503);
+  await focus();
+  await failed;
+  await settled();
+  assert.ok(await first.evaluate(el=>el.isConnected));
+  assert.equal(await page.locator(".slot-error:visible,.ws-activity:visible").count(),0);
   state.tasks[0].title="工作台可见后同步";
   await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
   await page.locator(".ws-plan").getByText(state.tasks[0].title).waitFor();
@@ -409,7 +416,10 @@ test("Silent refresh tracks visibility, focus and the active page without replac
   await settled();
   assert.ok(await row.evaluate(el=>el.isConnected));
   const before=count;
-  await page.evaluate(()=>document.dispatchEvent(new Event("dragstart",{bubbles:true})));
+  await page.evaluate(()=>{
+    document.dispatchEvent(new Event("dragstart",{bubbles:true}));
+    document.dispatchEvent(new Event("pointercancel",{bubbles:true}));
+  });
   await focus();
   await page.evaluate(()=>document.dispatchEvent(new Event("dragend",{bubbles:true})));
   assert.equal(count,before);
@@ -431,6 +441,10 @@ test("Silent refresh tracks visibility, focus and the active page without replac
   await button.focus();
   await focus();
   await page.locator("#providers").getByText("同步的供应商").first().waitFor();
+  const provider=await page.locator("#providers").getByText("同步的供应商").first().elementHandle();
+  await focus();
+  await settled();
+  assert.ok(await provider.evaluate(el=>el.isConnected));
   for(const [key,selector,api] of [["library",".lib-body","**/api/library"],["usage",".subscription-card","**/api/usage?*"]]) {
     await page.locator("#nav button[data-view="+key+"]").click();
     await page.locator("#view-"+key+" "+selector).first().waitFor();
