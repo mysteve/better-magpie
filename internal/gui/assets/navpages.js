@@ -112,7 +112,7 @@ window.renderNavPages = function () {
   const row = $("#navPagesRow"), nav = $("#nav");
   if (!row) return;
   // only a window has a sidebar: the panel has no #nav (#6139)
-  if (mode !== "window" || !nav) { row.hidden = true; return; }
+  if (mode !== "window" || !nav || nav.querySelector("#ws-tools")) { row.hidden = true; return; }
   const pages = navPagesOf(nav);
   row.hidden = pages.length < 2;
   if (row.hidden) return;

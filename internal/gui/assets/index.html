@@ -90,18 +90,6 @@
   </nav>
   <div class="actions" style="--wails-draggable:no-drag">
     <button class="page-busy" id="pageBusy" type="button" hidden><i class="page-busy-spin"></i><span></span></button>
-    <span class="update-wrap">
-      <button class="update" id="update" hidden>
-        <svg viewBox="0 0 16 16" width="11" height="11"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Update</span>
-      </button>
-      <button class="update-hide" id="updateHide" title="Hide for 3 days" data-tt>
-        <svg viewBox="0 0 10 10" width="8" height="8"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      </button>
-    </span>
-    <button class="icon" id="sync" title="Look for agents on this computer again: one just installed or removed, or its settings changed" data-tt>
-      <svg viewBox="0 0 16 16" width="14" height="14"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
     <!-- the window kept above other apps' (app.js renderOnTop), where it can be -->
     <button type="button" class="icon pin" id="pin" hidden aria-pressed="false" data-tt="Keep on top">
       <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path class="pin-body" d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></svg>
@@ -160,6 +148,10 @@
     <button type="button" class="text" data-task-page="groups" data-feature="routing groups"><span data-t>Fallback order</span></button>
     <button type="button" class="text" data-task-page="gateway" data-feature="gateway"><span data-t>Gateway</span></button>
     <button type="button" class="text" data-task-page="plugins"><span data-t>Provider plugins</span></button>
+    <button type="button" class="ws-btn ws-primary tactile-push-button" id="importMagpie">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M2 10v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3"/></svg>
+      <span data-t>Import providers from Magpie</span>
+    </button>
   </div>
   <div id="fileError" hidden></div>
   <div id="movable" hidden></div>
@@ -501,10 +493,6 @@
       <div class="row pref" id="pluginProxyRow">
         <div class="who"><div class="name" data-t>Plugin downloads</div><div class="sub" id="pluginProxySub"></div></div>
         <div id="pluginProxySegs" class="proxy-segs"></div>
-      </div>
-      <div class="row pref" id="updateProxyRow">
-        <div class="who"><div class="name" data-t>App updates</div><div class="sub" id="updateProxySub"></div></div>
-        <div id="updateProxySegs" class="proxy-segs"></div>
       </div>
       <div class="row pref" id="syncProxyRow">
         <div class="who"><div class="name" data-t>Sync and backup</div><div class="sub" id="syncProxySub"></div></div>

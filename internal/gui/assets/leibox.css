@@ -177,10 +177,7 @@ body.window .bot-demo-panel > * { filter: drop-shadow(0 6px 5px var(--lb-glow));
 body.window .bot-demo-avatar { width: var(--lb-main); height: var(--lb-main); align-self: start; }
 body.window .bot-demo-companion:first-child { transform: rotate(-10deg); }
 body.window .bot-demo-companion:last-child { transform: rotate(12deg); }
-body.window #sync { position: relative; }
-body.window .lb-orb { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-body.window #sync.spin > .lb-orb:not(:empty) + svg { opacity: 0; }
-body.window #sync.spin > .lb-orb:empty { display: none; }
+body.window .lb-check[aria-busy=true] { opacity:.75; cursor:progress; }
 
 @media (max-width: 600px) {
   body.window .task-tools { gap: 6px; margin-bottom: 12px; }

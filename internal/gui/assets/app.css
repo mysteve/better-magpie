@@ -780,24 +780,24 @@ body.side-nav :is(#nav button[data-view], #prefs, .side-gw):active:not(.on) { ba
    the tools still drags the window. A page moving in only fades: a moving
    ancestor would carry the pinned tools off the bar while it moves */
 body.side-nav .view { animation-name: fade-in; }
-body.side-nav :is(#view-library .lib-head, #view-plugins .pm-head, #view-settings .set-head, #view-agents > .ag-head) {
+body.side-nav:not(.ws-rail) :is(#view-library .lib-head, #view-plugins .pm-head, #view-settings .set-head, #view-agents > .ag-head) {
   position: fixed; z-index: 11; top: 0; left: var(--tools-l, 50%); right: var(--tools-r, 64px);
   height: var(--top-h, 46px); min-height: 0; margin: 0; padding: 0;
   display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 10px;
   pointer-events: none; --wails-draggable: drag;
 }
-body.side-nav.mac :is(#view-library .lib-head, #view-plugins .pm-head, #view-settings .set-head, #view-agents > .ag-head) { padding-top: calc(2px / var(--zoom, 1)); }
-body.side-nav :is(#view-library .lib-head, #view-plugins .pm-head, #view-settings .set-head, #view-agents > .ag-head) > * { pointer-events: auto; --wails-draggable: no-drag; min-width: 0; }
-body.side-nav :is(#view-library .lib-head, #view-plugins .pm-head)::before { display: none; }
-body.side-nav :is(#view-library .lib-headacts) { flex-wrap: nowrap; }
+body.side-nav:not(.ws-rail).mac :is(#view-library .lib-head, #view-plugins .pm-head, #view-settings .set-head, #view-agents > .ag-head) { padding-top: calc(2px / var(--zoom, 1)); }
+body.side-nav:not(.ws-rail) :is(#view-library .lib-head, #view-plugins .pm-head, #view-settings .set-head, #view-agents > .ag-head) > * { pointer-events: auto; --wails-draggable: no-drag; min-width: 0; }
+body.side-nav:not(.ws-rail) :is(#view-library .lib-head, #view-plugins .pm-head)::before { display: none; }
+body.side-nav:not(.ws-rail) :is(#view-library .lib-headacts) { flex-wrap: nowrap; }
 /* a narrow window (#2625): the buttons keep their size and the fields
    their least, so what doesn't fit shows as too wide (app.js tools), never
    run left over the title. First the buttons give their words up for
    their icons, the name kept as the button's and its tooltip; only then
    is the title cut: its first parts go, then its last is cut at its end */
-body.side-nav :is(#view-library .lib-headacts, #view-plugins .pm-mirror) { flex: none; }
-body.side-nav #view-plugins .pm-find { min-width: 120px; }
-body.side-nav.tools-tight :is(#view-library .lib-headacts button, #view-plugins .pm-mirror) > span:not(.lib-mini, .lib-switch) { display: none; }
+body.side-nav:not(.ws-rail) :is(#view-library .lib-headacts, #view-plugins .pm-mirror) { flex: none; }
+body.side-nav:not(.ws-rail) #view-plugins .pm-find { min-width: 120px; }
+body.side-nav:not(.ws-rail).tools-tight :is(#view-library .lib-headacts button, #view-plugins .pm-mirror) > span:not(.lib-mini, .lib-switch) { display: none; }
 body.side-nav .crumb { max-width: var(--crumb-max, none); }
 body.side-nav .crumb > [hidden] { display: none; }
 body.side-nav :is(#view-library, #view-plugins, #view-settings) { padding-top: 8px; }
@@ -819,7 +819,7 @@ body.side-nav .crumb { display: flex; align-items: baseline; gap: 7px; min-width
    away however far the page is scrolled */
 .crumb > .crumb-up { padding: 0; color: var(--muted); cursor: pointer; transition: color .15s ease; --wails-draggable: no-drag; }
 @media (hover: hover) and (pointer: fine) { .crumb > .crumb-up:hover { color: var(--fg); } }
-body.side-nav :is(#usageTab, #view-library .lib-tabs, #view-plugins .lib-tabs, #setTabs, #view-agents .ra-head) { display: none !important; }
+body.side-nav:not(.ws-rail) :is(#usageTab, #view-library .lib-tabs, #view-plugins .lib-tabs, #setTabs, #view-agents .ra-head) { display: none !important; }
 /* the sidebar's button (app.js toggleSideNav), in the title bar where a Mac
    app has it: the drawing's left pane filled while the sidebar shows */
 .side-toggle { flex: none; }

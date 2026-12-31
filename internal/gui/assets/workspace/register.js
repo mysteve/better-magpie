@@ -12,14 +12,14 @@
   ];
   const words = Object.fromEntries(entries.map(([,en,zh]) => [en,zh]));
   Object.assign(words, {"AI utilities":"AI 工具", "Work preferences":"工作管理设置", "Work area":"工作空间",
-    "Refresh workspace":"刷新工作数据", "Search workspace":"搜索工作空间", "Configure":"配置"});
+    "Search workspace":"搜索工作空间", "Configure":"配置"});
   for (const lang of ["zh","zh-TW"]) {
     magpie.strings({[lang]:Object.fromEntries(Object.entries(words).filter(([en]) => !I18N[lang]?.[en]))});
   }
   const buttons = entries.map(([key,en,,d]) =>
     `<button type="button" data-view="${key}" class="ws-link"><svg class="nav-ic" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" d="${d}"/></svg><span data-t>${en}</span></button>`).join("");
   nav.insertAdjacentHTML("afterbegin", `<span class="ws-label" data-t>Work area</span>${buttons}
-    <button type="button" id="ws-tools"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" aria-hidden="true"><path d="m2 3 5 5-5 5m6 0h6"/></svg><span data-t>AI utilities</span><i>›</i></button>`);
+    <button type="button" id="ws-tools" aria-labelledby="ws-tools-name"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" aria-hidden="true"><path d="m2 3 5 5-5 5m6 0h6"/></svg><span id="ws-tools-name" data-t>AI utilities</span><i aria-hidden="true">›</i></button>`);
   document.getElementById("navPagesRow")?.insertAdjacentHTML("beforebegin",
     '<div class="row pref"><div class="who"><div class="name" data-t>Work preferences</div></div><button class="text" id="ws-pref" data-t>Configure</button></div>');
   const tools = document.getElementById("ws-tools");
@@ -28,6 +28,8 @@
     nav.classList.toggle("ws-fold", on);
     tools.setAttribute("aria-expanded", String(!on));
   }
+  const compact=matchMedia("(max-width: 760px)");
+  let desktopRail=false;
   function rail(on) {
     document.body.classList.toggle("ws-rail",on);
     for (const item of nav.querySelectorAll("button[data-view]")) {
@@ -43,21 +45,37 @@
     const motion=localStorage.getItem("bw.motion");
     document.body.dataset.wsMotion=["minimal","rich"].includes(motion)?motion:"standard";
     fold(localStorage.getItem("bw.fold") !== "false");
-    rail(localStorage.getItem("bw.rail") === "true");
+    desktopRail=localStorage.getItem("bw.rail") === "true";
   } catch {}
+  rail(compact.matches || desktopRail);
+  compact.addEventListener("change",()=>{
+    rail(compact.matches || desktopRail);
+    renderSideToggle();
+    navTopGo(navTopOn(),false);
+  });
   window.workspaceTools = () => fold(false);
   if (new URLSearchParams(location.search).get("view")==="agents") fold(false);
   tools.onclick = () => {
     fold(!nav.classList.contains("ws-fold"));
+    navTopGo(navTopOn(),true);
     keep("fold",nav.classList.contains("ws-fold"));
   };
   window.workspaceRail = () => {
+    const narrow=compact.matches;
     const on = !document.body.classList.contains("ws-rail");
-    const change=()=>{rail(on);renderSideToggle();sideWidth();};
+    const change=()=>{
+      rail(narrow===compact.matches ? on : compact.matches || desktopRail);
+      renderSideToggle();
+      sideWidth();
+    };
     if (document.body.dataset.wsMotion==="minimal") change();
     else navMorph(change);
-    keep("rail",on);
+    if(!narrow) keep("rail",desktopRail=on);
   };
+  const side=document.getElementById("side");
+  side.addEventListener("click",e=>{
+    if(compact.matches && e.target===side && e.clientX>=side.getBoundingClientRect().right) window.workspaceRail();
+  });
   document.addEventListener("DOMContentLoaded",()=>{
     import("./shell.js").then(m=>m.install(nav)).catch(statusErr);
   });
@@ -89,6 +107,7 @@
           const ui = await load();
           if (!main.hidden) await ui.open(main,key,target);
         },
+        poll() { return load().then(ui => ui.poll(key)); },
         leave() { load().then(ui => ui.leave(key)); },
       });
     }

@@ -38,15 +38,22 @@ function fixture() {
   return {tasks,projects,deliveries,records,settings:{templates:{},excludedDirectories:[],excludedProjects:[]}};
 }
 
-async function setup(t,width=1360,lang="zh") {
+async function setup(t,width=1360,lang="zh",dirty=false) {
   const browser=await chromium.launch({channel:"chromium"});
   const page=await browser.newPage({viewport:{width,height:width===480?760:860},reducedMotion:"no-preference"});
   const errors=[],calls=[],state=fixture();
-  page.setDefaultTimeout(5000);
-  page.on("pageerror",e=>errors.push(e.stack));
+  page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(60000);
+  if(dirty) await page.addInitScript(()=>{
+    localStorage["magpie.navOrder"]=JSON.stringify(["library","agents","records","projects","usage","today","agents","gone"]);
+    localStorage["magpie.navHidden"]=JSON.stringify(["tasks","library"]);
+    localStorage["magpie.navLayout"]="top";
+  });
+  page.on("pageerror",e=>errors.push(e.stack||e.message));
   page.on("request",r=>{if(!r.url().startsWith("http://magpie.test/")) errors.push(r.url());});
   t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
   await page.route("**/*",server(lang));
+  await page.route("**/api/providers*",r=>r.fulfill({json:{providers:[],presets:[],excluded:[],plugins:[],gateway:{running:true,url:"http://127.0.0.1:3455",calls:[]}}}));
   await page.route("**/api/settings",r=>r.fulfill({json:{lang,theme:r.request().postDataJSON()?.theme||"light"}}));
   await page.route("**/api/workspace*",async r=>{
     const req=r.request();
@@ -74,7 +81,7 @@ async function setup(t,width=1360,lang="zh") {
   };
   await page.goto("http://magpie.test/?view=today");
   await page.locator(".ws-plan").waitFor();
-  return {page,calls,go,capture};
+  return {page,calls,go,capture,state};
 }
 
 for(const width of [1360,480]) test("Workspace layout "+width,async t=>{
@@ -237,6 +244,8 @@ test("Delivery summary, safe links, history, 404 and retry",async t=>{
   await page.locator(".ws-activity[data-state=busy] canvas").waitFor();
   release();
   await page.locator(".ws-activity[data-state=done]").filter({hasText:"已更新 2 / 3"}).waitFor();
+  await page.locator(".ws-activity[data-state=idle]").waitFor({state:"attached"});
+  assert.equal(await page.locator(".ws-activity").isVisible(),false);
   await root.locator(".ws-shipment[open]").waitFor();
   await root.getByRole("radio",{name:"全部",exact:true}).click();
   await root.locator(".ws-done summary").first().click();
@@ -304,4 +313,284 @@ test("Reordering never changes stage, and dividers remember width",async t=>{
   await grip.waitFor();
   await drag(grip,50);
   assert.ok(await page.evaluate(()=>Number(localStorage["bw.split"])>46));
+});
+
+for(const width of [1360,480]) for(const dirty of [true,false]) test("Fixed workspace navigation "+width+" legacy="+dirty,async t=>{
+  const {page,capture}=await setup(t,width,"zh",dirty);
+  const tools=page.locator("#ws-tools");
+  const check=async(open,active)=>{
+    await page.waitForFunction(()=>!document.documentElement.classList.contains("nav-morph") && !navTop.raf);
+    const result=await page.evaluate(()=>{
+      const rows=[...document.querySelectorAll("#nav > :is(.ws-label,#ws-tools,button[data-view]:not([data-secondary]))")];
+      const rect=b=>{const {top,bottom,left,right}=b.getBoundingClientRect();return {top,bottom,left,right};};
+      const hl=document.querySelector(".nav-top-hl");
+      const on=document.querySelector("#nav button.on");
+      return {ids:rows.map(b=>b.dataset.view||b.id||b.className),positions:rows.map(rect),
+        selected:on?.dataset.view,button:on&&rect(on),highlight:hl.offsetWidth?rect(hl):null};
+    });
+    assert.deepEqual(result.ids,["ws-label","today","tasks","projects","delivery","records","ws-tools","agents","providers","usage","library"]);
+    const pos=result.positions;
+    for(let i=0;i<(open?11:7);i++) {
+      assert.ok(pos[i].bottom>pos[i].top && (!i || pos[i].top>pos[i-1].top),JSON.stringify(result));
+    }
+    for(const b of pos.slice(7)) assert.ok(open?b.top>pos[6].bottom:b.bottom===0,JSON.stringify(result));
+    assert.equal(await tools.getAttribute("aria-expanded"),String(open));
+    assert.equal(result.selected,active);
+    if(!active || !open && active!=="today") assert.equal(result.highlight,null);
+    else for(const k of ["top","bottom","left","right"]) assert.ok(Math.abs(result.highlight[k]-result.button[k])<1,JSON.stringify(result));
+  };
+  await check(false,"today");
+  await tools.click();
+  await check(true,"today");
+  for(const key of ["agents","providers"]) {
+    await page.locator('#nav button[data-view='+key+']').click();
+    await page.locator("#view-"+key).waitFor();
+    await check(true,key);
+  }
+  await page.mouse.move(width-10,500);
+  await page.locator("#sideGw").waitFor();
+  assert.ok((await page.locator("#sideGw").boundingBox()).y>(await page.locator("#prefs").boundingBox()).y);
+  await page.locator(".ws-tooltip.shown").waitFor({state:"hidden"});
+  if(!dirty) await capture("nav-"+width);
+  await tools.click();
+  await check(false,"providers");
+  assert.notEqual(await tools.evaluate(b=>getComputedStyle(b).backgroundColor),"rgba(0, 0, 0, 0)");
+  await tools.click();
+  await check(true,"providers");
+  await page.locator("#sideToggle").click();
+  await check(true,"providers");
+  if(width===480 && !dirty) await capture("sidebar-expanded-480");
+  if(width===480) await page.mouse.click(425,600);
+  else await page.locator("#sideToggle").click();
+  await page.setViewportSize({width:width===480?1360:480,height:760});
+  await check(true,"providers");
+  assert.equal(await page.locator("body.ws-rail").count(),width===480?0:1);
+  await page.locator("#prefs").click();
+  await page.locator("#ws-pref").waitFor();
+  assert.equal(await page.locator("#navPagesRow").isVisible(),false);
+  await page.evaluate(()=>settingsLoad);
+  await check(true,undefined);
+});
+
+test("Silent refresh tracks visibility, focus and the active page without replacing unchanged rows",async t=>{
+  const {page,state,capture}=await setup(t);
+  const focus=()=>page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  const settled=()=>page.waitForFunction(()=>!polling.size);
+  await page.locator(".ws-theme").waitFor();
+  assert.equal(await page.locator("#sync:visible,.ws-activity:visible").count(),0);
+  await page.locator("#sideGw[title*='127.0.0.1:3455']").waitFor();
+  await capture("idle-top");
+  const first=await page.locator(".ws-plan").elementHandle();
+  const button=page.locator("#sideToggle");
+  await button.focus();
+  const read=page.waitForResponse("**/api/workspace");
+  await focus();
+  await read;
+  await settled();
+  assert.ok(await first.evaluate(el=>el.isConnected));
+  await page.route("**/api/workspace",r=>r.fulfill({status:503,json:{error:"offline"}}),{times:1});
+  const failed=page.waitForResponse(r=>r.url().endsWith("/api/workspace") && r.status()===503);
+  await focus();
+  await failed;
+  await settled();
+  assert.ok(await first.evaluate(el=>el.isConnected));
+  assert.equal(await page.locator(".slot-error:visible,.ws-activity:visible").count(),0);
+  state.tasks[0].title="工作台可见后同步";
+  await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await page.locator(".ws-plan").getByText(state.tasks[0].title).waitFor();
+  assert.ok(await button.evaluate(el=>el===document.activeElement));
+  state.tasks[0].title="工作台定时同步";
+  await page.locator(".ws-plan").getByText(state.tasks[0].title).waitFor({timeout:9500});
+  await page.locator("#ws-tools").click();
+  await page.locator("#nav [data-view=agents]").click();
+  await page.locator("#agents .agent").first().waitFor();
+  let name="本机编程助手",count=0;
+  await page.route("**/api/state",r=>{
+    count++;
+    return r.fulfill({json:{agents:[{id:"codex",name,fields:[]}],profiles:[],settings:{lang:"zh",theme:"light"}}});
+  });
+  await button.focus();
+  await focus();
+  await page.locator("#agents .agent").getByText(name).waitFor();
+  const row=await page.locator("#agents .agent").first().elementHandle();
+  await focus();
+  await settled();
+  assert.ok(await row.evaluate(el=>el.isConnected));
+  const before=count;
+  await page.evaluate(()=>{
+    document.dispatchEvent(new Event("dragstart",{bubbles:true}));
+    document.dispatchEvent(new Event("pointercancel",{bubbles:true}));
+  });
+  await focus();
+  await page.evaluate(()=>document.dispatchEvent(new Event("dragend",{bubbles:true})));
+  assert.equal(count,before);
+  name="编程助手定时同步";
+  await page.locator("#agents .agent").getByText(name).waitFor({timeout:18000});
+  assert.ok(await button.evaluate(el=>el===document.activeElement));
+  await page.locator("#nav [data-view=providers]").click();
+  const search=page.locator("#addSheet input:visible").first();
+  await search.fill("Test");
+  let reads=0;
+  await page.route("**/api/providers",r=>{
+    reads++;
+    return r.fulfill({json:{providers:[{id:"custom",name:"同步的供应商",host:"api.example.com",models:[],agents:[],key:{set:false}}],presets:[],plugins:[],excluded:[]}});
+  });
+  await focus();
+  await settled();
+  assert.equal(reads,0);
+  assert.ok(await search.evaluate(el=>el===document.activeElement && el.value==="Test"));
+  await button.focus();
+  await focus();
+  await page.locator("#providers").getByText("同步的供应商").first().waitFor();
+  const provider=await page.locator("#providers").getByText("同步的供应商").first().elementHandle();
+  await focus();
+  await settled();
+  assert.ok(await provider.evaluate(el=>el.isConnected));
+  for(const [key,selector,api] of [["library",".lib-body","**/api/library"],["usage",".subscription-card","**/api/usage?*"]]) {
+    await page.locator("#nav button[data-view="+key+"]").click();
+    await page.locator("#view-"+key+" "+selector).first().waitFor();
+    await button.focus();
+    const response=page.waitForResponse(api);
+    await focus();
+    await response;
+    await settled();
+    assert.ok(await button.evaluate(el=>el===document.activeElement));
+  }
+  assert.equal(await page.locator("#sync:visible,.ws-activity:visible").count(),0);
+});
+
+for(const width of [1360,480]) test("Settings keep the installed version without Magpie update prompts "+width,async t=>{
+  const {page,capture}=await setup(t,width);
+  const requests=[];
+  await page.route(/\/api\/(update|whatsnew)([/?]|$)/,r=>{
+    requests.push(r.request().url());
+    return r.fulfill({json:{current:"1.0.1",latest:"2.0.0",state:"ready",show:true}});
+  });
+  await page.route("**/api/settings",r=>r.fulfill({json:{lang:"zh",theme:"light",version:"1.0.1",dir:"C:/Users/demo/.better-workspace",gateway:"http://127.0.0.1:3455",updateHookShow:true,updateMirror:"https://mirror.invalid",proxySource:"none"}}));
+  await page.goto("http://magpie.test/?view=settings&tab=general&ask=update");
+  await page.locator("#ws-pref").waitFor();
+  await page.evaluate(()=>settingsLoad);
+  assert.equal(await page.locator("#navPagesRow:visible,#sync,#update,#updateHide,.update-wrap,#updateProxyRow").count(),0);
+  const tab=page.locator("#setTab-about:visible,.nav-s[data-of=setTab-about]:visible").first();
+  await tab.click();
+  if(width===480) assert.ok((await tab.boundingBox()).y>=(await page.locator(".top").boundingBox()).height);
+  await page.locator("#about code").getByText("1.0.1",{exact:true}).waitFor();
+  assert.equal(await page.locator("#updateSourceRow,.update-auto-row,.update-mirror-row,.update-hook-fold,.whatsnew-row").count(),0);
+  assert.doesNotMatch(await page.locator("#view-settings").textContent(),/检查更新|下载源|更新镜像|跳过此版本|mirror\.invalid|usemagpie\.ai/);
+  assert.deepEqual(requests,[]);
+  await page.mouse.move(width-5,500);
+  await page.locator("#sideGw[title*='127.0.0.1:3455']").waitFor();
+  await capture("about-"+width);
+});
+
+const magpiePreview={
+  found:true,sourceDir:"C:/Users/demo/.config/magpie",total:3,importable:2,duplicate:1,
+  items:[
+    {id:"studio",name:"开发工作室",preset:"OpenAI",baseUrl:"https://api.example.com/v1",keyMasked:"sk-1…e72a",modelsCount:4,status:"new"},
+    {id:"deepseek",name:"DeepSeek",preset:"DeepSeek",baseUrl:"https://api.deepseek.com",keyMasked:"sk-9…ab12",modelsCount:2,status:"duplicate"},
+    {id:"local",name:"本地模型",preset:"Ollama",baseUrl:"http://127.0.0.1:11434",keyMasked:"",modelsCount:1,status:"conflict"},
+  ],
+};
+
+for(const width of [1360,480]) test("Magpie import preview and confirmation "+width,async t=>{
+  const {page,capture}=await setup(t,width);
+  const posts=[];
+  let unblock;
+  const pending=new Promise(resolve=>{unblock=resolve;});
+  await page.route("**/api/import-magpie/preview",r=>{
+    assert.equal(r.request().method(),"GET");
+    return r.fulfill({json:magpiePreview});
+  });
+  await page.route("**/api/import-magpie",async r=>{
+    posts.push([r.request().method(),r.request().postDataJSON()]);
+    await pending;
+    await r.fulfill({json:{imported:2,skipped:1,sourceDir:magpiePreview.sourceDir,names:["开发工作室","本地模型"]}});
+  });
+  await page.route("**/api/providers*",r=>r.fulfill({json:{
+    providers:posts.length?magpiePreview.items.filter(i=>i.status!=="duplicate").map(i=>({id:i.id,name:i.name,host:new URL(i.baseUrl).host,ready:true,key:{set:!!i.keyMasked,masked:i.keyMasked},models:Array.from({length:i.modelsCount},(_,n)=>({id:"m"+n,on:true})),agents:[]})):[],
+    plugins:[],presets:[],excluded:[],gateway:{running:true,url:"http://127.0.0.1:3455",calls:[]},
+  }}));
+  await page.locator("#ws-tools").click();
+  await page.locator("#nav [data-view=providers]").click();
+  await page.locator("#view-providers.pv-empty #addSheet").waitFor();
+  const entry=page.getByRole("button",{name:"从 Magpie 导入供应商"});
+  await entry.click();
+  const modal=page.getByRole("dialog",{name:"从 Magpie 导入供应商"});
+  const submit=modal.getByRole("button",{name:"一键导入（2 项）"});
+  await submit.waitFor();
+  assert.deepEqual(posts,[]);
+  for(const text of [magpiePreview.sourceDir,"sk-1…e72a","4 个模型","可导入","已存在将跳过","同名将另存"]) {
+    assert.ok((await modal.innerText()).includes(text),text);
+  }
+  assert.equal(await modal.locator(".mi-row").count(),3);
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await capture("import-"+width);
+  await submit.click();
+  await modal.getByText("正在导入供应商…").waitFor();
+  assert.deepEqual(posts,[["POST",{}]]);
+  unblock();
+  await modal.waitFor({state:"hidden"});
+  await page.locator("#providers .provider").filter({hasText:"开发工作室"}).waitFor();
+  await page.locator("#status").filter({hasText:"已从 Magpie 导入 2 个供应商，跳过 1 个重复项"}).waitFor();
+  assert.ok(await entry.isVisible());
+  assert.doesNotMatch(await page.locator("#providers").innerText(),/undefined/);
+  await capture("imported-"+width);
+});
+
+test("Magpie import retries preview failures and never writes missing or synced sources",async t=>{
+  const {page}=await setup(t,1360,"en");
+  let call=0;
+  const posts=[];
+  await page.route("**/api/import-magpie/preview",r=>{
+    if(++call===1) return r.fulfill({status:404});
+    if(call===2) return r.abort();
+    if(call===3) return r.fulfill({json:{found:false,items:[],importable:0}});
+    return r.fulfill({json:{...magpiePreview,importable:0,items:[magpiePreview.items[1]]}});
+  });
+  await page.route("**/api/import-magpie",r=>{posts.push(r.request().method());return r.abort();});
+  await page.evaluate(()=>show("providers"));
+  const entry=page.locator("#importMagpie");
+  await entry.click();
+  const modal=page.locator(".mi-dialog");
+  await modal.getByText(/does not support/).waitFor();
+  await modal.getByRole("button",{name:"Try again"}).click();
+  await modal.getByText(/Could not read/).waitFor();
+  await modal.getByRole("button",{name:"Try again"}).click();
+  await modal.getByText(/No local Magpie/).waitFor();
+  await page.keyboard.press("Escape");
+  await modal.waitFor({state:"detached"});
+  await entry.click();
+  await modal.getByText(/already synced/).waitFor();
+  assert.equal(await modal.locator(".ws-primary").isVisible(),false);
+  assert.deepEqual(posts,[]);
+});
+
+test("Magpie import rechecks an interrupted write and retries only the list after success",async t=>{
+  const {page}=await setup(t);
+  let posts=0,previews=0,reads=0;
+  await page.route("**/api/import-magpie/preview",r=>{
+    previews++;
+    return r.fulfill({json:magpiePreview});
+  });
+  await page.route("**/api/import-magpie",r=>{
+    if(++posts===1) return r.abort();
+    return r.fulfill({json:{imported:2,skipped:1,names:["开发工作室","本地模型"]}});
+  });
+  await page.evaluate(()=>show("providers"));
+  await page.locator("#view-providers.pv-empty #addSheet").waitFor();
+  await page.locator("#importMagpie").click();
+  const dialog=page.locator(".mi-dialog"),again=dialog.getByRole("button",{name:"重试"});
+  await dialog.getByText(/一键导入/).click();
+  await dialog.getByText(/重新预览/).waitFor();
+  await again.click();
+  await dialog.getByText(/一键导入/).waitFor();
+  assert.equal(previews,2);
+  assert.equal(posts,1);
+  await page.route("**/api/providers",r=>++reads===1?r.abort():r.fulfill({json:{providers:[{id:"demo",name:"开发工作室",host:"api.example.com",key:{set:false},agents:[],models:[]}],presets:[],plugins:[],excluded:[]}}));
+  await dialog.getByText(/一键导入/).click();
+  await dialog.getByText(/导入已完成/).waitFor();
+  await again.click();
+  await page.locator("#providers .provider").filter({hasText:"开发工作室"}).waitFor();
+  assert.equal(posts,2);
+  assert.equal(reads,2);
 });

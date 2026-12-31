@@ -2,16 +2,23 @@
 // can still refresh if a WebView does not support the canvas renderer.
 (() => {
   if (mode !== "window") return;
-  const sync = $("#sync");
   const page = $("#view-agents");
   const scene = el("div", "lb-scene");
-  const orb = el("span", "lb-orb");
-  for (const leaf of [scene, orb]) leaf.setAttribute("aria-hidden", "true");
-  sync.prepend(orb);
-  let renderer, loading, scanning = false, paused = true, visible = false;
+  scene.setAttribute("aria-hidden", "true");
+  let renderer, loading, checking = false, paused = true, visible = false;
   const check = el("button", "text action lb-check");
   check.type = "button";
-  check.onclick = () => sync.click();
+  check.onclick = async () => {
+    if (checking) return;
+    checking = true;
+    update();
+    try {
+      state = await api("agents/rescan", {});
+      renderAgents();
+      await Promise.all([loadInstalls(), loadCLIs()]);
+    } catch (e) { statusErr(e); }
+    finally { checking = false; update(); }
+  };
 
   function icon(path) {
     const glyph = svg(path, 15, 1.5);
@@ -20,15 +27,12 @@
   }
 
   function update() {
-    const busy = sync.classList.contains("spin");
-    sync.setAttribute("aria-busy", String(busy));
-    check.setAttribute("aria-busy", String(busy));
-    if (check.lastChild) check.lastChild.textContent = busy ? t("Checking…") : t("Check again");
+    check.setAttribute("aria-busy", String(checking));
+    if (check.lastChild) check.lastChild.textContent = checking ? t("Checking…") : t("Check again");
     const show = !page.hidden && scene.isConnected && !document.hidden;
     const stop = calm() || document.body.dataset.wsMotion === "minimal";
-    const working = busy && !document.querySelector(".ws-page:not([hidden])") && !document.hidden && !stop;
     if (!renderer) {
-      if ((show || working) && !loading) {
+      if (show && !loading) {
         loading = import("./vendor/leibox/scenes.js").then((module) => {
           renderer = module;
           update();
@@ -36,12 +40,7 @@
       }
       return;
     }
-    if (scanning !== working) {
-      scanning = working;
-      if (working) renderer.searching(orb, getComputedStyle(sync).getPropertyValue("--accent").trim());
-      else renderer.destroy(orb);
-    }
-    const still = stop || !(working || scene.matches(":hover") || document.activeElement === check);
+    const still = stop || !(checking || scene.matches(":hover") || document.activeElement === check);
     if (show && (!visible || still !== paused)) renderer.bots(scene, still);
     else if (visible && !show) renderer.destroy(scene);
     visible = show;
@@ -66,12 +65,11 @@
     gateway: "M6 4H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h3m4-8h3a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3M5 8h6M9 6l2 2-2 2",
     plugins: "M5.5 1.8v3m5-3v3M3 5h10M4 5v2.5a4 4 0 0 0 8 0V5m-4 7v2",
   };
-  for (const b of document.querySelectorAll("#modelTools button")) b.prepend(icon(paths[b.dataset.taskPage]));
+  for (const b of document.querySelectorAll("#modelTools button[data-task-page]")) b.prepend(icon(paths[b.dataset.taskPage]));
 
   const observer = new MutationObserver(update);
   observer.observe($("#agents"), { childList: true });
   observer.observe(document.body, { attributeFilter: ["data-ws-motion"] });
-  observer.observe(sync, { attributeFilter: ["class"] });
   observer.observe(page, { attributeFilter: ["hidden"] });
   observer.observe(document.documentElement, { attributeFilter: ["data-motion"] });
   for (const event of ["pointerenter", "pointerleave"]) scene.addEventListener(event, update);

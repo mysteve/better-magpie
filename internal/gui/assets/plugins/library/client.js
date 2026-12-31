@@ -1193,7 +1193,7 @@ magpie.plugin("library", (ctx) => {
   // the glance left out, so the others aren't drawn again for it.
   async function load(quiet) {
     let glanced = false;
-    readFollow();
+    if (quiet !== "poll") readFollow();
     if (!lib) {
       renderLoading();
       const at = taken;
@@ -1209,6 +1209,7 @@ magpie.plugin("library", (ctx) => {
     try {
       const at = taken;
       const v = await api("library");
+      if (quiet === "poll" && !canReadLibrary()) return;
       // a change answered meanwhile, with the library as it is after it;
       // one answered with a part of it, newer than this read in that part
       if (taken !== at) {
@@ -1218,7 +1219,7 @@ magpie.plugin("library", (ctx) => {
       const was = lib && seen(lib);
       take(v);
       if (glanced && tab !== "skills") return;
-      if ((quiet === true || glanced) && seen(lib) === was) return;
+      if ((quiet === true || quiet === "poll" || glanced) && seen(lib) === was) return;
       // opening the page (its nav clicked, while on it too) draws it again
       // only for a change, or for RTK's tab, which is asked again: a page
       // drawn over again replaced the row under the reader's pointer (#3099)
@@ -1227,7 +1228,7 @@ magpie.plugin("library", (ctx) => {
       ompView = null;
       render();
     } catch (e) {
-      status(e.message, "err");
+      if (quiet !== "poll") status(e.message, "err");
     }
   }
   // the library as the page shows it: what a change did is said once, not shown
@@ -15694,6 +15695,9 @@ magpie.plugin("library", (ctx) => {
   // in another window or through the CLI meanwhile. Not over an open dialog,
   // unsaved text, or a lookup under way.
   // What changed there changes what the market calls added, too: take asks it again.
+  function canReadLibrary() {
+    return lib && canPoll("library") && !modal && !dirty() && !memDirty() && !probing;
+  }
   async function quietLoad() {
     if (page.hidden || modal || dirty() || memDirty() || probing) return;
     // what agents saved meanwhile
@@ -15773,8 +15777,6 @@ magpie.plugin("library", (ctx) => {
       // leaving the page with the shared text not saved asks first
       window.addEventListener("beforeunload", (e) => { if (lib && (dirty() || memDirty())) e.preventDefault(); });
       page.addEventListener("scroll", () => page.querySelector(".lib-head")?.classList.toggle("stuck", page.scrollTop > 0), { passive: true });
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) quietLoad(); });
-      window.addEventListener("focus", quietLoad);
       setInterval(() => retryFailed(false, FAIL_POLL), FAIL_POLL);
     },
     open: () => {
@@ -15796,6 +15798,7 @@ magpie.plugin("library", (ctx) => {
         if (lib && !page.hidden && tab === id && askedTab === id) openLibMarket(id);
       });
     },
+    poll: () => canReadLibrary() && load("poll"),
     relang: () => load(),
     // one of the market's servers up close, from another page (Settings ›
     // Images' Magpie Image, #2091, Magpie Image Recognition, and Settings ›
