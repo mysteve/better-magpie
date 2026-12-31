@@ -244,6 +244,8 @@ test("Delivery summary, safe links, history, 404 and retry",async t=>{
   await page.locator(".ws-activity[data-state=busy] canvas").waitFor();
   release();
   await page.locator(".ws-activity[data-state=done]").filter({hasText:"已更新 2 / 3"}).waitFor();
+  await page.locator(".ws-activity[data-state=idle]").waitFor({state:"attached"});
+  assert.equal(await page.locator(".ws-activity").isVisible(),false);
   await root.locator(".ws-shipment[open]").waitFor();
   await root.getByRole("radio",{name:"全部",exact:true}).click();
   await root.locator(".ws-done summary").first().click();
@@ -362,4 +364,76 @@ for(const width of [1360,480]) for(const dirty of [true,false]) test("Fixed work
   assert.equal(await page.locator("#navPagesRow").isVisible(),false);
   await page.evaluate(()=>settingsLoad);
   await check(true,undefined);
+});
+
+test("Silent refresh tracks visibility, focus and the active page without replacing unchanged rows",async t=>{
+  const {page,state,capture}=await setup(t);
+  const focus=()=>page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  const settled=()=>page.waitForFunction(()=>!polling.size);
+  await page.locator(".ws-theme").waitFor();
+  assert.equal(await page.locator("#sync:visible,.ws-activity:visible").count(),0);
+  await capture("idle-top");
+  const first=await page.locator(".ws-plan").elementHandle();
+  const button=page.locator("#sideToggle");
+  await button.focus();
+  const read=page.waitForResponse("**/api/workspace");
+  await focus();
+  await read;
+  await settled();
+  assert.ok(await first.evaluate(el=>el.isConnected));
+  state.tasks[0].title="工作台可见后同步";
+  await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await page.locator(".ws-plan").getByText(state.tasks[0].title).waitFor();
+  assert.ok(await button.evaluate(el=>el===document.activeElement));
+  state.tasks[0].title="工作台定时同步";
+  await page.locator(".ws-plan").getByText(state.tasks[0].title).waitFor({timeout:9500});
+  await page.locator("#ws-tools").click();
+  await page.locator("#nav [data-view=agents]").click();
+  await page.locator("#agents .agent").first().waitFor();
+  let name="本机编程助手",count=0;
+  await page.route("**/api/state",r=>{
+    count++;
+    return r.fulfill({json:{agents:[{id:"codex",name,fields:[]}],profiles:[],settings:{lang:"zh",theme:"light"}}});
+  });
+  await button.focus();
+  await focus();
+  await page.locator("#agents .agent").getByText(name).waitFor();
+  const row=await page.locator("#agents .agent").first().elementHandle();
+  await focus();
+  await settled();
+  assert.ok(await row.evaluate(el=>el.isConnected));
+  const before=count;
+  await page.evaluate(()=>document.dispatchEvent(new Event("dragstart",{bubbles:true})));
+  await focus();
+  await page.evaluate(()=>document.dispatchEvent(new Event("dragend",{bubbles:true})));
+  assert.equal(count,before);
+  name="编程助手定时同步";
+  await page.locator("#agents .agent").getByText(name).waitFor({timeout:18000});
+  assert.ok(await button.evaluate(el=>el===document.activeElement));
+  await page.locator("#nav [data-view=providers]").click();
+  const search=page.locator("#addSheet input:visible").first();
+  await search.fill("Test");
+  let reads=0;
+  await page.route("**/api/providers",r=>{
+    reads++;
+    return r.fulfill({json:{providers:[{id:"custom",name:"同步的供应商",models:[],agents:[],key:{set:false}}],presets:[],plugins:[],excluded:[]}});
+  });
+  await focus();
+  await settled();
+  assert.equal(reads,0);
+  assert.ok(await search.evaluate(el=>el===document.activeElement && el.value==="Test"));
+  await button.focus();
+  await focus();
+  await page.locator("#providers").getByText("同步的供应商").first().waitFor();
+  for(const [key,selector,api] of [["library",".lib-body","**/api/library"],["usage",".subscription-card","**/api/usage?*"]]) {
+    await page.locator("#nav button[data-view="+key+"]").click();
+    await page.locator("#view-"+key+" "+selector).first().waitFor();
+    await button.focus();
+    const response=page.waitForResponse(api);
+    await focus();
+    await response;
+    await settled();
+    assert.ok(await button.evaluate(el=>el===document.activeElement));
+  }
+  assert.equal(await page.locator("#sync:visible,.ws-activity:visible").count(),0);
 });

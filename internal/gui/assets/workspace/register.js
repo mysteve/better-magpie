@@ -12,7 +12,7 @@
   ];
   const words = Object.fromEntries(entries.map(([,en,zh]) => [en,zh]));
   Object.assign(words, {"AI utilities":"AI 工具", "Work preferences":"工作管理设置", "Work area":"工作空间",
-    "Refresh workspace":"刷新工作数据", "Search workspace":"搜索工作空间", "Configure":"配置"});
+    "Search workspace":"搜索工作空间", "Configure":"配置"});
   for (const lang of ["zh","zh-TW"]) {
     magpie.strings({[lang]:Object.fromEntries(Object.entries(words).filter(([en]) => !I18N[lang]?.[en]))});
   }
@@ -98,6 +98,7 @@
           const ui = await load();
           if (!main.hidden) await ui.open(main,key,target);
         },
+        poll() { return load().then(ui => ui.poll(key)); },
         leave() { load().then(ui => ui.leave(key)); },
       });
     }

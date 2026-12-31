@@ -149,7 +149,7 @@ function display(state,text,retry) {
     activity.append(b);
   }
   refreshScenes();
-  if(state==="done") reset=setTimeout(()=>display("idle",tr("就绪","Ready")),2300);
+  if(state==="done") reset=setTimeout(()=>display("idle",""),1900);
 }
 export async function feedback(label,job) {
   const token=++serial;
@@ -199,8 +199,8 @@ export function install(nav) {
   };
   activity.className="ws-activity";
   activity.setAttribute("role","status");
-  document.getElementById("sync").before(activity,button);
-  display("idle",tr("就绪","Ready"));
+  document.getElementById("find").before(activity,button);
+  display("idle","");
   const watch=new MutationObserver(refreshScenes);
   watch.observe(document.body,{attributeFilter:["data-ws-motion"]});
   watch.observe(document.documentElement,{attributeFilter:["data-motion"]});

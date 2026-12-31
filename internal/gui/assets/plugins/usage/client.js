@@ -155,6 +155,7 @@ magpie.plugin("usage", (ctx) => {
       if (again && usageTab === "usage") quotasOpened();
       return (again && usageDrawn() ? refreshUsage() : loadUsage()).catch((e) => status(e.message, "err"));
     },
+    poll() { if (usageDrawn() && !usageFlight) return refreshUsage(false, true); },
     reload() { return refreshUsage(true); },
     costs() { renderCosts(); },
     tab() { return usageTab; },

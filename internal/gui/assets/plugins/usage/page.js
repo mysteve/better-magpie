@@ -6949,8 +6949,8 @@ function sessionDetail(s) {
 // vendors' answers being cached behind them, and the sessions each 15 s) —
 // redrawn only on a change. The button beside it reads them now. The longer
 // ones are for a page left open all day (114514 on Discord).
-const USAGE_EVERY = [[0, "Off"], [5, "5 s"], [10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [1800, "30 min"]];
-let usageEvery = 5; // seconds; 0 is off
+const USAGE_EVERY = [[0, "Off"], [5, "5 s"], [10, "10 s"], [15, "{n} s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [1800, "30 min"]];
+let usageEvery = 15; // seconds; 0 is off
 try {
   const v = localStorage.getItem("magpie.usageEvery");
   if (USAGE_EVERY.some(([n]) => String(n) === v)) usageEvery = Number(v);
@@ -6960,13 +6960,13 @@ let usageLast = 0, usageReadAt = 0, sessionsAt = 0, quotasAsked = 0;
 function renderUsageEvery() {
   const cur = USAGE_EVERY.find(([n]) => n === usageEvery);
   const b = $("#usageEvery");
-  b.replaceChildren(el("span", "", t(cur[1])), svg(CHEV, 11, 1.6));
+  b.replaceChildren(el("span", "", t(cur[1], { n: cur[0] })), svg(CHEV, 11, 1.6));
   b.classList.toggle("live", usageEvery > 0); // a phone's dot: it reads again by itself
   b.title = t("Refresh every");
   b.onclick = (e) => {
     e.stopPropagation();
     if (b.classList.contains("open")) return closeProtoMenu();
-    openProtoMenu(b, USAGE_EVERY.map(([n, name]) => ({ v: String(n), name: t(name), note: "" })), String(usageEvery), (v) => {
+    openProtoMenu(b, USAGE_EVERY.map(([n, name]) => ({ v: String(n), name: t(name, { n }), note: "" })), String(usageEvery), (v) => {
       usageEvery = Number(v);
       try { localStorage.setItem("magpie.usageEvery", v); } catch {}
       usageLast = performance.now();
@@ -7001,7 +7001,7 @@ function usageDrawn() {
   if (usageTab === "context") return true; // loadContext keeps what it drew when nothing changed
   return !!usage && !$("#view-usage").classList.contains("loading");
 }
-function refreshUsage(now = false) {
+function refreshUsage(now = false, quiet = false) {
   usageLast = performance.now();
   if (usageFlight) {
     usageQueued = true;
@@ -7031,6 +7031,7 @@ function refreshUsage(now = false) {
         if (usage) {
           const p = period, v = usageVia, k = usageKey(), read = ++usageRead;
           const u = await readOnce("usage?period=" + encodeURIComponent(p) + usageViaQ() + usageZoneQ());
+          if (quiet && !canPoll("usage")) return;
           if (read === usageRead && view === "usage" && usageTab === "usage" && p === period && v === usageVia) {
             usageFor = k;
             if (JSON.stringify(u) !== JSON.stringify(usage)) { usage = u; renderUsage(); }
@@ -7041,6 +7042,7 @@ function refreshUsage(now = false) {
         }
         await q;
       }
+      if (quiet) return;
       usageReadAt = Date.now();
       renderUsageEvery();
     } catch {}
@@ -7055,7 +7057,7 @@ function refreshUsage(now = false) {
     return refreshUsage(want);
   });
   usageFlight = flight;
-  usageReading(flight, $("#usageReload"));
+  if (!quiet) usageReading(flight, $("#usageReload"));
   return flight;
 }
 renderUsageEvery();
@@ -7067,8 +7069,8 @@ function usageTicks() {
   if ($("#view-usage").hidden || document.hidden) { clearInterval(usageSecond); usageSecond = 0; return; }
   usageSecond ||= setInterval(() => {
     if ($("#view-usage").hidden || document.hidden) return usageTicks();
-    if (!usageEvery || view !== "usage" || document.querySelector(".pop:not([hidden])")) return;
-    if (performance.now() - usageLast >= usageEvery * 1000) refreshUsage();
+    if (!usageEvery || !canPoll("usage")) return;
+    if (performance.now() - usageLast >= usageEvery * 1000) pollPage("usage");
   }, 1000);
 }
 new MutationObserver(usageTicks).observe($("#view-usage"), { attributes: true, attributeFilter: ["hidden"] });

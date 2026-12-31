@@ -16662,7 +16662,6 @@ function setPanelTab(tab) {
   // the card under the tab picked glides to it, as on every other pill
   slide(tabs, "ptabs");
   panelAge();
-  syncTitle();
   window.panelRoutingShown?.();
   // the tab remembered is drawn as the page loads, before what the tab is drawn with,
   // further down, is set: a microtask later, when all of it is
@@ -21440,7 +21439,6 @@ async function show(v, target) {
   // over 15 s old, or a plugin was added or removed since (agentsStale): the
   // same read the window's focus makes, never a rescan
   if (toAgents && load.done && performance.now() - (load.at || 0) > 15e3) loadBack();
-  syncTitle();
   syncURL();
   if (motion) window.leiNavigate?.($("#view-" + v), motion);
   return true;
@@ -21714,79 +21712,6 @@ function findHere() {
   q.select();
 }
 
-// The header's refresh reads again what the page shown draws (#844)
-function refreshKind() {
-  if (mode === "window" && document.querySelector("#nav .ws-link.on")) return "workspace";
-  if (mode === "panel") return { agents: "agents", usage: "allowances", stats: "requests" }[panelTab] || "models";
-  return { agents: "agents", usage: "usage" }[view] || "models";
-}
-// syncTitle: the refresh's tooltip says what it reads on the page shown.
-// Called from setPanelTab as the page loads, before this part of it has run.
-function syncTitle() {
-  const b = $("#sync");
-  if (!b) return;
-  b.dataset.enTitle = {
-    workspace: "Refresh workspace",
-    agents: "Look for agents on this computer again: one just installed or removed, or its settings changed",
-    usage: "Read the usage again now",
-    allowances: "Read the allowances again now",
-    requests: "Read the requests again now",
-    models: "Refresh model lists (models.dev and every vendor)",
-  }[refreshKind()];
-  b.title = t(b.dataset.enTitle);
-  b.setAttribute("aria-label", b.title);
-}
-async function refreshPage(kind) {
-  switch (kind) {
-    case "workspace":
-      return window.workspaceAction("reload");
-    case "agents":
-      state = await api("agents/rescan", {});
-      renderAgents();
-      await Promise.all([loadInstalls(), loadCLIs()]);
-      return t("Agents looked for again");
-    case "usage":
-      await magpie.call("usage", "reload");
-      return t("Usage refreshed");
-    case "allowances":
-      await quotasAll();
-      return t("Allowances refreshed");
-    case "requests":
-      await loadPanelUse();
-      return t("Usage refreshed");
-  }
-  state = await api("sync", {});
-  renderAgents();
-  // a provider of several keys is read when each of them is (#9997)
-  const missed = [...state.unread || [], ...(state.partly || []).map((p) => `${p.name} (${t("{n} of {m} keys", { n: p.unread, m: p.keys })})`)];
-  if (providers) await loadProviders();
-  // a list not read stays the one it was (#7026)
-  if (missed.length) return [t("Model lists refreshed, {n} not read: {names}", { n: missed.length, names: missed.join(t(", ")) }), "warn", 9000];
-  return t("Model lists refreshed");
-}
-syncTitle();
-
-$("#sync").onclick = async () => {
-  const b = $("#sync");
-  if (b.classList.contains("spin")) return;
-  b.classList.add("spin");
-  const kind = refreshKind();
-  try {
-    const done = await refreshPage(kind);
-    Array.isArray(done) ? status(...done) : status(done, "ok");
-  } catch (e) {
-    status(kind === "models" ? t("Sync failed: {e}", { e: e.message }) : e.message, "err");
-  } finally {
-    b.blur();
-    // stop at the end of a turn, on the compositor's clock (#16)
-    const spins = b.querySelector("svg").getAnimations({ subtree: true });
-    const stop = () => b.classList.remove("spin");
-    if (spins.length && spins.every((a) => a.effect?.updateTiming)) {
-      for (const a of spins) a.effect.updateTiming({ iterations: (a.effect.getComputedTiming().currentIteration || 0) + 1 });
-      Promise.all(spins.map((a) => a.finished)).then(stop, stop);
-    } else stop();
-  }
-};
 $("#open").onclick = () => api("window/main", {});
 $("#openMain").onclick = () => api("window/main", {});
 // the app says which edge of the placed panel is nearest the tray
@@ -22500,24 +22425,66 @@ function loadBack() {
 // and one gone from view, hidden or closed (which hides it first), says
 // so: what its Sessions and Usage pages keep goes 30 s later unless a page
 // asks again (pageAwayFor)
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { playViews(); loadBack(); refreshLanes(); } else fetch("api/page-away", { method: "POST", keepalive: true }).catch(() => {}); });
-// an agent's config can be rewritten, or the agent run round magpie, while the
-// window is up: ask what drifted now and then, and redraw only on a change —
-// never under an open menu, and only on Agents, the one page that shows it
-// (each read builds every agent and reads their configs, ~17 ms of CPU;
-// Agents opened again reads the agents anew, drift with them, past 15 s)
-setInterval(async () => {
-  if (document.hidden || !state?.agents || document.querySelector(".pop:not([hidden])")) return;
+// A background read may finish after the user opened an editor or changed pages.
+let pointerBusy = false;
+for (const event of ["pointerdown", "dragstart", "pointerup", "pointercancel", "dragend", "drop", "blur"]) {
+  window.addEventListener(event, () => { pointerBusy = event === "pointerdown" || event === "dragstart"; }, event !== "blur");
+}
+function canPoll(page) {
+  if (document.hidden || page !== view || pointerBusy || !$("#modal").hidden ||
+      document.querySelector("dialog[open], .pop:not([hidden]), .dragging, .ws-options") ||
+      document.activeElement?.matches("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return false;
+  if (page === "providers") return providers && !providers.last && editing === null && (!adding || !providers.providers.length) &&
+    !importing && !importingApps && !pvSel && !providerArranging && !accountArranging && !accountSaving;
+  if (page === "agents") return load.done && !agentArranging && !pick && !$(".lb-check[aria-busy=true]");
+  return true;
+}
+
+const polling = new Set();
+async function pollPage(page) {
+  if (polling.has(page) || !canPoll(page)) return;
+  polling.add(page);
+  try {
+    if (page === "agents") {
+      const was = state, since = prefsWrites, revision = agentsVisibilityRevision;
+      const next = await api("state");
+      if (!canPoll(page) || state !== was || !prefsSettled(since) || revision !== agentsVisibilityRevision || !Array.isArray(next?.agents)) return;
+      load.at = performance.now();
+      if (sameRead(was.agents, next.agents) && sameRead(was.profiles, next.profiles) && sameRead(was.settings, next.settings) && sameRead(was.catalog, next.catalog)) return;
+      state = next;
+      applyPrefs(state.settings, state.fx);
+      renderAgents();
+    } else if (page === "providers") {
+      const was = providers, next = await api("providers");
+      if (!canPoll(page) || was !== providers || !Array.isArray(next?.providers) || next.fileError) return;
+      if (!sameRead(was.gateway, next.gateway)) {
+        renderSideGw(next.gateway);
+        was.gateway = next.gateway;
+      }
+      if (sameRead(was, next)) return;
+      if (!was.providers.length && next.providers.length) adding = false;
+      providers = next;
+      renderProviders(true);
+      providersWhileFetching();
+    } else await magpie.call(page, "poll");
+  } catch { /* Keep the last successful read and try again on the next tick. */ }
+  finally { polling.delete(page); }
+}
+
+function resumePage() {
+  if (mode === "window" && (document.querySelector("#nav .ws-link.on") || ["agents", "providers", "usage", "library"].includes(view))) return pollPage(view);
+  return loadBack();
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { playViews(); resumePage(); refreshLanes(); }
+  else fetch("api/page-away", { method: "POST", keepalive: true }).catch(() => {});
+});
+// Usage has its own configurable clock. Library and the agent and provider
+// lists share a clock, and never rescan the machine or contact vendors here.
+if (mode === "window") setInterval(() => {
+  if (!canPoll(view)) return;
   readLoads(true);
-  if (view !== "agents") return;
-  let drift;
-  try { drift = await api("drift"); } catch { return; }
-  let changed = false;
-  for (const a of state.agents) {
-    const d = drift[a.id] || undefined;
-    if (JSON.stringify(d) !== JSON.stringify(a.drift)) { a.drift = d; changed = true; }
-  }
-  if (changed) renderAgents();
+  if (["agents", "providers", "library"].includes(view)) pollPage(view);
 }, 15000);
 // the Usage head says when its sum is empty, which leaves the refresh at
 // the content's edge: a class for app.css, as Safari before 15.4 has no
@@ -22551,7 +22518,7 @@ setInterval(async () => {
   ro.observe($("#usageCost"));
   new MutationObserver(later).observe(head, { childList: true, subtree: true, characterData: true });
 }
-window.addEventListener("focus", () => loadBack());
+window.addEventListener("focus", resumePage);
 setInterval(renderUpdateBadge, 15 * 60 * 1000); // a window left open still hears of a new version
 // a browser's page on screen hears of it within a minute (servedAnew)
 if (web) setInterval(() => { if (!document.hidden) renderUpdateBadge(); }, 60e3);

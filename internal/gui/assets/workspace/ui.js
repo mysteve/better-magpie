@@ -34,20 +34,25 @@ function context(state) {
 async function reload(force=false) {
   const token=++serial, snapshot=await api("workspace");
   if (token!==serial) return;
-  if (!force && (drag || stack.length || current?.main.querySelector(".wr-projects[open]") || document.querySelector(".ws-options") || document.activeElement?.matches(".ws-main :is(select,input,textarea)") || snapshot===data?.state && day===dateKey())) return;
+  if (!force && (!ready() || sameRead(snapshot,data?.state) && day===dateKey())) return;
   const previous=data;
   data=context(snapshot);
   day=dateKey();
   if (current && !current.main.hidden) await paint(previous);
 }
+function ready() {
+  return current && !current.main.hidden && !drag && !syncing && !stack.length &&
+    !current.main.querySelector(".wr-editor,.wr-projects[open]") && canPoll(current.key);
+}
+export async function poll(key) {
+  if (current?.key===key && data && ready()) await reload();
+}
 function updateLater() {
   clearTimeout(timer);
   if(!current) return;
   timer=setTimeout(async ()=>{
-    try {
-      if (current && !document.hidden && !stack.length && !drag && !current.main.querySelector(".wr-editor,textarea:focus")) await reload();
-    } catch(err) {notify(err.message,"err");}
-    finally {updateLater();}
+    if(current) await pollPage(current.key);
+    updateLater();
   },6000);
 }
 function getFilter(key) {
@@ -129,12 +134,6 @@ export function leave(key) {
   }
 }
 export async function invoke(action) {
-  if (action==="reload") {
-    return feedback(tr("刷新中","Refreshing"),async()=>{
-      await reload(true);
-      return tr("工作数据已刷新","Workspace refreshed");
-    });
-  }
   if(!data || !current) await reload(true);
   await run(action);
 }
