@@ -134,7 +134,7 @@ func (cmd *Command) normalize() error {
 	if cmd.Op != "verify" && (cmd.Verdict != "" || cmd.Check != "" || cmd.Evidence != "" || cmd.AttachmentID != "") {
 		return errors.New("workspace: only verification accepts a check result or evidence")
 	}
-	for _, ptr := range []*string{&cmd.ProjectID, &cmd.Project, &cmd.Directory, &cmd.Group, &cmd.TaskID, &cmd.Title, &cmd.ParentID, &cmd.Feature, &cmd.Assistant, &cmd.SessionID, &cmd.EventID, &cmd.Check, &cmd.Repo, &cmd.Branch, &cmd.MR, &cmd.Commit, &cmd.Version, &cmd.Environment} {
+	for _, ptr := range []*string{&cmd.ProjectID, &cmd.Project, &cmd.Directory, &cmd.Group, &cmd.TaskID, &cmd.Title, &cmd.ParentID, &cmd.Feature, &cmd.Assistant, &cmd.SessionID, &cmd.EventID, &cmd.Check, &cmd.Repo, &cmd.Branch, &cmd.MRURL, &cmd.PipelineURL, &cmd.PipelineError, &cmd.MR, &cmd.Commit, &cmd.Version, &cmd.Environment} {
 		*ptr = strings.TrimSpace(*ptr)
 		if len(*ptr) > 2048 || strings.ContainsAny(*ptr, "\r\n\x00") {
 			return errors.New("workspace: invalid identifier or label")
@@ -156,10 +156,10 @@ func (cmd *Command) normalize() error {
 	if cmd.AttachmentID != "" && (!attachmentName.MatchString(cmd.AttachmentID) || strings.Contains(cmd.AttachmentID, "..")) {
 		return errors.New("workspace: invalid attachment identifier")
 	}
-	if len(cmd.Checks) > 100 || len(cmd.Aliases) > 100 || len(cmd.Tags) > 100 {
+	if len(cmd.Environments) > 100 || len(cmd.Checks) > 100 || len(cmd.Aliases) > 100 || len(cmd.Tags) > 100 {
 		return errors.New("workspace: too many entries")
 	}
-	for _, list := range [][]string{cmd.Checks, cmd.Aliases, cmd.Tags} {
+	for _, list := range [][]string{cmd.Environments, cmd.Checks, cmd.Aliases, cmd.Tags} {
 		for i := range list {
 			list[i] = strings.TrimSpace(list[i])
 			if list[i] == "" || len(list[i]) > 1024 {
@@ -177,13 +177,39 @@ func (cmd *Command) normalize() error {
 	if strings.ContainsAny(cmd.Repo, "?#@") {
 		return errors.New("workspace: provide repository names without credentials or query parameters")
 	}
-	if strings.Contains(cmd.MR, ":") {
-		u, err := url.Parse(cmd.MR)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
-			return errors.New("workspace: invalid merge request link")
+	switch cmd.DeliveryTemplate {
+	case "", "personal", "team", "multi-env", "local", "none":
+	default:
+		return errors.New("workspace: invalid delivery template")
+	}
+	switch cmd.PipelineStatus {
+	case "", "running", "passed", "failed", "unknown":
+	default:
+		return errors.New("workspace: invalid pipeline status")
+	}
+	switch cmd.SyncSource {
+	case "", "local-git", "github", "gitlab", "manual", "mcp":
+	default:
+		return errors.New("workspace: invalid sync source")
+	}
+	if cmd.AheadCount < 0 {
+		return errors.New("workspace: invalid ahead count")
+	}
+	if cmd.SyncedAt != "" {
+		if _, err := time.Parse(time.RFC3339Nano, cmd.SyncedAt); err != nil {
+			return errors.New("workspace: syncedAt must use RFC3339")
 		}
-		u.RawQuery, u.Fragment = "", ""
-		cmd.MR = u.String()
+	}
+	for _, link := range []*string{&cmd.MR, &cmd.MRURL, &cmd.PipelineURL} {
+		if *link == "" || link == &cmd.MR && !strings.Contains(*link, ":") {
+			continue
+		}
+		u, err := url.Parse(*link)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+			return errors.New("workspace: invalid delivery link")
+		}
+		u.RawQuery, u.Fragment, u.ForceQuery = "", "", false
+		*link = u.String()
 	}
 	return nil
 }
@@ -195,7 +221,7 @@ func (c Command) patch(field string, old *string, newValue string) {
 }
 
 func (s State) validateAgent(c Command, p *Project, creating bool) error {
-	if c.Settings != nil || c.Permissions != nil || c.Archived != nil || c.Pinned != nil || c.Favorite != nil ||
+	if c.DeliveryTemplate != "" || c.Environments != nil || c.SyncedAt != "" || c.SyncSource != "" || c.Settings != nil || c.Permissions != nil || c.Archived != nil || c.Pinned != nil || c.Favorite != nil ||
 		c.Paused != nil || c.PlanDate != "" || c.DueDate != "" || len(c.Order) > 0 || len(c.Clear) > 0 || c.Stage == "cancelled" ||
 		c.Group != "" || len(c.Aliases) > 0 || len(c.Tags) > 0 {
 		return errDenied

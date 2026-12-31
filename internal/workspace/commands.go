@@ -133,6 +133,9 @@ func (s *State) apply(c Command, agent bool) (Result, error) {
 		result.Stage = main.Stage
 		return result, nil
 	case "delivery":
+		if agent || c.SyncSource == "" && len(c.Clear) == 0 {
+			c.SyncSource = c.source(agent)
+		}
 		if err := s.deliver(main, c); err != nil {
 			return Result{}, err
 		}
@@ -278,8 +281,36 @@ func (s *State) deliver(t *Task, c Command) error {
 	if c.Repo == "" {
 		return errors.New("workspace: specify the repository")
 	}
+	before := s.latest(t.ID, c.Repo, c.Environment)
+	// Clear is an explicit UI patch. Ordinary milestones are independent
+	// snapshots so a new commit never inherits a previous pipeline.
+	if len(c.Clear) > 0 && before != nil {
+		if c.DeliveryStatus == "" {
+			c.DeliveryStatus = before.Status
+		}
+		for _, field := range []struct {
+			name  string
+			value *string
+			prior string
+		}{
+			{"branch", &c.Branch, before.Branch}, {"commit", &c.Commit, before.Commit}, {"mr", &c.MR, before.MR},
+			{"mrUrl", &c.MRURL, before.MRURL}, {"pipelineUrl", &c.PipelineURL, before.PipelineURL},
+			{"pipelineStatus", &c.PipelineStatus, before.PipelineStatus}, {"pipelineError", &c.PipelineError, before.PipelineError},
+			{"syncSource", &c.SyncSource, before.SyncSource}, {"syncedAt", &c.SyncedAt, before.SyncedAt}, {"version", &c.Version, before.Version}, {"summary", &c.Summary, before.Summary},
+		} {
+			if *field.value == "" && !slices.Contains(c.Clear, field.name) {
+				*field.value = field.prior
+			}
+		}
+		if !slices.Contains(c.Clear, "dirty") {
+			c.Dirty = c.Dirty || before.Dirty
+		}
+		if c.AheadCount == 0 && !slices.Contains(c.Clear, "aheadCount") {
+			c.AheadCount = before.AheadCount
+		}
+	}
 	switch c.DeliveryStatus {
-	case "unknown", "uncommitted", "unpushed", "pushed", "pending", "merged", "deployed", "failed":
+	case "unknown", "committed", "uncommitted", "unpushed", "pushed", "pending", "merged", "deployed", "failed":
 	default:
 		return errors.New("workspace: invalid delivery status")
 	}
@@ -287,8 +318,9 @@ func (s *State) deliver(t *Task, c Command) error {
 		return errors.New("workspace: include deployment environment and version or commit")
 	}
 	d := Delivery{ID: uuid.NewString(), ProjectID: t.ProjectID, TaskID: t.ID, At: c.At, Repo: c.Repo, Branch: c.Branch,
-		Commit: c.Commit, MR: c.MR, Status: c.DeliveryStatus, Environment: c.Environment, Version: c.Version, Summary: c.Summary}
-	if before := s.latest(t.ID, c.Repo, c.Environment); before != nil {
+		Commit: c.Commit, MR: c.MR, MRURL: c.MRURL, PipelineURL: c.PipelineURL, PipelineStatus: c.PipelineStatus,
+		PipelineError: c.PipelineError, SyncedAt: c.SyncedAt, SyncSource: c.SyncSource, AheadCount: c.AheadCount, Dirty: c.Dirty, Status: c.DeliveryStatus, Environment: c.Environment, Version: c.Version, Summary: c.Summary}
+	if before != nil {
 		d.Paused = before.Paused
 	}
 	if c.Paused != nil {

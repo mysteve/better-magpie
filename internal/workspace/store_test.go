@@ -205,3 +205,26 @@ func TestDeliveryAndOfflineMilestones(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestDeliveryFields(t *testing.T) {
+	isolate(t)
+	p := run(t, Command{Op: "project", Project: "demo", DeliveryTemplate: "team", Environments: []string{"dev", "prod"}}, false)
+	task := run(t, Command{Op: "task", ProjectID: p.ProjectID, Title: "export"}, false)
+	if got := read(t).Projects[0]; got.DeliveryTemplate != "team" || strings.Join(got.Environments, ",") != "dev,prod" {
+		t.Fatal(got)
+	}
+	run(t, Command{Op: "project", ProjectID: task.ProjectID, Clear: []string{"deliveryTemplate", "environments"}}, false)
+	c := Command{Op: "delivery", TaskID: task.TaskID, Repo: "demo", MRURL: "https://example.com/mr?private=yes", PipelineStatus: "failed", PipelineError: "lint", PipelineURL: "https://example.com/test", DeliveryStatus: "pending", SyncedAt: "2025-01-01T12:00:00Z", Dirty: true, AheadCount: 2}
+	run(t, c, false)
+	run(t, Command{Op: "delivery", TaskID: task.TaskID, Repo: "demo", Clear: []string{"dirty", "aheadCount", "pipelineError", "syncedAt", "syncSource", "pipelineUrl"}}, false)
+	s := read(t)
+	d := s.latest(task.TaskID, "demo", "")
+	if s.Projects[0].Environments != nil || s.Projects[0].DeliveryTemplate != "" || d.MRURL != "https://example.com/mr" || d.PipelineStatus != "failed" || d.PipelineError != "" || d.PipelineURL != "" || d.SyncedAt != "" || d.Dirty || d.AheadCount != 0 || d.SyncSource != "" {
+		t.Fatal(s)
+	}
+	for _, bad := range []Command{{PipelineStatus: "ok"}, {MRURL: "javascript:x"}, {PipelineURL: "https://secret@example.com"}, {SyncSource: "self"}, {DeliveryTemplate: "bad"}, {AheadCount: -1}, {SyncedAt: "today"}} {
+		if err := bad.normalize(); err == nil {
+			t.Fatal(bad)
+		}
+	}
+}

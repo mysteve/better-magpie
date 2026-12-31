@@ -151,6 +151,7 @@ func (s *State) query(c Command, agent bool) (Result, error) {
 		if agent {
 			// Compact handoff: no historical evidence, attachment IDs or
 			// full logs are returned when merely looking up an objective.
+			t.SkipReason = "" // A waiver reason is also verification evidence.
 			t.Checks = slices.Clone(t.Checks)
 			for i := range t.Checks {
 				t.Checks[i] = Check{Name: t.Checks[i].Name, Verdict: t.Checks[i].Verdict}
@@ -214,6 +215,10 @@ func (s *State) editProject(c Command) (Result, error) {
 	}
 	c.patch("directory", &p.Directory, c.Directory)
 	c.patch("group", &p.Group, c.Group)
+	c.patch("deliveryTemplate", &p.DeliveryTemplate, c.DeliveryTemplate)
+	if c.Environments != nil || slices.Contains(c.Clear, "environments") {
+		p.Environments = c.Environments
+	}
 	c.patch("repo", &p.Repo, c.Repo)
 	if c.Aliases != nil {
 		p.Aliases = c.Aliases

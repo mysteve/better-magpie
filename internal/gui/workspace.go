@@ -8,10 +8,71 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/workspace"
 )
 
+func workspaceRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		fail(w, err)
+		return false
+	}
+	if dec.Decode(new(any)) != io.EOF {
+		fail(w, errors.New("workspace: expected a single request"))
+		return false
+	}
+	return true
+}
+
 func workspaceRoutes(mux *http.ServeMux) {
+	status := func(w http.ResponseWriter, r *http.Request) {
+		state, err := workspace.Snapshot()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		v, err := library.ReadWorkspaceMCP(state.Settings.Enabled)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, v)
+	}
+	mux.HandleFunc("GET /api/workspace/mcp-status", status)
+	mux.HandleFunc("POST /api/workspace/mcp-setup", func(w http.ResponseWriter, r *http.Request) {
+		var req library.WorkspaceSetup
+		if !workspaceRequest(w, r, &req) {
+			return
+		}
+		if err := library.SetupWorkspaceMCP(req); err != nil {
+			fail(w, err)
+			return
+		}
+		status(w, r)
+	})
+	mux.HandleFunc("POST /api/workspace/mcp-selftest", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, gateway.CheckWorkspace(r.Context()))
+	})
+	mux.HandleFunc("POST /api/workspace/sync", func(w http.ResponseWriter, r *http.Request) {
+		var req *workspace.SyncRequest
+		if !workspaceRequest(w, r, &req) {
+			return
+		}
+		if req == nil {
+			fail(w, errors.New("workspace: expected sync filters"))
+			return
+		}
+		report, err := workspace.SyncDeliveries(r.Context(), *req)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, report)
+	})
 	mux.HandleFunc("GET /api/workspace", func(w http.ResponseWriter, r *http.Request) {
 		s, err := workspace.Snapshot()
 		if err != nil {

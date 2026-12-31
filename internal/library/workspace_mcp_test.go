@@ -67,3 +67,54 @@ func TestWorkspaceMCPInLibrary(t *testing.T) {
 		t.Fatalf("wrong workspace or caller: %+v %v", state, err)
 	}
 }
+
+func TestWorkspaceDistribution(t *testing.T) {
+	h := hubSandbox(t)
+	write(t, filepath.Join(h, ".claude.json"), `{"mcpServers":{}}`)
+	write(t, filepath.Join(h, ".codex", "config.toml"), "")
+	was := selfExe
+	selfExe = func() (string, error) { return stableMagpie, nil }
+	t.Cleanup(func() { selfExe = was })
+	if err := SetupWorkspaceMCP(WorkspaceSetup{Agents: []string{"codex"}}); err != nil {
+		t.Fatal(err)
+	}
+	direct, err := ReadWorkspaceMCP(true)
+	if err != nil || direct.HubEnabled || direct.InstructionApplied || !slices.ContainsFunc(direct.Agents, func(a WorkspaceAgent) bool { return a.ID == "codex" && a.MCPConnected }) {
+		t.Fatal(direct, err)
+	}
+	old := "personal rules"
+	ok(t)(SaveInstructions(InstructionsChange{Shared: &old, Agents: []string{"codex"}}))
+	req := WorkspaceSetup{Agents: []string{"claude", "claude"}, ApplyInstructions: true, EnableHub: true}
+	if err := SetupWorkspaceMCP(req); err != nil {
+		t.Fatal(err)
+	}
+	write(t, setPath(workspaceName), "keep\n"+guideBegin+"\nold\n"+guideEnd+"\nkeep too")
+	for range 2 {
+		if err := SetupWorkspaceMCP(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, err := ReadWorkspaceMCP(true)
+	if err != nil || !status.InstructionApplied || !status.HubEnabled || status.StdioCommand != stableMagpie {
+		t.Fatal(status, err)
+	}
+	found := false
+	for _, a := range status.Agents {
+		if a.ID == "claude" {
+			found = true
+		}
+		if a.MCPConnected != (a.ID == "claude") || a.InstructionSynced != (a.ID == "claude") {
+			t.Errorf("unexpected distribution: %+v", a)
+		}
+	}
+	if !found || setText(setPath(workspaceName)) != "keep\n"+workspaceGuide+"\nkeep too" || setText(setPath(defaultSet)) != old {
+		t.Fatal(status, setText(setPath(workspaceName)))
+	}
+	if err := SetupWorkspaceMCP(WorkspaceSetup{Agents: []string{"missing"}}); err == nil {
+		t.Fatal("accepted missing agent")
+	}
+	l, err := load()
+	if err != nil || !slices.Equal(l.server(workspaceName).Agents, []string{"claude"}) {
+		t.Fatal(l, err)
+	}
+}
