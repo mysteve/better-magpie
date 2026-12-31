@@ -482,6 +482,7 @@ var notYet = map[string]string{
 	"POST /api/local-hosts":                      S2, // localhosts.go
 	"GET /api/workspace":                         W,  // workspace.go: personal workspace desktop UI
 	"POST /api/workspace":                        W,  // workspace.go: personal workspace desktop UI
+	"POST /api/workspace/folder":                 W,  // workspace.go: project folder picker and suggestions
 	"GET /api/workspace/evidence/{id}":           W,  // workspace.go: personal workspace desktop UI
 	"GET /api/workspace/mcp-status":              W,  // workspace.go: personal workspace MCP setup panel
 	"POST /api/workspace/mcp-setup":              W,  // workspace.go: personal workspace MCP setup panel

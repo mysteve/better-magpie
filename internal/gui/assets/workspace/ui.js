@@ -155,9 +155,10 @@ function surface(title,kind="") {
   dialog.className="ws-dialog "+kind;
   dialog.setAttribute("aria-label",title);
   const trigger=document.activeElement;
-  dialog.innerHTML=`<div class="ws-shell"><header><h3>${esc(title)}</h3>
+  const shell=kind==="ws-editor"?"form":"div";
+  dialog.innerHTML=`<${shell} class="ws-shell"><header><h3>${esc(title)}</h3>
     ${kind==="ws-drawer"?iconBtn("expand",tr("展开或收起","Expand or restore"),"expand"):""}
-    ${iconBtn("close",tr("关闭","Close"),"close")}</header><div class="ws-content"></div></div>`;
+    ${iconBtn("close",tr("关闭","Close"),"close")}</header><div class="ws-content"></div></${shell}>`;
   const panel={dialog,body:dialog.querySelector(".ws-content"),trigger};
   stack.push(panel);
   controls(dialog);
@@ -215,22 +216,12 @@ function drawDetails(p) {
   p.body.append(content);
   for(const el of p.body.querySelectorAll("[data-remember]")) if(opened.has(el.dataset.remember)) el.open=true;
   dockStatus();
-  p.body.scrollTop=scroll;
   const form=p.body.querySelector(".ws-project-form");
-  if(form) mcpPanel(p.body.querySelector(".ws-mcp"),{project:project(p.id),state:data.state,saveSettings});
-  if(form) form.onsubmit=async e=>{
-    e.preventDefault();
-    const submit=form.querySelector("button[type=submit]");
-    submit.disabled=true;
-    try {
-      await save(projectForm(project(p.id)).command(Object.fromEntries(new FormData(form))));
-      notify(tr("项目已保存","Project saved"),"ok");
-    } catch(err) {
-      const error=form.querySelector(".ws-error");
-      error.hidden=false;
-      error.textContent=err.message;
-    } finally {submit.disabled=false;}
-  };
+  if(form) {
+    mcpPanel(p.body.querySelector(".ws-mcp"),{project:project(p.id),state:data.state,saveSettings});
+    bindEditor(form,form,projectForm(project(p.id)),()=>notify(tr("项目已保存","Project saved"),"ok"));
+  }
+  p.body.scrollTop=scroll;
   if(focus) p.body.querySelector(focus.matches(".ws-picker")?".ws-picker summary":"[aria-selected=true]")?.focus({preventScroll:true});
   morph(p.body,old);
 }
@@ -251,31 +242,37 @@ async function save(command) {
   return result;
 }
 function editor(spec,after) {
-  const panel=surface(spec.title);
-  panel.body.innerHTML=`<form>${spec.html}<p role="alert" class="ws-error" hidden></p><footer>
-    ${action("close",tr("取消","Cancel"))}<button type="submit" class="ws-btn ws-primary">${tr("保存","Save")}</button></footer></form>`;
-  const form=panel.body.firstElementChild;
-  spec.setup?.(form);
+  const panel=surface(spec.title,"ws-editor");
+  bindEditor(panel.body.parentElement,panel.body,spec,result=>{
+    if(top()!==panel) return;
+    dismiss();
+    after?.(result);
+  });
+  panel.dialog.showModal();
+}
+function bindEditor(form,body,spec,after) {
+  body.insertAdjacentHTML("beforeend",spec.html);
+  form.insertAdjacentHTML("beforeend",`<footer class="ws-form-footer"><p role="alert" class="ws-error" hidden></p>
+    ${form===body?"":action("close",tr("取消","Cancel"))}<button type="submit" class="ws-btn ws-primary">${tr("保存","Save")}</button></footer>`);
+  const prepare=spec.setup?.(form,data.state.projects);
   form.onsubmit=async e=>{
     e.preventDefault();
-    const submit=form.querySelector('[type="submit"]');
+    const submit=form.querySelector(".ws-form-footer [type=submit]");
     if(submit.disabled) return;
     submit.disabled=true;
-    const error=form.querySelector(".ws-error");
+    const error=form.querySelector(".ws-form-footer .ws-error");
+    error.hidden=true;
     try {
+      await prepare?.();
+      if(!form.isConnected || !form.reportValidity()) return;
       const all=new FormData(form), values=Object.fromEntries(all);
       const cmd=await spec.command(values,all);
-      const result=await save(cmd);
-      if(top()!==panel) return;
-      dismiss();
-      after?.(result);
+      after(await save(cmd));
     } catch(err) {
       error.hidden=false;
       error.textContent=err.message;
-      error.scrollIntoView({block:"nearest"});
     } finally {submit.disabled=false;}
   };
-  panel.dialog.showModal();
 }
 function search(choose) {
   const title=choose?tr("从已有任务添加","Add existing tasks"):tr("搜索工作空间","Search workspace");

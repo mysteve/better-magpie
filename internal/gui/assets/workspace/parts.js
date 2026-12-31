@@ -21,6 +21,13 @@ export function badge(key, words=stage()) {
   return `<span class="ws-tag ws-${tone}">${esc(words[key] || key)}</span>`;
 }
 const paths = {
+  folder:"M2 16V4h6l2 2h8v10zM2 9h16",
+  person:"M13.5 5.8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM3 17.7c0-8 14-8 14 0",
+  team:"M10 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM2 17v-1a5 4 0 0 1 10 0v1m1-14a3 3 0 0 1 0 6m1 3q4 .5 4 5",
+  monitor:"M2 3.5h16v10H2zM10 14v2.5m-4 0h8",
+  document:"M4 2h8l4 4v12H4zM11 2v5h5M7 10h6m-6 4h4",
+  flow:"M2 7h5v6H2zM13 2h5v5h-5zM13 13h5v5h-5zM7 10h3m3-5h-3v10h3",
+  shield:"M10 2l7 3v5c0 4-4 7-7 8-3-1-7-4-7-8V5zM7 10l2 2 4-4",
   plug:"M7 2v4m6-4v4M4 6h12v3a6 6 0 0 1-12 0zM10 15v3",
   copy:"M7 7h10v10H7zM13 4V3H3v10h1",
   moon:"M17.4 12A7.7 7.7 0 0 1 8 2.6 7.7 7.7 0 1 0 17.4 12Z",
@@ -48,18 +55,23 @@ export function heading(title,actions="",sub="") {
 export function empty(title,cta="",glyph="done") {
   return `<div class="ws-empty"><span>${icon(glyph,23)}</span>${esc(title)}${cta}</div>`;
 }
+export function folderHue(id) {
+  return [169,214,262,29,193,343][Array.from(id).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%6];
+}
 export function folder(id,n) {
-  const hue=[169,214,262,29,193,343][Array.from(id).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%6];
+  const hue=folderHue(id);
   return `<span aria-hidden="true" class="ws-folder" style="--hue:${hue}"><i></i><i></i><i></i><b></b>${n==null?"":`<em>${n}</em>`}</span>`;
 }
 
-export function segments(name,items,chosen,label,tabs=false) {
+export function segments(name,items,chosen,label,{tabs=false,field=false,glyphs}={}) {
   const value=Object.hasOwn(items,chosen)?chosen:Object.keys(items)[0];
-  const layout=name==="layout";
-  return `<div class="${tabs?"ws-tabs":"ws-segments"}${layout?" ws-layout":""}" data-group="${name}" role="${tabs?"tablist":"radiogroup"}" aria-label="${label}">
-    ${Object.entries(items).map(([k,title])=>`<button type="button" data-ws="${tabs?"tab":"segment"}" data-id="${esc(k)}"
+  const layout=name==="layout",glyph=k=>layout?k:glyphs?.[k];
+  const action=field?"data-choice":`data-ws="${tabs?"tab":"segment"}"`;
+  return `<div class="${tabs?"ws-tabs":"ws-segments"}${layout?" ws-layout":""}" data-group="${name}" role="${tabs?"tablist":"radiogroup"}" aria-label="${esc(label)}">
+    ${field?`<input type="hidden" name="${name}" value="${esc(value)}">`:""}
+    ${Object.entries(items).map(([k,title])=>`<button type="button" ${action} data-id="${esc(k)}"
       role="${tabs?"tab":"radio"}" aria-${tabs?"selected":"checked"}="${k===value}" tabindex="${k===value?0:-1}">
-      ${k===value?`<i data-indicator="${name}"></i>`:""}${layout?icon(k):""}${esc(title)}</button>`).join("")}</div>`;
+      ${k===value?`<i data-indicator="${name}"></i>`:""}${glyph(k)?icon(glyph(k)):""}${esc(title)}</button>`).join("")}</div>`;
 }
 
 export function filterChip(name,items,value,label=Object.values(items)[0]) {

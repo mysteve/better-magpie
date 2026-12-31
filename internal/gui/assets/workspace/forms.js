@@ -1,5 +1,6 @@
-import {tr,esc,icon,field,select,projectOptions,stage,deliveries,verdicts} from "./parts.js";
+import {tr,esc,icon,field,select,projectOptions,stage,deliveries,verdicts,folder,folderHue,segments} from "./parts.js";
 import {mcpPanel} from "./integration.js";
+import {disclose} from "./motion.js";
 import {dateKey} from "./model.js";
 
 const split = value => [...new Set((value||"").split(/[\n,，]/).map(s=>s.trim()).filter(Boolean))];
@@ -9,10 +10,17 @@ const permissionLabels = () => ({
   develop:tr("开发完成","Finish development"),verify:tr("记录验证","Log checks"),pass:tr("验证通过","Pass checks"),
   attach:tr("归档截图","Archive images"),manual:tr("覆盖人工判断","Override manual checks"),
 });
+
+function disclosure(cls,glyph,title,content,open=false) {
+  return `<details class="ws-disclosure ${cls}" ${open?"open":""}>
+    <summary>${icon(glyph)}${esc(title)}<small></small>${icon("down",15)}</summary>
+    <div class="ws-fields">${content}</div></details>`;
+}
 function permissions(values={},inherited=false) {
-  const choices = {...(inherited?{"":tr("跟随全局","Inherit")} : {}),allow:tr("允许","Allow"),ask:tr("需确认","Ask"),deny:tr("禁止","Deny")};
-  return `<details><summary>${tr("AI 权限","AI permissions")}</summary><div class="ws-pair">
-    ${Object.entries(permissionLabels()).map(([key,label])=>select("perm-"+key,choices,values[key],label)).join("")}</div></details>`;
+  const choices={...(inherited?{"":t("Inherit")}:{}),allow:t("Allow"),ask:t("Ask"),deny:t("Deny")};
+  const rows=Object.entries(permissionLabels()).map(([key,label])=>
+    `<div class="ws-permission"><span>${esc(label)}</span>${segments("perm-"+key,choices,values[key],label,{field:true})}</div>`);
+  return disclosure("ws-permissions","shield",tr("AI 权限","AI permissions"),rows.join(""));
 }
 function readPermissions(data,base={}) {
   const map={...base};
@@ -23,16 +31,216 @@ function readPermissions(data,base={}) {
   }
   return map;
 }
+
+function tokenField(name,label,values,quick=[]) {
+  return `<div class="ws-field ws-token-field" data-tokens="${name}">
+    <div class="ws-token-head"><span>${esc(label)}</span>${quick.map(v=>`<button type="button" data-quick="${v}">${v}</button>`).join("")}</div>
+    <input type="hidden" name="${name}" value="${esc(values?.join(","))}">
+    <div class="ws-tokens"><input aria-label="${esc(label)}" placeholder="${esc(t("Type and press Enter"))}" autocomplete="off"></div>
+  </div>`;
+}
+function mountTokens(root) {
+  const hidden=root.querySelector("[type=hidden]"),box=root.querySelector(".ws-tokens"),input=box.querySelector("input");
+  const items=new Set(split(hidden.value));
+  const shortcuts=root.querySelectorAll("[data-quick]");
+  function render() {
+    hidden.value=[...items].join(",");
+    for(const b of shortcuts) b.setAttribute("aria-pressed",String(items.has(b.dataset.quick)));
+    // Blur commits the draft before a remove click reaches its button.
+    const existing=new Set();
+    for(const b of box.querySelectorAll("button")) {
+      if(items.has(b.value)) existing.add(b.value);
+      else b.remove();
+    }
+    for(const item of items) {
+      if(existing.has(item)) continue;
+      const b=document.createElement("button");
+      b.type="button";
+      b.value=item;
+      b.innerHTML=`<span>${esc(item)}</span>${icon("close",13)}`;
+      b.setAttribute("aria-label",t("Remove {name}",{name:item}));
+      b.onclick=()=>{items.delete(item);render();input.focus({preventScroll:true});};
+      box.insertBefore(b,input);
+    }
+    hidden.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  function commit(all=true) {
+    if(!input.value) return;
+    const parts=input.value.split(/[,，\n]/);
+    if(!all && parts.length===1) return;
+    input.value=all?"":parts.pop();
+    for(const part of parts) if(part.trim()) items.add(part.trim());
+    render();
+  }
+  input.oninput=e=>{if(!e.isComposing) commit(false);};
+  input.oncompositionend=()=>commit(false);
+  input.onblur=()=>commit();
+  input.onkeydown=e=>{
+    if(e.isComposing || e.keyCode===229) return;
+    if(e.key==="Enter" || e.key==="," || e.key==="，") {
+      e.preventDefault();
+      commit();
+    } else if(e.key==="Backspace" && !input.value && items.size) {
+      e.preventDefault();
+      items.delete([...items].at(-1));
+      render();
+    }
+  };
+  box.onclick=e=>{if(e.target===box) input.focus();};
+  for(const b of shortcuts) b.onclick=()=>{
+    const v=b.dataset.quick;
+    if(!items.delete(v)) items.add(v);
+    render();
+  };
+  render();
+}
+
+function deliveryPresets(value) {
+  const label=tr("交付流程模板","Delivery template");
+  const choices={"":tr("默认流程","Default"),personal:tr("个人项目","Personal"),team:tr("团队项目","Team"),
+    "multi-env":tr("多环境项目","Multiple environments"),local:tr("本地项目","Local"),none:tr("非代码项目","No code delivery")};
+  const glyphs={"":"task",personal:"person",team:"team","multi-env":"flow",local:"monitor",none:"document"};
+  return `<div class="ws-field ws-presets">${label}${segments("deliveryTemplate",choices,value,label,{field:true,glyphs})}</div>`;
+}
+
+function projectFields(p) {
+  const directory=tr("项目目录","Project directory"), name=tr("项目名称","Project name");
+  const preview=`<div class="ws-project-preview">${folder("")}<div><strong></strong><small></small></div>
+    <span class="ws-git" hidden>Git</span></div>`;
+  const extra=`<div class="ws-pair">${field("group",tr("分组","Group"),p.group)}
+    ${tokenField("tags",tr("标签","Tags"),p.tags)}</div>`+
+    tokenField("aliases",tr("项目别名","Aliases"),p.aliases)+field("repo",t("Repository"),p.repo)+
+    tokenField("environments",t("Deployment environments"),p.environments,["dev","test","prod"]);
+  return `<div class="ws-project-fields">
+    ${p.id?"":preview}
+    <div class="ws-field">${directory}
+      <div class="ws-path"><input name="directory" required pattern=".*\\S.*" ${p.id?"":"autofocus"} aria-label="${directory}" value="${esc(p.directory)}"
+        placeholder="${esc(t("Enter a folder path"))}" autocomplete="off" spellcheck="false">
+        <button type="button" class="ws-btn">${icon("folder",15)}${t("Choose directory")}</button>
+      </div>
+      <small class="ws-path-note" role="status"></small>
+    </div>
+    <div class="ws-field">${name}<input name="project" required pattern=".*\\S.*" aria-label="${name}" value="${esc(p.name)}" placeholder="${esc(t("Enter a project name"))}">
+      <small class="ws-name-note" role="status"></small></div>
+    ${deliveryPresets(p.deliveryTemplate)}
+    <div class="ws-folds">${disclosure("ws-more","list",t("More project details"),extra,!!p.id)}
+      ${permissions(p.permissions,true)}</div>
+  </div>`;
+}
+
+function setupProject(form,p,projects) {
+  const {project,directory,repo,deliveryTemplate}=form.elements;
+  const preview=form.querySelector(".ws-project-preview"),more=form.querySelector(".ws-more");
+  const pathNote=form.querySelector(".ws-path-note"),nameNote=form.querySelector(".ws-name-note");
+  const choose=form.querySelector(".ws-path button");
+  const edited=new Set([project,repo].filter(input=>input.value));
+  const auto=new Set();
+  let timer,revision=0,pending,git=false;
+  function refresh() {
+    const name=project.value.trim(),path=directory.value.trim();
+    if(preview) {
+      preview.querySelector("strong").textContent=name || t("Untitled project");
+      const line=preview.querySelector("small");
+      line.textContent=path || t("No directory selected");
+      line.title=path;
+      preview.querySelector(".ws-git").hidden=!git;
+      preview.querySelector(".ws-folder").style.setProperty("--hue",folderHue(name||path));
+    }
+    const duplicate=name && projects.some(other=>other.id!==p.id && other.name.trim().toLowerCase()===name.toLowerCase());
+    nameNote.textContent=duplicate?t("A project already has this name"):auto.has(project)?t("From directory"):"";
+    nameNote.classList.toggle("ws-warning",!!duplicate);
+    const count=["group","tags","aliases","repo","environments"].filter(k=>form.elements[k].value.trim()).length;
+    const summary=more.querySelector("summary small");
+    summary.textContent=count?t("{count} filled",{count})+(auto.has(repo)?" · "+t("Repository detected"):""):"";
+    const changed=[...form.querySelectorAll(".ws-permission input")].filter(i=>i.value).length;
+    form.querySelector(".ws-permissions summary small").textContent=changed?t("{count} customized",{count:changed}):t("Inherit global settings");
+  }
+  function suggest(input,value) {
+    if(edited.has(input)) return;
+    input.value=value||"";
+    if(input.value) auto.add(input);
+    else auto.delete(input);
+  }
+  function note(text,warning=false) {
+    pathNote.textContent=text;
+    pathNote.classList.toggle("ws-warning",warning);
+  }
+  async function probe(pick,token) {
+    try {
+      const signal=pick?undefined:AbortSignal.timeout?.(5000);
+      const result=await api("workspace/folder",{choose:pick,directory:directory.value.trim()},undefined,signal);
+      if(token!==revision || !form.isConnected || result.cancelled) return;
+      if(result.unsupported) {
+        note(t("Enter the directory path manually"),true);
+        directory.focus({preventScroll:true});
+        return;
+      }
+      if(pick) directory.value=result.directory;
+      git=!!result.hasGit;
+      suggest(project,result.name);
+      suggest(repo,result.repo);
+      note(!result.exists?t("Directory not found"):git?t("Git repository detected"):t("Directory found"),!result.exists);
+      refresh();
+    } catch {
+      if(token===revision) note(t("Could not check the directory"),true);
+    }
+  }
+  function check() {
+    if(timer) {
+      clearTimeout(timer);
+      timer=null;
+      if(form.isConnected) pending=probe(false,revision);
+    }
+    return pending;
+  }
+  directory.oninput=()=>{
+    ++revision;
+    clearTimeout(timer);
+    pending=timer=null;
+    git=false;
+    suggest(project,"");
+    suggest(repo,"");
+    note("");
+    refresh();
+    if(directory.value.trim()) timer=setTimeout(check,280);
+  };
+  directory.onblur=check;
+  choose.onclick=async()=>{
+    clearTimeout(timer);
+    timer=null;
+    choose.disabled=true;
+    try {await (pending=probe(true,++revision));}
+    finally {choose.disabled=false;}
+  };
+  for(const root of form.querySelectorAll("[data-tokens]")) mountTokens(root);
+  form.addEventListener("input",e=>{
+    if(e.target===project || e.target===repo) {
+      edited.add(e.target);
+      auto.delete(e.target);
+    }
+    if(e.target.name && e.target!==directory) refresh();
+  });
+  form.addEventListener("change",refresh);
+  deliveryTemplate.onchange=()=>{
+    if(deliveryTemplate.value==="multi-env") disclose(more,true);
+  };
+  refresh();
+  // The directory may supply the required name even on an immediate save.
+  form.noValidate=true;
+  return async()=>{
+    let request;
+    do {
+      request=check();
+      await request;
+    } while(timer || request!==pending);
+  };
+}
+
 export function projectForm(p={}) {
   return {
     title:p.id?tr("编辑项目","Edit project"):tr("新建项目","New project"),
-    html:field("project",tr("项目名称","Project name"),p.name,"text","required autofocus")+
-      field("directory",tr("项目目录","Project directory"),p.directory,"text","required")+
-      `<div class="ws-pair">${field("group",tr("分组","Group"),p.group)}${field("tags",tr("标签","Tags"),p.tags?.join(", "))}</div>`+
-      field("aliases",tr("项目别名","Aliases"),p.aliases?.join(", "))+field("repo",tr("仓库","Repository"),p.repo)+
-      select("deliveryTemplate",{"":tr("默认流程","Default"),personal:tr("个人项目","Personal"),team:tr("团队项目","Team"),"multi-env":tr("多环境项目","Multiple environments"),local:tr("本地项目","Local"),none:tr("非代码项目","No code delivery")},p.deliveryTemplate,tr("交付流程模板","Delivery template"))+
-      field("environments",tr("部署环境，逗号分隔","Environments, comma-separated"),p.environments?.join(", "))+
-      permissions(p.permissions,true),
+    html:projectFields(p),
+    setup:(form,projects)=>setupProject(form,p,projects),
     command(data) {
       const perms=readPermissions(data,p.permissions);
       const reset=p.deliveryTemplate && !data.deliveryTemplate?["deliveryTemplate"]:[];

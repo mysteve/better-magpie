@@ -94,8 +94,46 @@ export function sortEvents(main,start,finish) {
   });
 }
 
+function choose(button) {
+  const group=button.parentElement;
+  const current=group.querySelector("[aria-checked=true]");
+  if(current===button) return;
+  const from=positions(group);
+  current.setAttribute("aria-checked","false");
+  current.tabIndex=-1;
+  button.setAttribute("aria-checked","true");
+  button.tabIndex=0;
+  const indicator=current.querySelector("[data-indicator]");
+  indicator.getAnimations().forEach(a=>a.cancel());
+  button.prepend(indicator);
+  morph(group,from);
+  const input=group.querySelector("input");
+  input.value=button.dataset.id;
+  input.dispatchEvent(new Event("change",{bubbles:true}));
+}
+
+export function disclose(d,opening) {
+  const from=d.getBoundingClientRect().height;
+  d.getAnimations().forEach(a=>a.cancel());
+  d.classList.toggle("ws-closing",!opening);
+  const finish=()=>{
+    d.open=opening;
+    d.classList.remove("ws-closing");
+    if(opening && d.matches(".ws-disclosure")) d.scrollIntoView({block:"nearest"});
+  };
+  if(still() || !d.animate) return finish();
+  d.open=true;
+  const to=opening?d.offsetHeight:d.firstElementChild.offsetHeight;
+  const animation=d.animate([{height:from+"px",overflow:"hidden"},{height:to+"px",overflow:"hidden"}],
+    {duration:document.body.dataset.wsMotion==="rich"?225:190,easing:ease});
+  // A reversal cancels the previous run. Only the finishing run can close it.
+  animation.finished.then(finish,()=>{});
+}
+
 export function controls(root) {
   root.addEventListener("click",e=>{
+    const choice=e.target.closest("[data-choice]");
+    if(choice) return choose(choice);
     const chip=e.target.closest("[data-pick]");
     if(chip) {
       if(chip.classList.contains("open")) return closeProtoMenu();
@@ -106,17 +144,11 @@ export function controls(root) {
         chip.dispatchEvent(new Event("change",{bubbles:true}));
       },chip.getAttribute("aria-label"),"ws-options");
     }
-    const summary=e.target.closest(".ws-shipment>summary,.ws-done>summary");
-    if(!summary || still() || !summary.animate) return;
+    const summary=e.target.closest(".ws-shipment>summary,.ws-done>summary,.ws-disclosure>summary");
+    if(!summary) return;
     e.preventDefault();
-    const d=summary.parentElement, from=d.offsetHeight;
-    const opening=!d.open || d.classList.contains("ws-closing");
-    d.getAnimations().forEach(a=>a.cancel());
-    d.open=true;
-    d.classList.toggle("ws-closing",!opening);
-    const to=opening?d.offsetHeight:summary.offsetHeight;
-    const animation=d.animate([{height:from+"px",overflow:"hidden"},{height:to+"px",overflow:"hidden"}],{duration:190,easing:ease});
-    animation.onfinish=()=>{d.open=opening;d.classList.remove("ws-closing");};
+    const d=summary.parentElement;
+    disclose(d,!d.open || d.classList.contains("ws-closing"));
   });
   root.addEventListener("keydown",e=>{
     const chip=e.target.closest("[data-pick]");
@@ -127,7 +159,8 @@ export function controls(root) {
     const picker=group.matches(".ws-picker");
     if(picker) group.open=true;
     const buttons=[...group.querySelectorAll("button")], n=buttons.length;
-    const step=/Left|Up/.test(e.key)?-1:1;
+    const rows=group.dataset.group==="deliveryTemplate" && /Up|Down/.test(e.key);
+    const step=(/Left|Up/.test(e.key)?-1:1)*(rows?getComputedStyle(group).gridTemplateColumns.split(" ").length:1);
     const index=buttons.indexOf(e.target);
     const i=e.key==="Home"?0:e.key==="End" || index<0 && step<0?n-1:(index+step+n)%n;
     buttons[i].focus({preventScroll:true});

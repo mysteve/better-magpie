@@ -1,15 +1,21 @@
 package gui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gitrepo"
 	"github.com/yetone/magpie/internal/library"
+	"github.com/yetone/magpie/internal/uncpath"
 	"github.com/yetone/magpie/internal/workspace"
 )
 
@@ -27,7 +33,117 @@ func workspaceRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
-func workspaceRoutes(mux *http.ServeMux) {
+type workspaceFolder struct {
+	Directory string `json:"directory"`
+	Exists    bool   `json:"exists"`
+	Name      string `json:"name"`
+	Repo      string `json:"repo"`
+	HasGit    bool   `json:"hasGit"`
+}
+
+// Git keeps a linked worktree's config in its common directory. Resolve
+// both pointers relative to the file containing them, without running git.
+func workspaceGitPath(file, prefix string) string {
+	fi, err := os.Lstat(file)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 64<<10 {
+		return ""
+	}
+	b, err := os.ReadFile(file)
+	to, ok := strings.CutPrefix(strings.TrimSpace(string(b)), prefix)
+	to = strings.TrimSpace(to)
+	if err != nil || !ok || to == "" || uncpath.LedAway(to, file) != "" {
+		return ""
+	}
+	if !filepath.IsAbs(to) {
+		to = filepath.Join(filepath.Dir(file), to)
+	}
+	return to
+}
+
+func probeWorkspaceFolder(dir string) workspaceFolder {
+	v := workspaceFolder{Directory: dir}
+	if dir == "" || uncpath.Refusal(dir) != "" {
+		return v
+	}
+	v.Name = filepath.Base(dir)
+	fi, err := os.Stat(dir)
+	if err != nil || !fi.IsDir() {
+		return v
+	}
+	v.Exists = true
+	git := filepath.Join(dir, ".git")
+	fi, err = os.Lstat(git)
+	if err != nil {
+		return v
+	}
+	if !fi.IsDir() {
+		git = workspaceGitPath(git, "gitdir:")
+		if fi, err = os.Stat(git); err != nil || !fi.IsDir() {
+			return v
+		}
+	}
+	v.HasGit = true
+	if common := workspaceGitPath(filepath.Join(git, "commondir"), ""); common != "" {
+		git = common
+	}
+	config := filepath.Join(git, "config")
+	if fi, err = os.Lstat(config); err != nil || !fi.Mode().IsRegular() || fi.Size() > 1<<20 {
+		return v
+	}
+	remote, err := gitrepo.OriginOnly(config)
+	if err != nil {
+		return v
+	}
+	// Never copy credentials or query parameters into a project draft.
+	remote, _, _ = strings.Cut(remote, "?")
+	remote, _, _ = strings.Cut(remote, "#")
+	if strings.Contains(remote, "://") {
+		u, err := url.Parse(remote)
+		if err != nil {
+			return v
+		}
+		if u.Scheme != "ssh" || u.User.Username() != "git" {
+			u.User = nil
+		} else {
+			u.User = url.User("git")
+		}
+		remote = u.String()
+	}
+	v.Repo = remote
+	return v
+}
+
+func workspaceRoutes(mux *http.ServeMux, host Windows) {
+	mux.HandleFunc("POST /api/workspace/folder", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Choose    bool   `json:"choose"`
+			Directory string `json:"directory"`
+		}
+		if !workspaceRequest(w, r, &req) {
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		dir := strings.TrimSpace(req.Directory)
+		if req.Choose {
+			if host == nil || isWeb(host) {
+				writeJSON(w, map[string]bool{"unsupported": true})
+				return
+			}
+			var err error
+			dir, err = host.ChooseFolder("选择项目目录")
+			// Wails on Windows returns its internal cfd.ErrorCancelled. Other
+			// hosts return an empty selection without an error.
+			if errors.Is(err, context.Canceled) || err != nil && err.Error() == "cancelled by user" || err == nil && dir == "" {
+				writeJSON(w, map[string]bool{"cancelled": true})
+				return
+			}
+			if err != nil {
+				fail(w, err)
+				return
+			}
+		}
+		writeJSON(w, probeWorkspaceFolder(dir))
+	})
 	status := func(w http.ResponseWriter, r *http.Request) {
 		state, err := workspace.Snapshot()
 		if err != nil {
