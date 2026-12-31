@@ -1,4 +1,5 @@
-import {tr,esc,options,field,select,projectOptions,stage,deliveries,verdicts} from "./parts.js";
+import {tr,esc,icon,field,select,projectOptions,stage,deliveries,verdicts} from "./parts.js";
+import {mcpPanel} from "./integration.js";
 import {dateKey} from "./model.js";
 
 const split = value => [...new Set((value||"").split(/[\n,，]/).map(s=>s.trim()).filter(Boolean))];
@@ -28,16 +29,23 @@ export function projectForm(p={}) {
     html:field("project",tr("项目名称","Project name"),p.name,"text","required autofocus")+
       field("directory",tr("项目目录","Project directory"),p.directory,"text","required")+
       `<div class="ws-pair">${field("group",tr("分组","Group"),p.group)}${field("tags",tr("标签","Tags"),p.tags?.join(", "))}</div>`+
-      field("aliases",tr("项目别名","Aliases"),p.aliases?.join(", "))+field("repo",tr("仓库","Repository"),p.repo)+permissions(p.permissions,true),
+      field("aliases",tr("项目别名","Aliases"),p.aliases?.join(", "))+field("repo",tr("仓库","Repository"),p.repo)+
+      select("deliveryTemplate",{"":tr("默认流程","Default"),personal:tr("个人项目","Personal"),team:tr("团队项目","Team"),"multi-env":tr("多环境项目","Multiple environments"),local:tr("本地项目","Local"),none:tr("非代码项目","No code delivery")},p.deliveryTemplate,tr("交付流程模板","Delivery template"))+
+      field("environments",tr("部署环境，逗号分隔","Environments, comma-separated"),p.environments?.join(", "))+
+      permissions(p.permissions,true),
     command(data) {
       const perms=readPermissions(data,p.permissions);
-      return {op:"project",projectId:p.id,...data,tags:split(data.tags),aliases:split(data.aliases),permissions:perms,clear:clear(data)};
+      const reset=p.deliveryTemplate && !data.deliveryTemplate?["deliveryTemplate"]:[];
+      if(!data.deliveryTemplate) delete data.deliveryTemplate;
+      data.environments=split(data.environments);
+      if(!p.environments && !data.environments.length) delete data.environments;
+      return {op:"project",projectId:p.id,...data,tags:split(data.tags),aliases:split(data.aliases),permissions:perms,clear:[...clear(data),...reset]};
     },
   };
 }
 
-export function taskForm({projects,state},projectId,parentId,t={}) {
-  const checks=state.settings.templates;
+export function taskForm({projects,state},projectId,parentId,t={},feature="") {
+  const checks=state.settings.templates||{};
   const choices=stage();
   delete choices.fix;delete choices.recheck;delete choices.completed;
   if (!t.id) {delete choices.verifying;delete choices.cancelled;}
@@ -46,7 +54,7 @@ export function taskForm({projects,state},projectId,parentId,t={}) {
     title:t.id?tr("更新进展","Update task"):sub?tr("拆分子任务","New subtask"):tr("新建任务","New task"),
     html:(!t.id&&!sub ? select("projectId",projectOptions(projects),projectId,tr("所属项目","Project"),"required"):"")+
       field("title",tr("任务名称","Task name"),t.title,"text","required autofocus")+
-      `<div class="ws-pair">${field("feature",tr("关联功能","Feature"),t.feature)}
+      `<div class="ws-pair">${field("feature",tr("关联功能","Feature"),t.feature||feature)}
       ${select("stage",{...choices,developed:tr("开发完成","Development complete")},t.development,tr("开发阶段","Development"))}</div>`+
       (!sub?`<div class="ws-pair">${field("planDate",tr("计划日期","Plan date"),t.id?t.planDate:dateKey(),"date")}
       ${field("dueDate",tr("截止日期","Due date"),t.dueDate,"date")}</div>`:"")+
@@ -94,8 +102,45 @@ export function verifyForm(t,item) {
     html:field("check",tr("检查项","Check"),item?.name,"text",item?"readonly":"autofocus required")+
       select("verdict",outcomes,item?"pass":"pending",tr("验证结果","Outcome"))+
       field("evidence",tr("验证依据或原因","Evidence or reason"),"","textarea")+
-      field("file",tr("验证截图 · PNG / JPEG，最大 8 MiB","Screenshot · PNG / JPEG, max 8 MiB"),"","file",'accept="image/png,image/jpeg"'),
+      `<div class="ws-upload"><label>${icon("upload",22)}<img hidden alt="${tr("验证截图","Screenshot")}">
+        <span>${tr("拖入或选择截图","Drop or select a screenshot")}</span><small>PNG / JPEG · ≤ 8 MiB</small>
+        <input type="file" name="file" accept="image/png,image/jpeg"></label>
+        <button type="button" class="ws-btn" hidden>${tr("移除","Remove")}</button></div>`,
     setup(form) {
+      const tile=form.querySelector(".ws-upload"), file=form.elements.file;
+      const img=tile.querySelector("img"), remove=tile.querySelector("button");
+      const label=tile.querySelector("span");
+      let revision=0;
+      file.onchange=async()=>{
+        const current=++revision, input=file.files[0];
+        img.hidden=remove.hidden=true;
+        img.removeAttribute("src");
+        file.setCustomValidity("");
+        label.textContent=tr("拖入或选择截图","Drop or select a screenshot");
+        if(!input) return;
+        try {
+          if(!["image/png","image/jpeg"].includes(input.type)) throw new Error(tr("请选择 PNG 或 JPEG","Select PNG or JPEG"));
+          const src=await asDataURL(input);
+          if(current!==revision) return;
+          img.src=src;
+          img.hidden=remove.hidden=false;
+          label.textContent=tr("更换截图","Replace");
+        } catch(err) {
+          if(current!==revision) return;
+          file.value="";
+          label.textContent=err.message;
+          file.setCustomValidity(err.message);
+          remove.hidden=false;
+        }
+      };
+      remove.onclick=()=>{file.value="";file.onchange();};
+      tile.ondragover=e=>{e.preventDefault();tile.classList.add("over");};
+      tile.ondragleave=()=>tile.classList.remove("over");
+      tile.ondrop=e=>{
+        e.preventDefault();
+        tile.ondragleave();
+        if(e.dataTransfer.files.length) {file.files=e.dataTransfer.files;file.onchange();}
+      };
       const {check,verdict,evidence}=form.elements;
       (verdict.onchange=()=>{
         check.disabled=verdict.value==="skip";
@@ -110,10 +155,12 @@ export function verifyForm(t,item) {
 
 export function deliveryForm({mains,project},t,d={}) {
   const tasks=mains.filter(item=>item.stage!=="cancelled");
+  const statuses=deliveries();
+  if(d.status!=="committed") delete statuses.committed;
   return {title:tr("记录交付","Record delivery"),
     html:(t?`<strong>${esc(t.title)}</strong>`:select("taskId",Object.fromEntries(tasks.map(x=>[x.id,project(x).name+" · "+x.title])),"",tr("主任务","Task"),"required"))+
       field("repo",tr("仓库","Repository"),d.repo || project(t||tasks[0])?.repo,"text","required")+
-      select("deliveryStatus",deliveries(),d.status,tr("交付状态","Delivery status"))+
+      select("deliveryStatus",statuses,d.status,tr("交付状态","Delivery status"))+
       `<div class="ws-pair">${field("branch",tr("分支","Branch"),d.branch)}${field("commit",tr("提交","Commit"),d.commit)}
       ${field("mr",tr("合并请求","MR / PR"),d.mr)}${field("environment",tr("环境","Environment"),d.environment)}</div>`+
       field("version",tr("版本","Version"),d.version)+field("summary",tr("结果","Result"),"","textarea"),
@@ -129,14 +176,25 @@ export function settingsForm({state}) {
   const s=state.settings;
   const template=(name,values)=>`<div class="ws-pair ws-template">${field("templateName",tr("模板","Template"),name)}${field("items",tr("检查项，逗号分隔","Checks, comma-separated"),values.join(", "))}</div>`;
   return {title:tr("工作管理设置","Work preferences"),
-    html:select("density",{normal:tr("标准","Standard"),roomy:tr("舒适","Comfortable"),compact:tr("紧凑","Compact")},document.body.dataset.wsDensity,tr("信息密度","Density"))+
+    html:`<h3>${tr("外观与动效","Appearance and motion")}</h3><div class="ws-pair">`+
+      select("motion",{rich:tr("精致","Rich"),standard:tr("标准","Standard"),minimal:tr("简洁","Minimal")},document.body.dataset.wsMotion,tr("动效强度","Motion"))+
+      select("density",{normal:tr("标准","Standard"),roomy:tr("舒适","Comfortable"),compact:tr("紧凑","Compact")},document.body.dataset.wsDensity,tr("信息密度","Density"))+`</div><section class="ws-mcp"></section>`+
       `<label class="ws-line"><input name="enabled" type="checkbox" ${s.enabled?"checked":""}>${tr("允许 MCP 自动记录","Allow automatic MCP records")}</label>`+
-      field("excludedDirectories",tr("排除目录，每行一个","Excluded directories, one per line"),s.excludedDirectories.join("\n"),"textarea")+
-      `<details><summary>${tr("排除项目","Excluded projects")}</summary>${state.projects.map(p=>`<label class="ws-line"><input type="checkbox" name="excluded" value="${p.id}" ${s.excludedProjects.includes(p.id)?"checked":""}>${esc(p.name)}</label>`).join("")}</details>`+
+      field("excludedDirectories",tr("排除目录，每行一个","Excluded directories, one per line"),(s.excludedDirectories||[]).join("\n"),"textarea")+
+      `<details><summary>${tr("排除项目","Excluded projects")}</summary>${state.projects.map(p=>`<label class="ws-line"><input type="checkbox" name="excluded" value="${p.id}" ${s.excludedProjects?.includes(p.id)?"checked":""}>${esc(p.name)}</label>`).join("")}</details>`+
       permissions(s.permissions)+
-      `<details open><summary>${tr("验证模板","Check templates")}</summary>${Object.entries(s.templates).map(([k,v])=>template(k,v)).join("")}
+      `<details open><summary>${tr("验证模板","Check templates")}</summary>${Object.entries(s.templates||{}).map(([k,v])=>template(k,v)).join("")}
       <button type="button" class="ws-btn ws-quiet" id="ws-add-template">+ ${tr("新增模板","New template")}</button></details>`,
     setup(form) {
+      mcpPanel(form.querySelector(".ws-mcp"));
+      form.elements.motion.onchange=e=>{
+        document.body.dataset.wsMotion=e.target.value;
+        try {localStorage.setItem("bw.motion",e.target.value);} catch {}
+      };
+      form.elements.density.onchange=e=>{
+        document.body.dataset.wsDensity=e.target.value;
+        try {localStorage.setItem("bw.density",JSON.stringify(e.target.value));} catch {}
+      };
       const add=form.querySelector("#ws-add-template");
       add.onclick=()=>add.insertAdjacentHTML("beforebegin",template("",[]));
     },

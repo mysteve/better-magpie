@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {dateKey, todayGroups, latestDeliveries, totals, lane} = require("../assets/workspace/model.js");
+const {dateKey, todayGroups, latestDeliveries, totals, lane, repositoryState, deliveryStatus} = require("../assets/workspace/model.js");
 const day="2026-12-30";
 const event={taskId:"t",repo:"app",status:"unpushed",at:"2026-12-30T07:01:03Z"};
 const task={id:"t",stage:"developed",updatedAt:event.at,devDone:1,devTotal:1,verifyDone:0,verifyTotal:2};
@@ -37,4 +37,20 @@ test("progress counts child work only through its parent, excluding cancelled wo
     {devDone:1,devTotal:1,verifyDone:0,verifyTotal:2});
   assert.equal(lane(task),2);
   assert.equal(lane({...task,stage:"completed"}),3);
+});
+
+test("only the current revision can satisfy the project's delivery template",()=>{
+  const dev={...event,commit:"new",environment:"dev",status:"deployed"};
+  const prod={...dev,environment:"prod"};
+  const project={deliveryTemplate:"multi-env",environments:["dev","prod"]};
+  assert.equal(repositoryState([dev,{...prod,commit:"old"}],project).done,false);
+  assert.equal(repositoryState([dev,prod],project).done,true);
+  assert.equal(repositoryState([dev,{...prod,pipelineStatus:"failed"}],project).filter,"failed");
+  for(const [deliveryTemplate,status] of [["local","committed"],["personal","pushed"],["team","merged"]]) {
+    assert.equal(repositoryState([{...event,status}],{deliveryTemplate}).done,true);
+    assert.equal(repositoryState([{...dev,status:"unknown"}],{deliveryTemplate}).done,false);
+  }
+  assert.equal(deliveryStatus({...dev,dirty:true}),"uncommitted");
+  assert.equal(deliveryStatus({...dev,aheadCount:2}),"unpushed");
+  assert.equal(todayGroups([task],[{...event,status:"pushed",pipelineStatus:"failed"}],day).concerns.get("t"),"failed");
 });

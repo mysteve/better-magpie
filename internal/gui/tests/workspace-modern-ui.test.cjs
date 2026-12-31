@@ -1,0 +1,307 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+const {chromium}=require("playwright");
+const {server}=require("./app-pages.cjs");
+const {dateKey}=require("../assets/workspace/model.js");
+
+function fixture() {
+  const now=new Date(), today=dateKey(now);
+  const at=n=>new Date(now.getFullYear(),now.getMonth(),now.getDate(),16-n,26).toISOString();
+  const projects=["实训平台","教学工作站","声幕 Studio","开发者工具"].map((name,i)=>({
+    id:"p"+i,name,group:i<2?"教学产品":"个人项目",favorite:i===0,updatedAt:at(i),directory:"D:/dev/"+i,repo:"studio-"+i,
+  }));
+  const tasks=[
+    ["完善操作手册评分","developing","核对评分详情和日志入口","智能评阅"],
+    ["检查字幕时间轴","recheck","复测长句与静音片段","语音识别"],
+    ["对齐项目导出格式","planned","确认字段顺序和换行规则","文档导出"],
+    ["课程详情页联调","blocked","等待测试环境恢复","课程管理"],
+    ["归档验证截图","completed","","验收"],
+    ["更新实训环境镜像","developed","运行启动检查","沙箱"],
+    ["梳理接口变更","analysis","整理本周接口变更清单","工作汇报"],
+    ["同步快捷键配置","completed","","偏好设置"],
+    ["优化日志列表","developing","检查筛选和分页","日志"],
+  ].map(([title,stage,next,feature],i)=>({
+    title,id:"t"+i,stage,development:stage,next,feature,summary:stage==="blocked"?next:"",projectId:"p"+[0,2,1,1,0,0,3,3,2][i],
+    updatedAt:at(i),checks:[],devDone:[2,3,0,1,3,2,0,2,1][i],devTotal:[3,3,1,2,3,2,1,2,2][i],
+    verifyDone:[1,2,0,1,4,0,0,1,0][i],verifyTotal:[4,3,1,3,4,2,1,1,3][i],
+    planDate:i<3?today:"",completedAt:stage==="completed"?at(i):"",
+  }));
+  const deliveries=["platform-api","teacher-web","student-web","studio","shortcuts"].map((repo,i)=>({
+    id:"d"+i,repo,projectId:i<3?"p0":i===3?"p2":"p3",taskId:i<3?"t4":i===3?"t8":"t7",
+    status:["merged","pending","unpushed","unpushed","deployed"][i],branch:"feat/review",commit:"86d23a"+i,
+    mr:i<2?"!"+(410+i):"",mrUrl:i<2?"https://example.org/mr/"+i:"",
+    pipelineStatus:i===1?"failed":i<2?"passed":"unknown",pipelineError:i===1?"单元测试失败 · 2 项检查未通过":"",
+    environment:"dev",version:"1.2.3",syncSource:"GitLab",syncedAt:at(0),at:at(i),
+  }));
+  const records=tasks.map((t,i)=>({...t,taskId:t.id,id:"r"+i,summary:t.title,assistant:i%2?"Claude":"Codex",type:"progress",at:at(i)}));
+  return {tasks,projects,deliveries,records,settings:{templates:{},excludedDirectories:[],excludedProjects:[]}};
+}
+
+async function setup(t,width=1360,lang="zh") {
+  const browser=await chromium.launch({channel:"chromium"});
+  const page=await browser.newPage({viewport:{width,height:width===480?760:860},reducedMotion:"no-preference"});
+  const errors=[],calls=[],state=fixture();
+  page.setDefaultTimeout(5000);
+  page.on("pageerror",e=>errors.push(e.stack));
+  page.on("request",r=>{if(!r.url().startsWith("http://magpie.test/")) errors.push(r.url());});
+  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
+  await page.route("**/*",server(lang));
+  await page.route("**/api/settings",r=>r.fulfill({json:{lang,theme:r.request().postDataJSON()?.theme||"light"}}));
+  await page.route("**/api/workspace*",async r=>{
+    const req=r.request();
+    if(req.method()==="GET") return r.fulfill({json:state});
+    const cmd=req.postDataJSON();
+    calls.push(cmd);
+    if(cmd.op==="progress") {
+      const task=state.tasks.find(t=>t.id===cmd.taskId);
+      task.stage=task.development=cmd.stage;
+    }
+    return r.fulfill({json:{}});
+  });
+  const go=async key=>{
+    await page.evaluate(key=>window.show(key),key);
+    await page.locator("#view-"+key+" .ws-head").waitFor();
+  };
+  const capture=async name=>{
+    await page.evaluate(async()=>{
+      await Promise.allSettled(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished));
+    });
+    if(process.env.WS_SCREENSHOTS) await page.screenshot({path:path.join(process.env.WS_SCREENSHOTS,name+".png")});
+    const issues=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(".ws-page:not([hidden]),.ws-page:not([hidden]) .ws-main,dialog[open] .ws-content")]
+      .filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.id||el.className,el.scrollWidth,el.clientWidth]));
+    assert.deepEqual(issues,[],name);
+  };
+  await page.goto("http://magpie.test/?view=today");
+  await page.locator(".ws-plan").waitFor();
+  return {page,calls,go,capture};
+}
+
+for(const width of [1360,480]) test("Workspace layout "+width,async t=>{
+  const {page,go,capture}=await setup(t,width);
+  for(const theme of ["light","dark"]) {
+    if(theme==="dark") {
+      await page.locator(".ws-theme").click();
+      await page.mouse.move(1,1);
+      await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark" && !document.querySelector("#status").textContent);
+    }
+    for(const key of ["today","tasks","projects","delivery","records"]) {
+      if(key!=="today" || theme!=="light") await go(key);
+      if(key==="today") {
+        await page.locator(".ws-bot canvas").waitFor();
+        await page.waitForFunction(()=>{
+          const canvas=document.querySelector(".ws-bot canvas");
+          if(!canvas?.width || !canvas.height || getComputedStyle(canvas).opacity!=="1") return false;
+          const copy=document.createElement("canvas");
+          const ctx=copy.getContext("2d");
+          ctx.drawImage(canvas,0,0,48,48);
+          return ctx.getImageData(0,0,48,48).data.some(n=>n);
+        });
+      }
+      if(key==="projects") {
+        await page.locator(".ws-project .ws-folder").first().waitFor();
+        await capture(width+theme+"list");
+        await page.locator("#view-projects [data-id=card]").click();
+      }
+      if(key==="delivery") {
+        await page.locator(".ws-shipment[data-remember=t4]:not([open])>summary").click();
+        const failure=page.locator(".ws-shipment[open] .ws-error").first();
+        if(!await failure.evaluate(d=>d.open)) await failure.locator("summary").click();
+      }
+      if(key==="records" && !await page.locator(".wr-panel").isVisible()) await page.locator("[data-wr=compose]").click();
+      if(key==="records") await page.locator(".wr-paper").waitFor();
+      await capture(width+theme+key);
+      if(key==="projects") await page.locator("#view-projects [data-id=list]").click();
+      if(key==="delivery") await page.locator(".ws-shipment[data-remember=t4]>summary").click();
+    }
+  }
+});
+
+test("Rail, fluid tooltip, project morph and four project tabs",async t=>{
+  const {page,go,capture,calls}=await setup(t);
+  await page.locator("#sideToggle").click();
+  await page.locator("body.ws-rail").waitFor();
+  const tip=page.locator(".ws-tooltip.shown");
+  await page.locator("#nav [data-view=today]").hover();
+  await tip.waitFor();
+  const original=await tip.elementHandle();
+  assert.equal(await tip.textContent(),"今日工作台");
+  await page.locator("#nav [data-view=tasks]").focus();
+  assert.equal(await tip.textContent(),"任务管理");
+  assert.ok(await tip.evaluate((el,original)=>el===original,original));
+  await capture("rail");
+  await page.locator("#sideToggle").click();
+  await page.locator("body:not(.ws-rail)").waitFor();
+  await go("projects");
+  const root=page.locator("#view-projects");
+  assert.equal(await root.locator(".ws-project .ws-folder i").count(),12);
+  await root.getByRole("radio",{name:"卡片"}).click();
+  const project=root.locator(".ws-grid .ws-project").first();
+  await project.hover();
+  await capture("folder");
+  await project.click();
+  const tabs=page.getByRole("tablist").filter({hasText:"功能进度"});
+  assert.equal(await tabs.getByRole("tab").count(),4);
+  await page.locator(".ws-feature").first().waitFor();
+  await capture("features");
+  await tabs.getByText("工作记录").click();
+  await page.locator("dialog .ws-timeline article").first().waitFor();
+  await tabs.getByText("交付情况").click();
+  await page.locator("dialog .ws-shipment").waitFor();
+  await page.route("**/api/workspace/sync",r=>r.fulfill({json:{synced:1,updated:1}}));
+  const sync=page.waitForRequest("**/api/workspace/sync");
+  await page.locator("dialog [data-ws=sync]").click();
+  assert.deepEqual((await sync).postDataJSON(),{projectId:"p0"});
+  await page.locator("dialog .ws-activity[data-state=done]").waitFor();
+  await tabs.getByText("项目设置").click();
+  await page.locator("[name=deliveryTemplate]").selectOption("multi-env");
+  await page.locator("[name=environments]").fill("dev, test, prod");
+  await capture("project-settings");
+  await page.locator(".ws-project-form summary").click();
+  await page.locator("[name=perm-query]").selectOption("ask");
+  await page.locator(".ws-project-form [type=submit]").click();
+  assert.equal(calls[0].permissions.query,"ask");
+  assert.equal(calls[0].deliveryTemplate,"multi-env");
+  assert.deepEqual(calls[0].environments,["dev","test","prod"]);
+});
+
+test("Keyboard filters, dual meters, stage correction, upload and focus restoration",async t=>{
+  const {page,go,capture,calls}=await setup(t);
+  await go("tasks");
+  const root=page.locator("#view-tasks");
+  await root.getByRole("radio",{name:"全部",exact:true}).press("ArrowRight");
+  assert.equal(await root.locator(".ws-task").count(),3);
+  assert.equal(await root.locator(".ws-task .ws-meter").count(),6);
+  await root.getByRole("radio",{name:"已阻塞"}).click();
+  assert.equal(await root.locator(".ws-task").count(),1);
+  await root.getByRole("radio",{name:"全部",exact:true}).click();
+  await root.locator("[data-pick=projectId]").click();
+  await page.locator(".ws-options .pm-item").filter({hasText:"实训平台"}).click();
+  await root.locator(".ws-query input").fill("评分");
+  assert.equal(await root.locator(".ws-task").count(),1);
+  const trigger=root.locator(".ws-open").first();
+  await trigger.click();
+  await page.locator(".ws-picker summary").click();
+  assert.equal(await page.locator(".ws-picker [data-id=completed]").count(),0);
+  await capture("stage");
+  await page.locator(".ws-picker [data-id=analysis]").click();
+  await page.locator(".ws-picker summary").filter({hasText:"分析中"}).waitFor();
+  await page.locator(".ws-picker summary").click();
+  await page.locator(".ws-picker [data-id=blocked]").click();
+  await page.locator("dialog [name=summary]").fill("等待联调");
+  await page.locator("dialog [type=submit]").click();
+  await page.locator(".ws-picker summary").filter({hasText:"已阻塞"}).waitFor();
+  assert.deepEqual(calls[1],{op:"progress",taskId:"t0",stage:"blocked",summary:"等待联调"});
+  assert.deepEqual(calls[0],{op:"progress",taskId:"t0",stage:"analysis"});
+  await page.locator("dialog [data-ws=verify]").click();
+  await page.locator(".ws-upload input").setInputFiles({name:"shot.png",mimeType:"image/png",buffer:await page.screenshot()});
+  await page.locator(".ws-upload img").waitFor();
+  await page.locator(".ws-upload button").click();
+  assert.equal(await page.locator(".ws-upload input").inputValue(),"");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("dialog[open]").waitFor({state:"detached"});
+  assert.ok(await trigger.evaluate(el=>el===document.activeElement));
+  await root.getByRole("radio",{name:"列表"}).click();
+  await root.locator(".ws-task:not(.ws-tile)").waitFor();
+});
+
+test("Delivery summary, safe links, history, 404 and retry",async t=>{
+  const {page,go}=await setup(t);
+  const root=page.locator("#view-delivery");
+  await go("delivery");
+  assert.equal(await root.locator(".ws-shipment:visible").count(),2);
+  await root.getByRole("radio",{name:"未推送"}).click();
+  assert.equal(await root.locator(".ws-shipment:visible").count(),2);
+  await root.getByRole("radio",{name:"异常"}).click();
+  assert.equal(await root.locator(".ws-shipment:visible").count(),1);
+  const summary=root.locator(".ws-shipment>summary").first();
+  assert.match(await summary.innerText(),/3 仓库 · 已推送 2\/3 · 已合并 1\/3/);
+  await summary.click();
+  assert.equal(await root.locator(".ws-delivery").count(),3);
+  assert.equal(await root.locator(".ws-external").first().getAttribute("href"),"https://example.org/mr/0");
+  await root.locator(".ws-error summary").click();
+  await root.getByText(/单元测试失败/).waitFor();
+  await page.route("**/api/workspace/sync",r=>r.fulfill({status:404}));
+  await root.locator("[data-ws=sync]").click();
+  await page.locator(".ws-activity").filter({hasText:"暂不支持"}).waitFor();
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  await page.route("**/api/workspace/sync",async r=>{
+    assert.equal(r.request().method(),"POST");
+    assert.deepEqual(r.request().postDataJSON(),{});
+    await wait;
+    await r.fulfill({json:{synced:3,updated:2,warnings:[],syncedAt:new Date().toISOString()}});
+  });
+  await page.locator(".ws-activity button").click();
+  await page.locator(".ws-activity[data-state=busy] canvas").waitFor();
+  release();
+  await page.locator(".ws-activity[data-state=done]").filter({hasText:"已更新 2 / 3"}).waitFor();
+  await root.locator(".ws-shipment[open]").waitFor();
+  await root.getByRole("radio",{name:"全部",exact:true}).click();
+  await root.locator(".ws-done summary").first().click();
+  await root.locator(".ws-done .ws-shipment").waitFor();
+});
+
+test("Live motion preference, OS override and explicit MCP setup",async t=>{
+  const {page,capture}=await setup(t);
+  const status={enabled:true,hubEnabled:true,serverName:"workspace",instructionApplied:true,agents:[{id:"codex",name:"Codex",installed:true}]};
+  let body;
+  await page.route("**/api/workspace/mcp-*",r=>{
+    if(r.request().url().endsWith("setup")) body=r.request().postDataJSON();
+    return r.fulfill({json:r.request().url().endsWith("selftest")?{ok:true,steps:[{ok:true,name:"Hub",detail:"ready"}]}:status});
+  });
+  await page.evaluate(()=>window.workspaceAction("settings"));
+  for(const v of ["rich","minimal","standard"]) {
+    await page.selectOption("[name=motion]",v);
+    assert.deepEqual(await page.evaluate(()=>[document.body.dataset.wsMotion,localStorage["bw.motion"]]),[v,v]);
+    if(v==="minimal") assert.equal(await page.locator(".ws-folder b").first().evaluate(el=>getComputedStyle(el).transitionDuration),"0s");
+  }
+  await capture("mcp");
+  await page.locator(".ws-mcp input").check();
+  await page.locator("[data-mcp=setup]").click();
+  await page.locator(".ws-mcp").getByText("已应用 MCP 与共享指令").waitFor();
+  assert.deepEqual(body,{agents:["codex"],applyInstructions:true,enableHub:true});
+  await page.locator("[data-mcp=selftest]").click();
+  await page.locator(".ws-mcp").getByText(/Hub · ready/).waitFor();
+  await page.keyboard.press("Escape");
+  await page.route("**/api/workspace/mcp-status",r=>r.fulfill({status:404}));
+  await page.evaluate(()=>window.workspaceAction("settings"));
+  await page.locator(".ws-mcp .ws-error").filter({hasText:"暂不支持"}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.locator(".ws-recent[data-ws=project]").first().hover();
+  assert.equal(await page.locator(".ws-folder b").first().evaluate(el=>getComputedStyle(el).transform),"none");
+});
+
+test("Reordering never changes stage, and dividers remember width",async t=>{
+  const {page,go,calls}=await setup(t,1360,"en");
+  const rows=page.locator(".ws-plan [data-sort] .ws-open");
+  const reordered=page.waitForResponse(r=>r.url().endsWith("/api/workspace") && r.request().method()==="POST");
+  await rows.first().dragTo(rows.nth(1));
+  await reordered;
+  assert.deepEqual(calls[0],{op:"reorder",order:["t1","t0","t2"]});
+  const drag=async(el,delta)=>{
+    const b=await el.boundingBox();
+    const x=b.x+b.width/2,y=b.y+100;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+delta,y,{steps:5});
+    await page.mouse.up();
+  };
+  const edge=page.locator("#sideEdge");
+  await drag(edge,35);
+  assert.equal(await page.evaluate(()=>localStorage["magpie.sideWidth"]),"251");
+  await edge.dblclick();
+  assert.equal(await page.evaluate(()=>localStorage["magpie.sideWidth"]),"216");
+  await drag(edge,-135);
+  await page.locator("body.ws-rail").waitFor();
+  await page.locator("#sideToggle").click();
+  await page.locator("body:not(.ws-rail)").waitFor();
+  await go("records");
+  await page.locator("[data-wr=compose]").click();
+  const grip=page.locator(".wr-grip");
+  await grip.waitFor();
+  await drag(grip,50);
+  assert.ok(await page.evaluate(()=>Number(localStorage["bw.split"])>46));
+});

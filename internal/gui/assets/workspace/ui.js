@@ -4,6 +4,10 @@ import {todayView,tasksView,projectsView,deliveryView} from "./views.js";
 import {projectDetails,taskDetails,results} from "./details.js";
 import {taskForm,projectForm,planForm,deliveryForm,verifyForm,settingsForm} from "./forms.js";
 
+import {controls,morph,positions,sortEvents} from "./motion.js";
+import {feedback,suggestion,reportDivider,dockStatus} from "./shell.js";
+import {extension} from "./integration.js";
+
 const views={today:todayView,tasks:tasksView,projects:projectsView,delivery:deliveryView};
 let current, data, serial=0, timer, drag, day;
 const filters={};
@@ -30,7 +34,7 @@ function context(state) {
 async function reload(force=false) {
   const token=++serial, snapshot=await api("workspace");
   if (token!==serial) return;
-  if (!force && (drag || stack.length || document.activeElement?.matches(".ws-main :is(select,input,textarea)") || snapshot===data?.state && day===dateKey())) return;
+  if (!force && (drag || stack.length || current?.main.querySelector(".wr-projects[open]") || document.querySelector(".ws-options") || document.activeElement?.matches(".ws-main :is(select,input,textarea)") || snapshot===data?.state && day===dateKey())) return;
   const previous=data;
   data=context(snapshot);
   day=dateKey();
@@ -62,69 +66,63 @@ async function paint(previous) {
     const fresh=document.createElement("div");
     fresh.className="ws-main";
     root.replaceWith(fresh);
-    renderReports(fresh,data.state,{openTask:id=>run("task",id),escape:esc,dateKey,notify,zh:zh(),heading});
+    renderReports(fresh,data.state,{openTask:id=>run("task",id),escape:esc,dateKey,notify,zh:zh(),heading,feedback,reportDivider});
     return;
   }
-  const old=new Map([...root.querySelectorAll("[data-item]")].map(e=>[e.dataset.item,e.getBoundingClientRect()]));
-  const open=root.querySelector(".ws-done")?.open;
+  const old=positions(root);
+  const expanded=new Set([...root.querySelectorAll("[data-remember][open]")].map(el=>el.dataset.remember));
   const y=main.scrollTop;
-  const focused=document.activeElement?.closest("[data-ws]");
-  const focus=root.contains(focused) && [focused.dataset.ws,focused.dataset.id];
+  const focused=document.activeElement;
+  const focus=root.contains(focused);
+  const selection=focus && focused.matches(".ws-query input") && [focused.selectionStart,focused.selectionEnd];
   root.innerHTML=views[key](data,getFilter(key));
-  if(open && root.querySelector(".ws-done")) root.querySelector(".ws-done").open=true;
+  if(key==="today") suggestion(root.querySelector(".ws-idea"));
+  for(const d of root.querySelectorAll("[data-remember]")) if(expanded.has(d.dataset.remember)) d.open=true;
   main.scrollTop=y;
-  if(focus) [...root.querySelectorAll("[data-ws]")].find(el=>el.dataset.ws===focus[0] && el.dataset.id===focus[1])?.focus({preventScroll:true});
-  if(!old.size || calm() || !Element.prototype.animate) return;
-  const before=new Map(previous?.state.tasks.map(t=>[t.id,t.updatedAt]));
-  for(const el of root.querySelectorAll("[data-item]")) {
-    const id=el.dataset.item, from=old.get(id), to=el.getBoundingClientRect();
-    if(!to.width || to.bottom<0 || to.top>innerHeight) continue;
-    const dx=from?.width ? from.left-to.left : 0, dy=from?.width ? from.top-to.top : 5;
-    const changed=before.get(id)!==task(id)?.updatedAt;
-    if(dx || dy || changed) el.animate([
-      {transform:`translate(${dx}px,${dy}px)`,opacity:from?1:0,background:changed?"var(--ws-soft)":""},
-      {transform:"none",opacity:1}
-    ],{duration:changed?320:210,easing:"cubic-bezier(.2,.75,.25,1)"});
+  if(selection) {
+    const input=root.querySelector(".ws-query input");
+    input.focus({preventScroll:true});
+    input.setSelectionRange(...selection);
+  } else if(focus) {
+    const {ws,id,pick}=focused.dataset;
+    const target=[...root.querySelectorAll("[data-ws],[data-pick]")].find(el=>pick?el.dataset.pick===pick:
+      el.dataset.ws===ws && el.dataset.id===id && el.parentElement.dataset.group===focused.parentElement?.dataset.group);
+    target?.focus({preventScroll:true});
   }
+  const before=new Map(previous?.state.tasks.map(t=>[t.id,t.updatedAt]));
+  morph(root,old,id=>before.has(id) && before.get(id)!==task(id)?.updatedAt);
 }
-function sortEvents(main) {
-  main.ondragstart=e=>{
-    drag=e.target.closest("[data-item][draggable=true]");
-    if (drag) {e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",drag.dataset.item);}
-  };
-  main.ondragover=e=>{if(drag && drag.parentElement===e.target.closest("[data-sort]")) e.preventDefault();};
-  main.ondragend=()=>{drag=null;};
-  main.ondrop=e=>{
-    const el=e.target.closest("[data-item]");
-    if (!drag || !el || drag===el || drag.parentElement!==el.parentElement) return;
-    e.preventDefault();
-    const ids=[...el.parentElement.querySelectorAll("[data-item]")].map(row=>row.dataset.item);
-    const dest=ids.indexOf(el.dataset.item);
-    ids.splice(ids.indexOf(drag.dataset.item),1);
-    ids.splice(dest,0,drag.dataset.item);
-    drag=null;
-    save({op:"reorder",order:ids}).catch(statusErr);
-  };
+
+function filter(name,value) {
+  const f=getFilter(current.key);
+  f[name]=value;
+  if(name==="status") delete f.stage;
+  if(name==="stage") delete f.status;
+  keep("filters."+current.key,f);
+  return paint(data);
 }
 export async function open(main,key) {
   current={main,key};
   if (!main.querySelector(".ws-main")) {
     main.innerHTML='<div class="ws-main"></div>';
     main.addEventListener("click",click);
+    controls(main);
     main.onchange=e=>{
-      if(!e.target.closest(".ws-filters")) return;
-      const f=getFilter(key);
-      f[e.target.name]=e.target.value;
-      keep("filters."+key,f);
-      paint(data);
+      if(e.target.closest(".ws-filters") && e.target.dataset.pick) filter(e.target.dataset.pick,e.target.dataset.value);
     };
-    sortEvents(main);
+    main.oninput=e=>{if(!e.isComposing && e.target.matches(".ws-query input")) filter("q",e.target.value);};
+    main.oncompositionend=e=>{if(e.target.matches(".ws-query input")) filter("q",e.target.value);};
+    sortEvents(main,()=>{drag=true;},async order=>{
+      drag=false;
+      if(order) try {await save({op:"reorder",order});} catch(err) {statusErr(err);await paint(data);}
+    });
   }
   await reload(true);
   updateLater();
 }
 export function leave(key) {
   if (current?.key===key) {
+    if(key==="today") suggestion(null);
     current=null;
     clearTimeout(timer);
     drag=null;
@@ -132,8 +130,10 @@ export function leave(key) {
 }
 export async function invoke(action) {
   if (action==="reload") {
-    await reload(true);
-    return tr("工作数据已刷新","Workspace refreshed");
+    return feedback(tr("刷新中","Refreshing"),async()=>{
+      await reload(true);
+      return tr("工作数据已刷新","Workspace refreshed");
+    });
   }
   if(!data || !current) await reload(true);
   await run(action);
@@ -149,8 +149,14 @@ function surface(title,kind="") {
     ${iconBtn("close",tr("关闭","Close"),"close")}</header><div class="ws-content"></div></div>`;
   const panel={dialog,body:dialog.querySelector(".ws-content"),trigger};
   stack.push(panel);
+  controls(dialog);
   dialog.addEventListener("click",click);
-  dialog.oncancel=e=>{e.preventDefault();dismiss();};
+  dialog.oncancel=e=>{
+    e.preventDefault();
+    const picker=dialog.querySelector(".ws-picker[open]");
+    if(picker) {picker.open=false;picker.firstElementChild.focus();return;}
+    dismiss();
+  };
   dialog.onpointerdown=e=>{if(e.target===dialog) dismiss();};
   document.body.append(dialog);
   return panel;
@@ -161,23 +167,60 @@ function dismiss(all=false) {
     if (!p) return;
     p.dialog.close();
     p.dialog.remove();
+    dockStatus();
     if(p.trigger?.isConnected) p.trigger.focus({preventScroll:true});
-    else if (current && p.trigger?.dataset.ws) {
+    else if (p.trigger?.dataset.ws) {
       const {ws,id}=p.trigger.dataset;
-      [...current.main.querySelectorAll("[data-ws]")].find(el=>el.dataset.ws===ws && el.dataset.id===id)?.focus({preventScroll:true});
+      const root=top()?.body||current?.main;
+      const trigger=[...root?.querySelectorAll("[data-ws]")||[]].find(el=>el.dataset.ws===ws && el.dataset.id===id);
+      (trigger||root?.querySelector('[aria-checked=true],[aria-selected=true],.ws-primary'))?.focus({preventScroll:true});
     }
   } while(all && top());
 }
 function details(kind,id,tab="work") {
   const p=surface(kind==="task"?tr("任务详情","Task details"):tr("项目详情","Project details"),"ws-drawer");
-  Object.assign(p,{kind,id,tab});
+  Object.assign(p,{kind,id,tab,tabId:"ws-panel-"+stack.length});
   drawDetails(p);
   p.dialog.showModal();
 }
 function drawDetails(p) {
   const scroll=p.body.scrollTop;
-  p.body.innerHTML=p.kind==="task"?taskDetails(data,task(p.id),p.tab):projectDetails(data,project(p.id));
+  const old=positions(p.body);
+  const opened=new Set([...p.body.querySelectorAll("[data-remember][open]")].map(el=>el.dataset.remember));
+  const focus=p.body.contains(document.activeElement) && document.activeElement.closest("[data-group],.ws-picker");
+  p.body.innerHTML=p.kind==="task"?taskDetails(data,task(p.id),p.tab):projectDetails(data,project(p.id),p.tab);
+  const content=document.createElement("div");
+  content.className="ws-tab-content";
+  content.id=p.tabId;
+  content.setAttribute("role","tabpanel");
+  content.tabIndex=0;
+  const header=p.body.querySelector(".ws-fixed");
+  for(const tab of header.querySelectorAll("[role=tab]")) {
+    tab.id=p.tabId+"-"+tab.dataset.id;
+    tab.setAttribute("aria-controls",content.id);
+    if(tab.getAttribute("aria-selected")==="true") content.setAttribute("aria-labelledby",tab.id);
+  }
+  while(header.nextSibling) content.append(header.nextSibling);
+  p.body.append(content);
+  for(const el of p.body.querySelectorAll("[data-remember]")) if(opened.has(el.dataset.remember)) el.open=true;
+  dockStatus();
   p.body.scrollTop=scroll;
+  const form=p.body.querySelector(".ws-project-form");
+  if(form) form.onsubmit=async e=>{
+    e.preventDefault();
+    const submit=form.querySelector("button[type=submit]");
+    submit.disabled=true;
+    try {
+      await save(projectForm(project(p.id)).command(Object.fromEntries(new FormData(form))));
+      notify(tr("项目已保存","Project saved"),"ok");
+    } catch(err) {
+      const error=form.querySelector(".ws-error");
+      error.hidden=false;
+      error.textContent=err.message;
+    } finally {submit.disabled=false;}
+  };
+  if(focus) p.body.querySelector(focus.matches(".ws-picker")?".ws-picker summary":"[aria-selected=true]")?.focus({preventScroll:true});
+  morph(p.body,old);
 }
 async function save(command) {
   const result=await api("workspace",command);
@@ -201,10 +244,6 @@ function editor(spec,after) {
       const all=new FormData(form), values=Object.fromEntries(all);
       const cmd=await spec.command(values,all);
       const result=await save(cmd);
-      if(cmd.op==="settings") {
-        keep("density",values.density);
-        document.body.dataset.wsDensity=values.density;
-      }
       if(top()!==panel) return;
       dismiss();
       after?.(result);
@@ -242,7 +281,12 @@ function preview(id) {
   p.dialog.showModal();
 }
 function click(e) {
+  const link=e.target.closest(".ws-external");
+  if(link) {e.preventDefault();api("open",{url:link.href}).catch(statusErr);return;}
+  const picker=top()?.body.querySelector(".ws-picker[open]");
+  if(picker && !picker.contains(e.target)) picker.open=false;
   const b=e.target.closest("[data-ws]");
+  if(b?.dataset.ws==="segment") {filter(b.parentElement.dataset.group,b.dataset.id);return;}
   if(b) run(b.dataset.ws,b.dataset.id).catch(statusErr);
 }
 async function run(name,id) {
@@ -259,19 +303,34 @@ async function run(name,id) {
     case "settings":
       if(p?.dialog.classList.contains("ws-search")) dismiss();
       return editor(settingsForm(data));
-    case "layout":{
-      const f=getFilter(current.key);
-      f.layout=id;
-      keep("filters."+current.key,f);
-      return paint(data);
+    case "jump":
+      filters.tasks=id==="plan"?{range:"today"}:{status:id};
+      keep("filters.tasks",filters.tasks);
+      return show("tasks");
+    case "featureTask":
+      return editor(taskForm(data,p.id,null,{},id),r=>details("task",r.taskId));
+    case "stage":{
+      const target=task(p.id);
+      const picker=p.body.querySelector(".ws-picker");
+      picker.open=false;
+      picker.firstElementChild.focus();
+      if(id==="blocked") return editor({title:tr("标记阻塞","Block task"),
+        html:field("summary",tr("阻塞原因","Blocker"),target.stage==="blocked"?target.summary:"","text","required autofocus"),
+        command:({summary})=>({op:"progress",taskId:p.id,stage:id,summary})});
+      if(id!==target.development) return save({op:"progress",taskId:p.id,stage:id});
+      return;
     }
-    case "tab":p.tab=id;p.body.scrollTop=0;return drawDetails(p);
+    case "sync":return synchronize(id);
+    case "tab":
+      if(p.tab===id) return;
+      p.tab=id;
+      p.body.scrollTop=0;
+      return drawDetails(p);
     case "task":case "project":
       if(p?.dialog.classList.contains("ws-search")) dismiss();
       return details(name,id);
     case "linked":return details("task",id,"linked");
     case "newProject":return editor(projectForm(),r=>details("project",r.projectId));
-    case "editProject":return editor(projectForm(project(id)));
     case "archived":case "favorite":case "pinned":
       return save({op:"project",projectId:id,[name]:!project(id)[name]});
     case "newTask":case "sub":
@@ -296,4 +355,27 @@ async function run(name,id) {
       return save({op:"reminder",taskId,repo,environment,paused:!paused});
     }
   }
+}
+
+let syncing=false;
+function synchronize(projectId) {
+  if(syncing) return;
+  const job=async()=>{
+    syncing=true;
+    const button=document.querySelector("dialog[open] [data-ws=sync]")||current?.main.querySelector("[data-ws=sync]");
+    if(button) button.disabled=true;
+    try {
+      const result=await extension("sync",projectId?{projectId}:{});
+      await reload(true);
+      for(const panel of stack) if(panel.kind==="project" && panel.tab==="delivery") drawDetails(panel);
+      const done=tr("已更新 ","Updated ")+(result.updated||0)+" / "+(result.synced||0);
+      const warning=[result.warnings||[]].flat().join(" · ");
+      notify([done,warning].filter(Boolean).join(" · "),warning?"warn":"ok");
+      return done;
+    } finally {
+      syncing=false;
+      if(button) button.disabled=false;
+    }
+  };
+  return feedback(tr("正在同步","Syncing"),job);
 }

@@ -14,6 +14,11 @@ export function bots(node, paused) {
   </div>, node);
 }
 
+export function companion(node, paused) {
+  render(<BotAvatar type="clover" shading="fabric" face="eyes" size={48}
+    state={paused ? "default" : "working"} paused={paused} />, node);
+}
+
 export function searching(node, color) {
   render(<ThinkingOrb aria-hidden="true" state="searching" size={20} color={color} theme="light" />, node);
 }

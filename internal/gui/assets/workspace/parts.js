@@ -1,7 +1,7 @@
 import {dateKey, byRecent} from "./model.js";
 
 export const zh = () => /^zh/i.test(document.documentElement.lang || locale);
-export const tr = (cn,en) => zh() ? cn : en;
+export const tr = (cn,en) => zh() ? cn : t(en);
 export const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 export const stamp = value => value ? new Date(value).toLocaleString(zh() ? "zh-CN":"en", {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}) : "";
 export const stage = () => ({
@@ -12,15 +12,18 @@ export const stage = () => ({
 });
 export const verdicts = () => ({pending:tr("待验证","Pending"),pass:tr("通过","Passed"),fail:tr("失败","Failed"),
   recheck:tr("待复验","Recheck"),skip:tr("免验","Waived")});
-export const deliveries = () => ({unknown:tr("未知","Unknown"),uncommitted:tr("未提交","Not committed"),unpushed:tr("未推送","Not pushed"),
+export const deliveries = () => ({unknown:tr("未知","Unknown"),committed:tr("已提交","Committed"),uncommitted:tr("未提交","Not committed"),unpushed:tr("未推送","Not pushed"),
   pushed:tr("已推送","Pushed"),pending:tr("待合并","Open MR"),merged:tr("已合并","Merged"),deployed:tr("已部署","Deployed"),failed:tr("失败","Failed")});
 export function badge(key, words=stage()) {
-  const tone = ["completed","pass","deployed"].includes(key) ? "green" : ["blocked","fail","fix","failed","overdue"].includes(key) ? "red" :
+  const tone = ["completed","pass","passed","deployed"].includes(key) ? "green" : ["blocked","fail","fix","failed","overdue"].includes(key) ? "red" :
     ["recheck","developed","uncommitted","unpushed","pending","carry"].includes(key) ? "orange" :
     ["cancelled","planned","unknown"].includes(key) ? "gray" : "blue";
   return `<span class="ws-tag ws-${tone}">${esc(words[key] || key)}</span>`;
 }
 const paths = {
+  moon:"M17.4 12A7.7 7.7 0 0 1 8 2.6 7.7 7.7 0 1 0 17.4 12Z",
+  down:"M5 8l5 5 5-5",sync:"M17 8A7 7 0 0 0 5 5l-2 2m0-5v5h5M3 12a7 7 0 0 0 12 3l2-2m0 5v-5h-5",
+  upload:"M10 13V2m-4 4 4-4 4 4M3 12v5h14v-5",
   plus:"M10 3v14M3 10h14",right:"m8 5 5 5-5 5",close:"M5 5 15 15M15 5 5 15",arrow:"M4 16 16 4M5 4h11v11",
   expand:"M8 3H3v5M12 3h5v5M8 17H3v-5m9 5h5v-5",date:"M3 5h14v12H3zM3 9h14M6 3v4m8-4v4M7 12h1m3 0h1",
   task:"M2 8 10 4l8 4-8 4zM2 12l8 4 8-4",alert:"M10 6v5m0 3v.1M2 10a8 8 0 1 1 16 0 8 8 0 0 1-16 0",
@@ -35,7 +38,7 @@ export function action(key, label, id="", cls="", glyph="") {
   return `<button type="button" class="ws-btn ${cls}" data-ws="${key}" data-id="${esc(id)}">${glyph ? icon(glyph) : ""}${esc(label)}</button>`;
 }
 export function iconBtn(key,text,glyph,id="") {
-  return `<button type="button" data-ws="${key}" data-id="${esc(id)}" title="${esc(text)}" aria-label="${esc(text)}" class="ws-icon">${icon(glyph)}</button>`;
+  return `<button type="button" data-ws="${key}" data-id="${esc(id)}" data-tip="${esc(text)}" aria-label="${esc(text)}" class="ws-icon">${icon(glyph)}</button>`;
 }
 export function heading(title,actions="",sub="") {
   return `<header class="ws-head"><div class="ws-line"><h1>${esc(title)}</h1>${sub}</div><div class="ws-line">${actions}</div></header>`;
@@ -43,12 +46,27 @@ export function heading(title,actions="",sub="") {
 export function empty(title,cta="",glyph="done") {
   return `<div class="ws-empty"><span>${icon(glyph,23)}</span>${esc(title)}${cta}</div>`;
 }
-export function folder(id) {
-  return `<span aria-hidden="true" class="ws-folder" style="--hue:${[168,214,256,28,192][parseInt(id[0],16)%5] || 168}"><i></i></span>`;
+export function folder(id,n) {
+  const hue=[169,214,262,29,193,343][Array.from(id).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%6];
+  return `<span aria-hidden="true" class="ws-folder" style="--hue:${hue}"><i></i><i></i><i></i><b></b>${n==null?"":`<em>${n}</em>`}</span>`;
+}
+
+export function segments(name,items,chosen,label,tabs=false) {
+  const value=Object.hasOwn(items,chosen)?chosen:Object.keys(items)[0];
+  const layout=name==="layout";
+  return `<div class="${tabs?"ws-tabs":"ws-segments"}${layout?" ws-layout":""}" data-group="${name}" role="${tabs?"tablist":"radiogroup"}" aria-label="${label}">
+    ${Object.entries(items).map(([k,title])=>`<button type="button" data-ws="${tabs?"tab":"segment"}" data-id="${esc(k)}"
+      role="${tabs?"tab":"radio"}" aria-${tabs?"selected":"checked"}="${k===value}" tabindex="${k===value?0:-1}">
+      ${k===value?`<i data-indicator="${name}"></i>`:""}${layout?icon(k):""}${esc(title)}</button>`).join("")}</div>`;
+}
+
+export function filterChip(name,items,value,label=Object.values(items)[0]) {
+  return `<button type="button" class="ws-chip" aria-haspopup="menu" aria-label="${esc(label)}" data-pick="${name}"
+    data-options="${esc(JSON.stringify(items))}" data-value="${esc(value)}"><span>${esc(Object.hasOwn(items,value)?items[value]:Object.values(items)[0])}</span>${icon("down",13)}</button>`;
 }
 export const count = n => `<small class="ws-count">${n}</small>`;
 export function progress(t) {
-  function bar(label, done,total,k) {
+  function bar(label, done=0,total=0,k) {
     const pct = total ? Math.round(100*done/total) : 0;
     return `<div class="ws-meter"><div>${label} <span>${done}/${total} · ${total ? pct+"%" : "—"}</span></div>
       <div class="ws-track"><i style="width:${pct}%" class="${k}"></i></div></div>`;
@@ -66,15 +84,22 @@ export function field(name,label,value="",type="text",extra="") {
 }
 export const projectOptions = projects => Object.fromEntries(projects.map(p=>[p.id,p.name]));
 export function taskRow(t,p,{draggable=false,card=false,extra="",compact=false}={}) {
-  const next = t.stage==="blocked" ? t.summary : t.next || t.summary;
-  const late = t.dueDate && t.dueDate<dateKey() && t.stage!=="completed";
-  return `<div class="ws-task${card?" ws-tile":""}" data-item="${esc(t.id)}" draggable="${draggable}">
+  const blocked=t.stage==="blocked", next=blocked?t.summary:t.next||t.summary;
+  const late=t.dueDate && t.dueDate<dateKey() && t.stage!=="completed";
+  const project=[p?.name,t.feature].filter(Boolean).join(" · ");
+  const date=late?tr("逾期 ","Overdue ")+t.dueDate:t.planDate||t.dueDate&&tr("截止 ","Due ")+t.dueDate;
+  const plan=iconBtn("plan",tr("调整排期","Reschedule"),"date",t.id);
+  const meta=`<span class="ws-meta">${project?`<span>${esc(project)}</span>`:""}
+    ${!card && date?`<span class="${late?"ws-late":""}">${esc(date)}</span>`:""}${extra}${badge(t.stage)}</span>`;
+  return `<div class="ws-task${card?" ws-tile":""}${blocked?" ws-blocked":""}" data-stage="${esc(t.stage)}" data-item="${esc(t.id)}" ${draggable?"data-movable":""}>
     <button type="button" data-ws="task" data-id="${esc(t.id)}" class="ws-open">
-      ${card || compact ? "" : `<span class="ws-symbol">${icon("task",18)}</span>`}
-      <span class="ws-body"><strong>${esc(t.title)}</strong><small>${esc([p?.name,t.feature].filter(Boolean).join(" · "))}</small>
-      ${next && !compact ? `<span class="ws-next">${esc(next)}</span>` : ""}
-      ${late ? `<small class="ws-late">${tr("已逾期","Overdue")} · ${esc(t.dueDate)}</small>` : ""}
-      </span>${badge(t.stage)}</button>${extra}</div>`;
+      ${card && blocked?`<span class="ws-block">${icon("alert")}${esc(next||stage().blocked)}</span>`:""}
+      <span class="ws-body"><strong>${esc(t.title)}</strong>
+      ${next && !compact && !(card&&blocked)?`<span class="ws-next">${esc(next)}</span>`:""}
+      ${compact && p && project?`<small>${esc(project)}</small>`:""}</span>
+      ${compact?badge(t.stage):meta}${card?progress(t):""}</button>
+    ${compact?extra:card?`<div class="ws-foot"><small class="${late?"ws-late":""}">${esc(date||tr("未排期","Unscheduled"))}</small>${plan}</div>`:
+      `<div class="ws-tail">${plan}${iconBtn("verify",tr("记录验证","Log check"),"done",t.id)}</div>`}</div>`;
 }
 export const imageSrc = id => "api/workspace/evidence/"+encodeURIComponent(id);
 export function timeline(records) {

@@ -24,7 +24,6 @@
     '<div class="row pref"><div class="who"><div class="name" data-t>Work preferences</div></div><button class="text" id="ws-pref" data-t>Configure</button></div>');
   const tools = document.getElementById("ws-tools");
   document.getElementById("find").title="Search workspace";
-  tools.setAttribute("title", document.documentElement.lang.startsWith("zh") ? "AI 工具" : "AI utilities");
   function fold(on) {
     nav.classList.toggle("ws-fold", on);
     tools.setAttribute("aria-expanded", String(!on));
@@ -32,13 +31,17 @@
   function rail(on) {
     document.body.classList.toggle("ws-rail",on);
     for (const item of nav.querySelectorAll("button[data-view]")) {
-      if (on) item.title = item.textContent.trim();
-      else item.removeAttribute("title");
+      item.removeAttribute("title");
+      if (on) item.setAttribute("aria-label",item.textContent.trim());
+      else item.removeAttribute("aria-label");
     }
   }
   const keep = (k,v) => { try {localStorage.setItem("bw."+k, String(v));} catch {} };
+  document.body.dataset.wsMotion="standard";
   fold(true);
   try {
+    const motion=localStorage.getItem("bw.motion");
+    document.body.dataset.wsMotion=["minimal","rich"].includes(motion)?motion:"standard";
     fold(localStorage.getItem("bw.fold") !== "false");
     rail(localStorage.getItem("bw.rail") === "true");
   } catch {}
@@ -50,9 +53,14 @@
   };
   window.workspaceRail = () => {
     const on = !document.body.classList.contains("ws-rail");
-    navMorph(()=>{rail(on);renderSideToggle();});
+    const change=()=>{rail(on);renderSideToggle();sideWidth();};
+    if (document.body.dataset.wsMotion==="minimal") change();
+    else navMorph(change);
     keep("rail",on);
   };
+  document.addEventListener("DOMContentLoaded",()=>{
+    import("./shell.js").then(m=>m.install(nav)).catch(statusErr);
+  });
   const load = () => import("./ui.js");
   window.workspaceAction = action => load().then(ui => ui.invoke(action)).catch(statusErr);
   document.getElementById("ws-pref").onclick = () => window.workspaceAction("settings");
