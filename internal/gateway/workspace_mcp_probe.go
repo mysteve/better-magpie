@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/workspace"
 )
 
@@ -31,7 +32,7 @@ func CheckWorkspace(ctx context.Context) WorkspaceProbe {
 		p.Steps = append(p.Steps, WorkspaceStep{name, ok, detail})
 		return ok
 	}
-	dir, err := os.MkdirTemp("", "workspace-probe-")
+	dir, err := appdir.MkdirTemp("", "workspace-probe-")
 	if err != nil {
 		step("隔离目录", false, err.Error())
 		return p

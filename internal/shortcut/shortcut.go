@@ -94,8 +94,8 @@ func ensure(exe, portable, state string) error {
 		// Before the state file, only a link to this very exe is ours.
 		previous = exe
 	}
-	old := filepath.Join(filepath.Dir(lnk), legacyName+".lnk")
-	migrate := previous != "" && ownsLink(old, legacyName, previous)
+	// Never migrate or delete an existing Magpie.lnk so both apps coexist.
+	migrate := false
 	current := false
 	if _, statErr := os.Lstat(lnk); statErr == nil {
 		current = ownsLink(lnk, Name, exe)
@@ -120,12 +120,8 @@ func ensure(exe, portable, state string) error {
 			return err
 		}
 	}
-	// Keep the old link until the new one was written successfully.
-	if migrate {
-		if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-	}
+	// Keep any unrelated shortcut untouched.
+	_ = migrate
 	if stateErr == nil && previous == exe {
 		return nil
 	}
@@ -181,7 +177,7 @@ func UninstallCommand(exe string) string {
 // code "magpie" and writes that same key, and `winget upgrade` installed
 // it (liushiqi on X). This one is magpie's own: the app's identity in
 // its Windows manifest (build/windows/winres.json).
-const ProductCode = "ai.usemagpie.magpie"
+const ProductCode = brand.ProductCode
 
 // LegacyProductCode is the name the entry had before ProductCode. An
 // entry under it is moved, while it is magpie's (OwnUninstall).
@@ -213,12 +209,9 @@ func Remove(exe string) error {
 	var errs []error
 	exe = Target(exe)
 	if lnk, err := startMenu(); err == nil {
-		for _, name := range []string{Name, legacyName} {
-			path := filepath.Join(filepath.Dir(lnk), name+".lnk")
-			if ownsLink(path, name, exe) {
-				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-					errs = append(errs, err)
-				}
+		if ownsLink(lnk, Name, exe) {
+			if err := os.Remove(lnk); err != nil && !os.IsNotExist(err) {
+				errs = append(errs, err)
 			}
 		}
 	} else if !errors.Is(err, errNoStartMenu) {

@@ -18,7 +18,7 @@ func TestSavedAddrKeptForItsPort(t *testing.T) {
 	for _, c := range []struct {
 		port int
 		want string
-	}{{3512, "127.0.0.1:3512"}, {0, "127.0.0.1:3425"}, {80, "127.0.0.1:3425"}, {3511, "127.0.0.1:3511"}} {
+	}{{3512, "127.0.0.1:3512"}, {0, "127.0.0.1:3455"}, {80, "127.0.0.1:3455"}, {3511, "127.0.0.1:3511"}} {
 		if a := SavedAddrOf(Settings{Port: c.port}); a != c.want {
 			t.Fatalf("port %d: %s, want %s", c.port, a, c.want)
 		}

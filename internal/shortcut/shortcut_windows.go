@@ -13,11 +13,12 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/brand"
 )
 
-// appPath is where Win+R and `start magpie` look magpie.exe up: the user's
-// own, no administrator needed. A var so the test writes a key of its own.
-var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\magpie.exe`
+// appPath is where Win+R and `start better-workspace` look better-workspace.exe up,
+// isolated from magpie.exe. A var so the test writes a key of its own.
+var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\` + brand.ExeName
 
 func registerAppPath(exe string) {
 	if k, _, err := registry.CreateKey(registry.CURRENT_USER, appPath, registry.SET_VALUE); err == nil {
@@ -67,13 +68,7 @@ func registerUninstall(exe string) {
 	// Uninstall is the one button: there is nothing to modify or repair
 	_ = k.SetDWordValue("NoModify", 1)
 	_ = k.SetDWordValue("NoRepair", 1)
-	// The entry under the old name goes while it is magpie's. A
-	// newdee.Magpie installed by winget writes over that key, and magpie
-	// wrote over it again at its next start, so its version stayed beside
-	// magpie's uninstall: it goes too, since its uninstall is magpie's.
-	if own(legacyUninstallKey) {
-		_ = registry.DeleteKey(registry.CURRENT_USER, legacyUninstallKey)
-	}
+	// Never touch magpie's legacy uninstall key so an installed magpie stays intact.
 }
 
 // own reports whether the entry at key is magpie's (OwnUninstall).
@@ -91,14 +86,7 @@ func own(key string) bool {
 // is gone; another magpie's stays. One under the old name goes the same
 // way while it is magpie's, and another app's under it stays.
 func unregisterUninstall(exe string) error {
-	var errs []error
-	for _, key := range []string{uninstallKey, legacyUninstallKey} {
-		if key == legacyUninstallKey && !own(key) {
-			continue
-		}
-		errs = append(errs, unregisterEntry(key, exe))
-	}
-	return errors.Join(errs...)
+	return unregisterEntry(uninstallKey, exe)
 }
 
 // unregisterEntry deletes the entry at key unless it names another exe

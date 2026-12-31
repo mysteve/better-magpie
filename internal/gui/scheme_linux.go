@@ -55,19 +55,19 @@ func registerScheme() error {
 	data := dataHome()
 	iconErr := installIcon(data)
 	dir := filepath.Join(data, "applications")
-	path := filepath.Join(dir, "magpie.desktop")
+	path := filepath.Join(dir, brand.DirName+".desktop")
 	run, entry := schemeEntry(exe)
 	if old, err := os.ReadFile(path); err == nil {
 		text := string(old)
-		if strings.Contains(text, run) && strings.Contains(text, "x-scheme-handler/magpie") &&
+		if strings.Contains(text, run) && strings.Contains(text, "x-scheme-handler/"+brand.Scheme) &&
 			strings.Contains(text, "\nStartupWMClass="+programName+"\n") {
 			// Preserve local changes, including any custom Name.
-			entry = strings.Replace(text, "\nName=magpie\n", "\nName="+brand.Name+"\n", 1)
+			entry = strings.Replace(text, "\nName="+brand.DirName+"\n", "\nName="+brand.Name+"\n", 1)
 			if entry == text {
 				return iconErr
 			}
 		} else if _, rest, ok := strings.Cut(text, "\nName="); ok {
-			if name, _, _ := strings.Cut(rest, "\n"); name != "" && name != "magpie" {
+			if name, _, _ := strings.Cut(rest, "\n"); name != "" && name != brand.DirName {
 				entry = strings.Replace(entry, "\nName="+brand.Name+"\n", "\nName="+name+"\n", 1)
 			}
 		}
@@ -79,7 +79,7 @@ func registerScheme() error {
 		return err
 	}
 	_ = proc.Command("update-desktop-database", dir).Run()
-	return errors.Join(iconErr, proc.Command("xdg-mime", "default", "magpie.desktop", "x-scheme-handler/magpie").Run())
+	return errors.Join(iconErr, proc.Command("xdg-mime", "default", brand.DirName+".desktop", "x-scheme-handler/"+brand.Scheme).Run())
 }
 
 // schemeEntry is the desktop entry that starts exe, and its Exec line.
@@ -90,19 +90,19 @@ Type=Application
 Name=` + brand.Name + `
 Comment=Every agent's model. One place.
 ` + run + `
-Icon=magpie
+Icon=` + brand.DirName + `
 StartupWMClass=` + programName + `
 Categories=Development;Utility;
-MimeType=x-scheme-handler/magpie;
+MimeType=x-scheme-handler/` + brand.Scheme + `;
 Terminal=false
 `
 }
 
-// installIcon puts magpie's icon where the entry's Icon=magpie is looked
+// installIcon puts better-workspace's icon where the entry's Icon is looked
 // up, the user's hicolor theme, unless the same picture is there already.
 func installIcon(data string) error {
 	dir := filepath.Join(data, "icons", "hicolor", "256x256", "apps")
-	path := filepath.Join(dir, "magpie.png")
+	path := filepath.Join(dir, brand.DirName+".png")
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, desktopIcon) {
 		return nil
 	}
