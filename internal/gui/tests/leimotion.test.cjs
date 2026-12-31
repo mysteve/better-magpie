@@ -43,19 +43,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(result, { same: true, pinned: true, visible: ["view-usage"], replaced: true, playing: true });
     });
 
-    await t.test("enter and back use opposite directions in a compact window", async (t) => {
+    await t.test("compact sidebar stays anchored on enter and back", async (t) => {
       const page = await open(t, 480);
       await page.waitForFunction(() => typeof document.querySelector("#navBack").onclick === "function");
       const result = await page.evaluate(async () => {
-        const start = () => document.querySelector("main:not([hidden])").getAnimations().find((a) => a.id === "lei-page")?.effect.getKeyframes()[0].transform;
+        const start = () => document.querySelector("main:not([hidden])").getAnimations().find((a) => a.id === "lei-page")?.effect.getKeyframes().every(k => !k.transform || k.transform === "none");
         document.querySelector("#agentsLead [data-requests]").click();
         await Promise.resolve();
         const into = start();
         await document.querySelector("#navBack").onclick();
         return [into, start(), document.querySelector("main:not([hidden])").id];
       });
-      assert.match(result[0], /translateX\([1-9]/);
-      assert.match(result[1], /translateX\(-[1-9]/);
+      assert.deepEqual(result.slice(0, 2), [true, true]);
       assert.equal(result[2], "view-agents");
     });
 

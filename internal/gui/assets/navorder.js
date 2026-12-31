@@ -20,6 +20,8 @@ window.navHome = [...nav.querySelectorAll(":scope > .nav-gl:not([data-plugin-pag
 // reader's own, and comes back with the home order, folding as before
 // (pluginfold.js; its folds wait while the order is the reader's own)
 window.navArrange = function () {
+  // Workspace headings and their children form a fixed sequence.
+  if (nav.querySelector("#ws-tools")) return;
   const home = navHome, vs = home.flatMap((e) => e.dataset.view || []), o = navOrder(vs), own = o.join() !== vs.join();
   let prev = null;
   for (const e of own ? o.map((v) => home.find((b) => b.dataset.view === v)) : home) {

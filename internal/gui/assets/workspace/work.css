@@ -58,11 +58,19 @@ body.side-nav #nav #ws-tools {
 body.side-nav #nav #ws-tools i { margin-left:auto; font:18px system-ui; transition:transform var(--lb-fast); }
 body.side-nav #nav #ws-tools[aria-expanded=true] i { transform:rotate(90deg); }
 body.side-nav #nav.ws-fold > :is([data-view="agents"],[data-view="usage"],[data-view="providers"],[data-view="library"],.nav-sub) { display:none; }
-body.side-nav #nav.ws-fold:has(> button.on:not(.ws-link)) #ws-tools { color:var(--accent); }
-body.side-nav #nav.ws-fold > .nav-top-hl:has(~ button.on:not(.ws-link)) { visibility:hidden; }
+body.side-nav #nav.ws-fold:has(> button.on:not(.ws-link)) #ws-tools { color:var(--ws-good); background:var(--ws-soft); }
 body.side-nav.ws-rail { --side-w:64px !important; }
-body.side-nav.ws-rail :is(.brand,.side-edge,.nav-sub,.side-gw,.ws-label,#ws-tools span,#ws-tools i,#prefs span,#nav button[data-view] span):not(.no-fold) { display:none !important; }
+body.side-nav.ws-rail :is(.brand,.side-edge,.nav-sub,.side-gw,#ws-tools span,#prefs span,#nav button[data-view] span):not(.no-fold) { display:none !important; }
 body.side-nav.ws-rail :is(.side-top,#nav #ws-tools,#nav button[data-view],#prefs) { justify-content:center; }
+body.side-nav.ws-rail #nav .ws-label { margin-inline:0; text-align:center; font-size:10px; overflow-wrap:anywhere; }
+body.side-nav.ws-rail #nav #ws-tools { gap:3px; padding-inline:0; }
+body.side-nav.ws-rail #nav #ws-tools i { margin:0; }
+body.side-nav.ws-rail :is(#usageTab,#view-library .lib-tabs,#view-plugins .lib-tabs,#setTabs,#view-agents .ra-head):not([hidden]) { display:flex !important; }
+@media (max-width:760px) {
+  body.window.side-nav { padding-left:64px; }
+  body.window.side-nav:not(.ws-rail) .sidebar { z-index:20; box-shadow:var(--ws-shadow); }
+  body.window.side-nav .top:has(~ .ws-page:not([hidden])) #crumb::before { content:none; }
+}
 body.window.side-nav #nav button[data-view],body.window.side-nav #prefs { cursor:pointer; }
 body.window .ws-page {
   background:var(--ws-canvas); padding:24px var(--lb-gutter) 32px; overflow-y:auto; overflow-x:clip;
@@ -255,7 +263,7 @@ body.window.side-nav #nav>.nav-top-hl:not([hidden]) { background:var(--ws-soft);
 body.window.side-nav #nav:has(.nav-top-hl:not([hidden])) button.ws-link.on { background:none; box-shadow:none; }
 body.window.side-nav #nav button.ws-link.on { color:var(--ws-good); }
 body.window.side-nav .top:has(~ .ws-page:not([hidden])) { background:var(--ws-surface); }
-body.window.side-nav .top:has(~ .ws-page:not([hidden])) #find { border-radius:11px; min-width:158px; }
+body.window.side-nav .top:has(~ .ws-page:not([hidden])) #find { border-radius:11px; min-width:min(158px, max(28px, 100vw - 820px)); }
 body.window .top .ws-theme { cursor:pointer; }
 .top:not(:has(~ .ws-page:not([hidden]))) :is(.ws-theme,.ws-activity) { display:none; }
 .ws-activity,.ws-query,.ws-chip,.ws-segments,.ws-summary,.ws-segments button,.ws-picker summary {

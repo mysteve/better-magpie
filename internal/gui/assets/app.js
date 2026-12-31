@@ -19201,7 +19201,7 @@ function setPreload() {
   setHolds = [];
   let map = {};
   try { if (HTMLScriptElement.supports?.("importmap")) map = JSON.parse($('script[type="importmap"]')?.textContent || "{}").imports || {}; } catch {}
-  for (const n of "appearance gatewaymodepref instancename navpages navorder panelkey generalmore loginallow autoresetown acctfind currencyprefs timezone alerts agentcompact proxies pluginproxy githubtoken visionpref pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys updatesource ramuse clirow autobackup".split(" "))
+  for (const n of "appearance gatewaymodepref instancename panelkey generalmore loginallow autoresetown acctfind currencyprefs timezone alerts agentcompact proxies pluginproxy githubtoken visionpref pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys updatesource ramuse clirow autobackup".split(" "))
     document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", fetchPriority: "low", href: new URL(map[`./${n}.js`] || `./${n}.js`, location.href).href }));
 }
 async function setShow() {
@@ -19234,7 +19234,7 @@ function renderSettings() {
   if (web) modDraw("renderGatewayMode", () => import("./gatewaymodepref.js"), () => renderGatewayMode(s));
   // Network and sharing's Advanced: what this magpie is called
   modDraw("instanceName", () => import("./instancename.js"), () => instanceName(s, keep));
-  modDraw("renderNavPages", () => import("./navpages.js"), () => renderNavPages());
+  if (!window.workspaceTools) modDraw("renderNavPages", () => import("./navpages.js"), () => renderNavPages());
   // the keys that do it too, in the choices' tooltip; a browser tab's
   // keys are its own zoom's, and its size is this browser's alone
   $("#textSizeSegs").title = web ? t("Everything on this page, larger, in this browser only") : t("Everything in magpie's windows, larger; {keys} too", { keys: textSizeKeys() });
@@ -21502,7 +21502,7 @@ function taskRoot(v) {
   if (parent === "usage" && featuresOff.has("usage")) return "providers";
   return parent || tab;
 }
-const navMine = () => navList("Hidden").filter((id) => id !== "providers" && !taskParent[id]);
+const navMine = () => window.workspaceTools ? [] : navList("Hidden").filter((id) => id !== "providers" && !taskParent[id]);
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-task-page]");
   if (!b || b.disabled || featureHides(b)) return;
@@ -21514,7 +21514,7 @@ document.addEventListener("click", async (e) => {
 function navHides() {
   if (mode !== "window") return;
   // the reader's own order (navorder.js), imported only once there is one
-  window.navArrange ? navArrange() : navList("Order").length && import("./navorder.js").then(navHides, () => {});
+  if (!window.workspaceTools) window.navArrange ? navArrange() : navList("Order").length && import("./navorder.js").then(navHides, () => {});
   for (const b of $("#nav").querySelectorAll("button[data-view]")) b.hidden = b.hasAttribute("data-secondary") || gatewayHides(b.dataset.view) || featureHides(b) || navMine().includes(b.dataset.view);
   // the header is fitted to the tabs left, which may have room in the middle
   // again (煮酒 on Discord), and the thumb goes where the page's tab now is
@@ -21845,7 +21845,7 @@ if (mode === "window" && window.bootPrefs?.pin && !web) {
 // an iPad held upright had a phone's tab bar). app.css and phonetabs.js
 // ask the same.
 var PHONE_NAV = "(max-width: 760px), (pointer: coarse) and (max-width: 1024px) and (max-height: 500px)";
-function phoneWeb() { return document.body.classList.contains("web") && matchMedia(PHONE_NAV).matches; }
+function phoneWeb() { return !window.workspaceTools && document.body.classList.contains("web") && matchMedia(PHONE_NAV).matches; }
 matchMedia(PHONE_NAV).addEventListener?.("change", () => { layoutNav(); fitTop(); });
 
 // A narrow window has no room for the whole header: the name goes, leaving
@@ -21932,7 +21932,7 @@ function layoutNav() {
   if (mode !== "window") return;
   // magpie web on a phone has its own tab bar (phonetabs.js) and no title bar
   if (phoneWeb()) import("./phonetabs.js").catch(() => {});
-  const on = !phoneWeb() && (navPick ? navPick === "side" : sideFits());
+  const on = !!window.workspaceTools || !phoneWeb() && (navPick ? navPick === "side" : sideFits());
   if (layoutNav.done && on === sideNav()) {
     // the button goes with the phone's layout all the same
     const was = $("#sideToggle").hidden;
@@ -22047,7 +22047,7 @@ function renderSideToggle() {
 }
 function toggleSideNav() {
   if (mode !== "window" || phoneWeb()) return;
-  if (sideNav() && sideFits() && window.workspaceRail) return window.workspaceRail();
+  if (sideNav() && window.workspaceRail) return window.workspaceRail();
   navPick = sideNav() ? "top" : "side";
   try { localStorage.setItem("magpie.navLayout", navPick); } catch { /* this time only */ }
   navMorph(layoutNav);

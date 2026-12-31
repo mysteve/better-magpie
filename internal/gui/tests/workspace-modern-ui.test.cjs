@@ -38,15 +38,22 @@ function fixture() {
   return {tasks,projects,deliveries,records,settings:{templates:{},excludedDirectories:[],excludedProjects:[]}};
 }
 
-async function setup(t,width=1360,lang="zh") {
+async function setup(t,width=1360,lang="zh",dirty=false) {
   const browser=await chromium.launch({channel:"chromium"});
   const page=await browser.newPage({viewport:{width,height:width===480?760:860},reducedMotion:"no-preference"});
   const errors=[],calls=[],state=fixture();
-  page.setDefaultTimeout(5000);
-  page.on("pageerror",e=>errors.push(e.stack));
+  page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(60000);
+  if(dirty) await page.addInitScript(()=>{
+    localStorage["magpie.navOrder"]=JSON.stringify(["library","agents","records","projects","usage","today","agents","gone"]);
+    localStorage["magpie.navHidden"]=JSON.stringify(["tasks","library"]);
+    localStorage["magpie.navLayout"]="top";
+  });
+  page.on("pageerror",e=>errors.push(e.stack||e.message));
   page.on("request",r=>{if(!r.url().startsWith("http://magpie.test/")) errors.push(r.url());});
   t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
   await page.route("**/*",server(lang));
+  await page.route("**/api/providers*",r=>r.fulfill({json:{providers:[],presets:[],excluded:[],plugins:[],gateway:{running:true,url:"http://127.0.0.1:3455",calls:[]}}}));
   await page.route("**/api/settings",r=>r.fulfill({json:{lang,theme:r.request().postDataJSON()?.theme||"light"}}));
   await page.route("**/api/workspace*",async r=>{
     const req=r.request();
@@ -74,7 +81,7 @@ async function setup(t,width=1360,lang="zh") {
   };
   await page.goto("http://magpie.test/?view=today");
   await page.locator(".ws-plan").waitFor();
-  return {page,calls,go,capture};
+  return {page,calls,go,capture,state};
 }
 
 for(const width of [1360,480]) test("Workspace layout "+width,async t=>{
@@ -304,4 +311,55 @@ test("Reordering never changes stage, and dividers remember width",async t=>{
   await grip.waitFor();
   await drag(grip,50);
   assert.ok(await page.evaluate(()=>Number(localStorage["bw.split"])>46));
+});
+
+for(const width of [1360,480]) for(const dirty of [true,false]) test("Fixed workspace navigation "+width+" legacy="+dirty,async t=>{
+  const {page,capture}=await setup(t,width,"zh",dirty);
+  const tools=page.locator("#ws-tools");
+  const check=async(open,active)=>{
+    await page.waitForFunction(()=>!document.documentElement.classList.contains("nav-morph") && !navTop.raf);
+    const result=await page.evaluate(()=>{
+      const rows=[...document.querySelectorAll("#nav > :is(.ws-label,#ws-tools,button[data-view]:not([data-secondary]))")];
+      const rect=b=>{const {top,bottom,left,right}=b.getBoundingClientRect();return {top,bottom,left,right};};
+      const hl=document.querySelector(".nav-top-hl");
+      const on=document.querySelector("#nav button.on");
+      return {ids:rows.map(b=>b.dataset.view||b.id||b.className),positions:rows.map(rect),
+        selected:on?.dataset.view,button:on&&rect(on),highlight:hl.offsetWidth?rect(hl):null};
+    });
+    assert.deepEqual(result.ids,["ws-label","today","tasks","projects","delivery","records","ws-tools","agents","providers","usage","library"]);
+    const pos=result.positions;
+    for(let i=0;i<(open?11:7);i++) {
+      assert.ok(pos[i].bottom>pos[i].top && (!i || pos[i].top>pos[i-1].top),JSON.stringify(result));
+    }
+    for(const b of pos.slice(7)) assert.ok(open?b.top>pos[6].bottom:b.bottom===0,JSON.stringify(result));
+    assert.equal(await tools.getAttribute("aria-expanded"),String(open));
+    assert.equal(result.selected,active);
+    if(!active || !open && active!=="today") assert.equal(result.highlight,null);
+    else for(const k of ["top","bottom","left","right"]) assert.ok(Math.abs(result.highlight[k]-result.button[k])<1,JSON.stringify(result));
+  };
+  await check(false,"today");
+  await tools.click();
+  await check(true,"today");
+  for(const key of ["agents","providers"]) {
+    await page.locator('#nav button[data-view='+key+']').click();
+    await page.locator("#view-"+key).waitFor();
+    await check(true,key);
+  }
+  await page.mouse.move(width-10,500);
+  if(!dirty) await capture("nav-"+width);
+  await tools.click();
+  await check(false,"providers");
+  await tools.click();
+  await check(true,"providers");
+  await page.locator("#sideToggle").click();
+  await check(true,"providers");
+  if(width===480 && !dirty) await capture("sidebar-expanded-480");
+  await page.locator("#sideToggle").click();
+  await page.setViewportSize({width:width===480?1360:480,height:760});
+  await check(true,"providers");
+  await page.locator("#prefs").click();
+  await page.locator("#ws-pref").waitFor();
+  assert.equal(await page.locator("#navPagesRow").isVisible(),false);
+  await page.evaluate(()=>settingsLoad);
+  await check(true,undefined);
 });

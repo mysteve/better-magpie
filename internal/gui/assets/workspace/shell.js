@@ -175,16 +175,10 @@ export function install(nav) {
     if(document.body.classList.contains("ws-rail")) entry.setAttribute("aria-label",entry.textContent.trim());
   }
   tools.addEventListener("click",()=>{
-    if(still()) return;
-    const opening=!nav.classList.contains("ws-fold");
+    if(still() || nav.classList.contains("ws-fold")) return;
+    // Keep the rows at their final geometry while the highlight fades in.
     for(const b of nav.querySelectorAll("button[data-view]:not(.ws-link,[hidden],[data-secondary])")) {
-      b.getAnimations?.().filter(a=>a.id==="ws-fold").forEach(a=>a.cancel());
-      if(!opening) b.style.display="flex";
-      else b.style.removeProperty("display");
-      const frames=[{height:"0px",opacity:0,overflow:"hidden"},{height:"var(--lb-nav-h)",opacity:1,overflow:"hidden"}];
-      const anim=b.animate?.(opening?frames:frames.reverse(),{id:"ws-fold",duration:180,easing:"ease-out"});
-      if(anim) anim.onfinish=()=>b.style.removeProperty("display");
-      else b.style.removeProperty("display");
+      b.animate?.([{opacity:0},{opacity:1}],{duration:180,easing:"ease-out"});
     }
   });
   const button=document.createElement("button");

@@ -28,6 +28,8 @@
     nav.classList.toggle("ws-fold", on);
     tools.setAttribute("aria-expanded", String(!on));
   }
+  const compact=matchMedia("(max-width: 760px)");
+  let desktopRail=false;
   function rail(on) {
     document.body.classList.toggle("ws-rail",on);
     for (const item of nav.querySelectorAll("button[data-view]")) {
@@ -43,12 +45,19 @@
     const motion=localStorage.getItem("bw.motion");
     document.body.dataset.wsMotion=["minimal","rich"].includes(motion)?motion:"standard";
     fold(localStorage.getItem("bw.fold") !== "false");
-    rail(localStorage.getItem("bw.rail") === "true");
+    desktopRail=localStorage.getItem("bw.rail") === "true";
   } catch {}
+  rail(compact.matches || desktopRail);
+  compact.addEventListener("change",()=>{
+    rail(compact.matches || desktopRail);
+    renderSideToggle();
+    navTopGo(navTopOn(),false);
+  });
   window.workspaceTools = () => fold(false);
   if (new URLSearchParams(location.search).get("view")==="agents") fold(false);
   tools.onclick = () => {
     fold(!nav.classList.contains("ws-fold"));
+    navTopGo(navTopOn(),true);
     keep("fold",nav.classList.contains("ws-fold"));
   };
   window.workspaceRail = () => {
@@ -56,7 +65,7 @@
     const change=()=>{rail(on);renderSideToggle();sideWidth();};
     if (document.body.dataset.wsMotion==="minimal") change();
     else navMorph(change);
-    keep("rail",on);
+    if(!compact.matches) keep("rail",desktopRail=on);
   };
   document.addEventListener("DOMContentLoaded",()=>{
     import("./shell.js").then(m=>m.install(nav)).catch(statusErr);
