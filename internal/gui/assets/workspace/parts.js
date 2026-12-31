@@ -10,15 +10,17 @@ export const stage = () => ({
   cancelled:tr("已取消","Cancelled"), fix:tr("待修复","Fix needed"), recheck:tr("待复验","Recheck"),
   completed:tr("已完成","Completed"),
 });
-export const verdicts = () => ({pending:tr("待验证","Pending"),pass:tr("通过","Passed"),fail:tr("失败","Failed"),
-  recheck:tr("待复验","Recheck"),skip:tr("免验","Waived")});
+export const verdicts = () => ({pending:t("Pending"),pass:t("Passed"),fail:t("Not passed"),
+  recheck:t("Needs recheck"),skip:t("Skip")});
 export const deliveries = () => ({unknown:tr("未知","Unknown"),committed:tr("已提交","Committed"),uncommitted:tr("未提交","Not committed"),unpushed:tr("未推送","Not pushed"),
   pushed:tr("已推送","Pushed"),pending:tr("待合并","Open MR"),merged:tr("已合并","Merged"),deployed:tr("已部署","Deployed"),failed:tr("失败","Failed")});
-export function badge(key, words=stage()) {
-  const tone = ["completed","pass","passed","deployed"].includes(key) ? "green" : ["blocked","fail","fix","failed","overdue"].includes(key) ? "red" :
+function tone(key) {
+  return ["completed","pass","passed","deployed"].includes(key) ? "green" : ["blocked","fail","fix","failed","overdue"].includes(key) ? "red" :
     ["recheck","developed","uncommitted","unpushed","pending","carry"].includes(key) ? "orange" :
     ["cancelled","planned","unknown"].includes(key) ? "gray" : "blue";
-  return `<span class="ws-tag ws-${tone}">${esc(words[key] || key)}</span>`;
+}
+export function badge(key, words=stage()) {
+  return `<span class="ws-tag ws-${tone(key)}">${esc(words[key] || key)}</span>`;
 }
 const paths = {
   folder:"M2 16V4h6l2 2h8v10zM2 9h16",
@@ -63,13 +65,13 @@ export function folder(id,n) {
   return `<span aria-hidden="true" class="ws-folder" style="--hue:${hue}"><i></i><i></i><i></i><b></b>${n==null?"":`<em>${n}</em>`}</span>`;
 }
 
-export function segments(name,items,chosen,label,{tabs=false,field=false,glyphs}={}) {
+export function segments(name,items,chosen,label,{tabs=false,field=false,glyphs,disabled=[]}={}) {
   const value=Object.hasOwn(items,chosen)?chosen:Object.keys(items)[0];
   const layout=name==="layout",glyph=k=>layout?k:glyphs?.[k];
   const action=field?"data-choice":`data-ws="${tabs?"tab":"segment"}"`;
   return `<div class="${tabs?"ws-tabs":"ws-segments"}${layout?" ws-layout":""}" data-group="${name}" role="${tabs?"tablist":"radiogroup"}" aria-label="${esc(label)}">
     ${field?`<input type="hidden" name="${name}" value="${esc(value)}">`:""}
-    ${Object.entries(items).map(([k,title])=>`<button type="button" ${action} data-id="${esc(k)}"
+    ${Object.entries(items).map(([k,title])=>`<button type="button" ${action} data-id="${esc(k)}"${disabled.includes(k)?" disabled":""}
       role="${tabs?"tab":"radio"}" aria-${tabs?"selected":"checked"}="${k===value}" tabindex="${k===value?0:-1}">
       ${k===value?`<i data-indicator="${name}"></i>`:""}${glyph(k)?icon(glyph(k)):""}${esc(title)}</button>`).join("")}</div>`;
 }
@@ -87,10 +89,19 @@ export function progress(t) {
   }
   return `<div class="ws-progress">${bar(tr("开发","Dev"), t.devDone,t.devTotal,"ws-dev")}${bar(tr("验证","Checks"), t.verifyDone,t.verifyTotal,"ws-verified")}</div>`;
 }
-export const options = (items,value) => Object.entries(items).map(([k,v]) =>
-  `<option value="${esc(k)}"${k===value?" selected":""}>${esc(v)}</option>`).join("");
-export function select(name,items,value,label="",extra="") {
-  return `<label class="ws-field">${esc(label)}<select name="${name}" aria-label="${esc(label || Object.values(items)[0])}" ${extra}>${options(items,value)}</select></label>`;
+export function segmentField(name,items,value,label,disabled) {
+  return `<div class="ws-field ws-segment-field">${esc(label)}${segments(name,items,value,label,{field:true,disabled})}</div>`;
+}
+export function optionText(name,value,title) {
+  const dot=name==="stage" || name==="deliveryStatus";
+  return `${dot?`<i aria-hidden="true" class="ws-dot ws-${tone(value)}"></i>`:""}<span>${esc(title)}</span>`;
+}
+export function select(name,items,chosen,label,required=false) {
+  const value=Object.hasOwn(items,chosen)?chosen:Object.keys(items)[0]??"";
+  return `<ws-select data-options="${esc(JSON.stringify(items))}"><label class="ws-field">${esc(label)}
+    <input type="hidden" name="${name}" value="${esc(value)}"${required?" required":""}>
+    <button type="button" class="ws-select" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}">
+      <span class="ws-value"></span>${icon("down",16)}</button></label></ws-select>`;
 }
 export function field(name,label,value="",type="text",extra="") {
   return `<label class="ws-field">${esc(label)}${type==="textarea" ? `<textarea name="${name}" rows="3" ${extra}>${esc(value)}</textarea>` :

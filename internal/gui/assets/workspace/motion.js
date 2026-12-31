@@ -1,6 +1,8 @@
 import {still} from "./shell.js";
+import {optionText,icon} from "./parts.js";
 
 const ease="cubic-bezier(.2,.8,.22,1)";
+const spring="cubic-bezier(.19,.92,.28,1.12)";
 const key=el=>el.dataset.item || "indicator-"+el.dataset.indicator;
 const nodes=root=>root.querySelectorAll("[data-item],[data-indicator]");
 export function positions(root) {
@@ -21,7 +23,9 @@ export function morph(root,from,changed=()=>false) {
   }
   for(const [el,initial] of frames) {
     el.style.transformOrigin="top left";
-    el.animate?.([initial,{transform:"none"}],{duration:el.dataset.indicator?185:245,easing:ease});
+    const rich=el.dataset.indicator && root.closest(".ws-segment-field") && document.body.dataset.wsMotion==="rich";
+    el.animate?.([initial,{transform:"none"}],{duration:rich?200:el.dataset.indicator?185:245,
+      easing:rich?spring:ease});
   }
 }
 
@@ -94,6 +98,13 @@ export function sortEvents(main,start,finish) {
   });
 }
 
+function commitChoice(input,value) {
+  if(input.value===value) return;
+  input.value=value;
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+  input.dispatchEvent(new Event("change",{bubbles:true}));
+}
+
 function choose(button) {
   const group=button.parentElement;
   const current=group.querySelector("[aria-checked=true]");
@@ -106,10 +117,151 @@ function choose(button) {
   const indicator=current.querySelector("[data-indicator]");
   indicator.getAnimations().forEach(a=>a.cancel());
   button.prepend(indicator);
+  commitChoice(group.querySelector("input"),button.dataset.id);
   morph(group,from);
-  const input=group.querySelector("input");
-  input.value=button.dataset.id;
-  input.dispatchEvent(new Event("change",{bubbles:true}));
+}
+
+// The named hidden input owns the submitted value and bubbles one change to
+// the component and form. Hidden inputs cannot enforce required themselves.
+customElements.define("ws-select",class extends HTMLElement {
+  static formAssociated=true;
+  internals=this.attachInternals();
+  render() {
+    const {input,button,items}=this;
+    const missing=input.required && !input.value;
+    const title=items[input.value]??t("No matches.");
+    this.internals.setValidity(missing?{valueMissing:true}:{},missing?t("No matches."):"",button);
+    button.setAttribute("aria-description",title);
+    button.querySelector(".ws-value").innerHTML=optionText(input.name,input.value,title);
+  }
+  connectedCallback() {
+    this.input=this.querySelector("input");
+    this.button=this.querySelector("button");
+    this.items=JSON.parse(this.dataset.options);
+    this.addEventListener("change",this.render);
+    this.render();
+    const button=this.button;
+    button.onclick=()=>button.classList.contains("open")?closeProtoMenu():openSelect(this);
+    button.onkeydown=e=>{
+      if(e.key!=="ArrowDown" && e.key!=="ArrowUp") return;
+      e.preventDefault();
+      button.click();
+    };
+  }
+});
+
+function openSelect({button,input,items}) {
+  closeProtoMenu();
+  const dialog=button.closest("dialog");
+  // A transform during the dialog's entrance would make it the fixed
+  // containing block instead of the viewport.
+  for(const a of dialog.getAnimations()) if(a.animationName==="ws-in") a.finish();
+  const box=el("div","ws-popup"),list=el("div","ws-listbox");
+  const entries=Object.entries(items);
+  const search=entries.length>8?el("input"):null;
+  list.id="ws-list-"+input.name;
+  list.setAttribute("role","listbox");
+  list.setAttribute("aria-label",button.getAttribute("aria-label"));
+  if(input.required) list.setAttribute("aria-required","true");
+  list.tabIndex=-1;
+  if(search) {
+    const head=el("div","ws-filter");
+    head.innerHTML=icon("search");
+    search.placeholder=t("Search {n}…",{n:entries.length});
+    search.setAttribute("aria-label",search.placeholder);
+    search.setAttribute("role","combobox");
+    search.setAttribute("aria-autocomplete","list");
+    search.setAttribute("aria-expanded","true");
+    search.setAttribute("aria-controls",list.id);
+    search.autocomplete="off";
+    head.append(search);
+    box.append(head);
+  }
+  const options=entries.map(([value,title],i)=>{
+    const option=el("div","ws-option");
+    option.id=list.id+"-"+i;
+    option.setAttribute("role","option");
+    option.setAttribute("aria-selected",String(input.value===value));
+    option.innerHTML=optionText(input.name,value,title);
+    if(input.value===value) option.append(svg(CHECK,15,2));
+    option.onclick=()=>{
+      closeProtoMenu();
+      button.focus({preventScroll:true});
+      commitChoice(input,value);
+    };
+    list.append(option);
+    return option;
+  });
+  const empty=el("div","ws-no-match",t("No matches."));
+  empty.setAttribute("role","status");
+  empty.hidden=!!options.length;
+  box.append(list,empty);
+  const anchor=button.getBoundingClientRect();
+  box.style.width=anchor.width+"px";
+  dialog.append(box);
+  placeMenu(box,button);
+  button.classList.add("open");
+  button.setAttribute("aria-controls",list.id);
+  button.setAttribute("aria-expanded","true");
+
+  let shown=options,active;
+  function highlight(option) {
+    active?.classList.remove("active");
+    active=option;
+    const owner=document.activeElement===search?search:list;
+    if(!active) return owner.removeAttribute("aria-activedescendant");
+    active.classList.add("active");
+    owner.setAttribute("aria-activedescendant",active.id);
+    // Scroll only the options, never the form behind the popup.
+    const y=active.offsetTop;
+    if(y<list.scrollTop) list.scrollTop=y;
+    else if(y+active.offsetHeight>list.scrollTop+list.clientHeight) list.scrollTop=y+active.offsetHeight-list.clientHeight;
+  }
+  if(search) {
+    const labels=entries.map(([,title])=>title.toLocaleLowerCase());
+    search.oninput=()=>{
+      const q=search.value.trim().toLocaleLowerCase();
+      shown=options.filter((option,i)=>{
+        option.hidden=!labels[i].includes(q);
+        return !option.hidden;
+      });
+      empty.hidden=!!shown.length;
+      box.placed();
+      highlight(shown[0]);
+    };
+  }
+  const keys=e=>{
+    if(e.isComposing || e.keyCode===229) return;
+    if(e.key==="Tab") {
+      closeProtoMenu();
+      button.focus({preventScroll:true});
+      return;
+    }
+    const arrow=e.key==="ArrowDown" || e.key==="ArrowUp";
+    if(arrow || e.key==="Enter" || e.target!==search && [" ","Home","End"].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if(!shown.length) return;
+      if(arrow) highlight(shown[(shown.indexOf(active)+(e.key==="ArrowDown"?1:-1)+shown.length)%shown.length]);
+      else if(e.key==="Home" || e.key==="End") highlight(e.key==="Home"?shown[0]:shown.at(-1));
+      else active?.click();
+    }
+  };
+  // A scroll queued before the click may arrive after placement. Only
+  // dismiss if the trigger actually moved.
+  const scroll=e=>{
+    if(!scrollCloses(box,e)) return;
+    const rect=button.getBoundingClientRect();
+    if(rect.top!==anchor.top || rect.left!==anchor.left) closeProtoMenu();
+  };
+  holdMenu(box,button,keys,scroll,()=>button.removeAttribute("aria-controls"));
+  (search && typeFirst()?search:list).focus({preventScroll:true});
+  highlight(list.querySelector("[aria-selected=true]")||shown[0]);
+  if(!still()) {
+    const rich=document.body.dataset.wsMotion==="rich";
+    box.animate?.([{opacity:0,transform:rich?"scale(.95)":"scale(.98)"},{opacity:1,transform:"none"}],
+      {duration:rich?195:170,easing:rich?spring:ease});
+  }
 }
 
 export function disclose(d,opening) {
@@ -158,7 +310,7 @@ export function controls(root) {
     e.preventDefault();
     const picker=group.matches(".ws-picker");
     if(picker) group.open=true;
-    const buttons=[...group.querySelectorAll("button")], n=buttons.length;
+    const buttons=[...group.querySelectorAll("button:enabled")], n=buttons.length;
     const rows=group.dataset.group==="deliveryTemplate" && /Up|Down/.test(e.key);
     const step=(/Left|Up/.test(e.key)?-1:1)*(rows?getComputedStyle(group).gridTemplateColumns.split(" ").length:1);
     const index=buttons.indexOf(e.target);

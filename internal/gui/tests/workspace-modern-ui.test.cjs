@@ -1,9 +1,19 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const path=require("node:path");
+const fs=require("node:fs");
 const {chromium}=require("playwright");
 const {server}=require("./app-pages.cjs");
 const {dateKey}=require("../assets/workspace/model.js");
+
+test("Workspace sources never create a native select",()=>{
+  const dir=path.join(__dirname,"../assets/workspace");
+  for(const file of fs.readdirSync(dir).filter(f=>f.endsWith(".js"))) {
+    const source=fs.readFileSync(path.join(dir,file),"utf8");
+    const match=source.match(/<select\b|(?:createElement|\bel)\(\s*["'`]select["'`]/i);
+    assert.equal(match?.[0],undefined,file+" creates a native select");
+  }
+});
 
 function fixture() {
   const now=new Date(), today=dateKey(now);
@@ -61,6 +71,10 @@ async function setup(t,width=1360,lang="zh",dirty=false) {
     const cmd=req.postDataJSON();
     calls.push(cmd);
     if(cmd.op==="settings") state.settings=cmd.settings;
+    if(cmd.op==="task") {
+      state.tasks.push({...cmd,id:"created",development:cmd.stage,checks:cmd.checks.map(name=>({name,verdict:"pending"}))});
+      return r.fulfill({json:{taskId:"created"}});
+    }
     if(cmd.op==="project" && cmd.project) {
       const id=cmd.projectId||"created";
       const project=state.projects.find(p=>p.id===id)||{id};
@@ -324,6 +338,7 @@ test("Project settings edit keeps saved fields, MCP and clear semantics",async t
   const form=page.locator(".ws-project-form"),mcp=page.locator(".ws-mcp");
   await mcp.getByText(status.httpEndpoint,{exact:true}).waitFor();
   await form.locator("[name=repo]").waitFor();
+  assert.equal(await form.locator("select").count(),0);
   assert.equal(await form.locator("[name=repo]").inputValue(),p.repo);
   assert.ok(await form.getByRole("radio",{name:"团队项目"}).isChecked());
   assert.equal(await form.locator(".ws-tokens button").count(),5);
@@ -361,6 +376,322 @@ test("New task footer stays in the dialog when the body scrolls",async t=>{
   assert.ok(await page.locator("dialog .ws-content").evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop>0;}));
   await checkEditor(page);
   assert.deepEqual(await footer.boundingBox(),start);
+});
+
+async function darkTheme(page) {
+  await page.locator(".ws-theme").click();
+  await page.mouse.move(1,1);
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark" && !document.querySelector("#status").textContent);
+}
+
+async function checkPopup(page,button,up=false) {
+  await settled(page);
+  assert.equal(await button.getAttribute("aria-expanded"),"true");
+  const issues=await button.evaluate((b,up)=>{
+    const dialog=b.closest("dialog"),box=dialog.querySelector(".ws-popup");
+    const list=document.getElementById(b.getAttribute("aria-controls"));
+    const selected=list.querySelector('[aria-selected=true]');
+    const r=b.getBoundingClientRect(),p=box.getBoundingClientRect(),s=selected.getBoundingClientRect();
+    const issues=[];
+    if(!dialog.matches(":modal") || box.closest(".ws-content") || getComputedStyle(box).position!=="fixed") issues.push("layer");
+    if(up?p.bottom>r.top:p.top<r.bottom) issues.push("placement");
+    if(p.left<0 || p.right>innerWidth || p.top<0 || p.bottom>innerHeight) issues.push("viewport");
+    if(!selected.querySelector("svg") || s.top<list.getBoundingClientRect().top-1 || s.bottom>p.bottom) issues.push("selection");
+    if(document.activeElement.getAttribute("aria-activedescendant")!==selected.id) issues.push("active option");
+    if(new DOMMatrix(getComputedStyle(b.lastElementChild).transform).a>-.99) issues.push("arrow");
+    for(const node of [dialog,dialog.querySelector(".ws-content"),box,list,b]) {
+      if(node.scrollWidth>node.clientWidth+1) issues.push([node.className,node.scrollWidth,node.clientWidth]);
+    }
+    for(const y of [p.top+7,p.bottom-7,(s.top+s.bottom)/2]) {
+      if(!box.contains(document.elementFromPoint(p.left+p.width/2,y))) issues.push(["occluded",y]);
+    }
+    return issues;
+  },up);
+  assert.deepEqual(issues,[]);
+}
+
+test("Workspace settings segments save immediately and restore a single tab stop per field",async t=>{
+  const {page,go,capture,state}=await setup(t);
+  const {status}=await mockMCP(page);
+  state.settings.enabled=true;
+  await go("tasks");
+  const dialog=page.locator(".ws-editor");
+  const open=async()=>{
+    await page.evaluate(()=>window.workspaceAction("settings"));
+    await dialog.getByText(status.httpEndpoint,{exact:true}).waitFor();
+    assert.equal(await dialog.locator("select").count(),0);
+  };
+  await open();
+  const motion=dialog.getByRole("radiogroup",{name:"动效强度"});
+  const density=dialog.getByRole("radiogroup",{name:"信息密度"});
+  async function assertChoice(group,name,value) {
+    assert.deepEqual(await group.evaluate((g,name)=>{
+      const buttons=[...g.querySelectorAll('[role=radio][tabindex="0"]')];
+      const stored=localStorage["bw."+name];
+      return [buttons.length,buttons[0].ariaChecked,buttons[0].dataset.id,
+        new FormData(g.closest("form")).get(name),name==="motion"?document.body.dataset.wsMotion:document.body.dataset.wsDensity,
+        name==="motion"?stored:JSON.parse(stored)];
+    },name),[1,"true",value,value,value,value]);
+  }
+  await motion.getByRole("radio",{name:"精致"}).click();
+  await assertChoice(motion,"motion","rich");
+  await page.keyboard.press("ArrowRight");
+  await assertChoice(motion,"motion","standard");
+  await page.keyboard.press("ArrowLeft");
+  await assertChoice(motion,"motion","rich");
+  await density.getByRole("radio",{name:"紧凑"}).click();
+  await assertChoice(density,"density","compact");
+  await page.keyboard.press("ArrowLeft");
+  await assertChoice(density,"density","roomy");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await dialog.locator("header").click();
+  await capture("settings-segments-light-1360");
+  await page.reload();
+  await page.locator(".ws-page:visible .ws-head").waitFor();
+  await darkTheme(page);
+  await open();
+  await assertChoice(motion,"motion","rich");
+  await assertChoice(density,"density","roomy");
+  await capture("settings-segments-dark-1360");
+  await page.setViewportSize({width:480,height:760});
+  await checkEditor(page);
+  for(const mode of ["minimal","standard"]) {
+    if(mode==="standard") await page.emulateMedia({reducedMotion:"reduce"});
+    await motion.locator('[data-id='+mode+']').click();
+    assert.equal(await density.evaluate(g=>{
+      g.querySelector('[data-id=compact]').click();
+      const count=g.getAnimations({subtree:true}).length;
+      g.querySelector('[data-id=normal]').click();
+      return count;
+    }),0);
+  }
+});
+
+test("Workspace task listboxes toggle, flip, filter, dismiss in layers and submit the selected values",async t=>{
+  const {page,go,capture,state,calls}=await setup(t);
+  const templates=["页面回归","接口联调","账号权限","文件导出","性能检查","异常处理","数据迁移","兼容性","部署检查","交付验收","移动端回归"];
+  state.settings.templates=Object.fromEntries(templates.map(k=>[k,[k+"检查","记录结果"]]));
+  await go("tasks");
+  const open=page.locator("#view-tasks .ws-head [data-ws=newTask]");
+  const dialog=page.locator("dialog.ws-editor");
+  const project=dialog.getByRole("button",{name:"所属项目"}),stage=dialog.getByRole("button",{name:"开发阶段"});
+  const template=dialog.getByRole("button",{name:"验证模板"}),list=dialog.getByRole("listbox");
+  await open.click();
+  assert.equal(await dialog.locator("select").count(),0);
+  for(const trigger of [project,stage,template]) {
+    await trigger.click();
+    await checkPopup(page,trigger,trigger===template);
+    await trigger.click();
+    assert.equal(await list.count(),0);
+    assert.equal(await trigger.getAttribute("aria-expanded"),"false");
+  }
+  await project.click();
+  await dialog.locator("header").click();
+  assert.equal(await list.count(),0);
+  await stage.click();
+  await page.mouse.click(4,4);
+  assert.equal(await list.count(),0);
+  assert.ok(await dialog.isVisible());
+  await template.click();
+  await dialog.evaluate(el=>el.requestClose());
+  assert.ok(await template.evaluate(b=>b===document.activeElement));
+  await project.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  assert.equal(await list.count(),0);
+  assert.ok(await project.evaluate(b=>b===document.activeElement));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"detached"});
+
+  await open.click();
+  await dialog.locator("form").evaluate(f=>{
+    const input=f.elements.projectId;
+    f.changes=[];
+    for(const node of [input,input.closest("ws-select"),f]) {
+      node.addEventListener("change",e=>f.changes.push([node.tagName,e.target.value]));
+    }
+  });
+  await project.click();
+  await list.getByRole("option",{name:"教学工作站"}).click();
+  assert.deepEqual(await dialog.locator("form").evaluate(f=>f.changes),[["INPUT","p1"],["WS-SELECT","p1"],["FORM","p1"]]);
+  await dialog.locator("[name=title]").fill("核对课程导出结果");
+  await dialog.locator("[name=feature]").fill("文档导出");
+  await stage.click();
+  await list.getByRole("option",{name:"开发中"}).click();
+  await stage.click();
+  await checkPopup(page,stage);
+  await capture("new-task-select-open-light-1360");
+  await list.getByRole("option",{name:"已阻塞"}).click();
+  const summary=dialog.locator("[name=summary]");
+  assert.equal(await summary.evaluate(el=>el.validity.valueMissing),true);
+  await stage.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  assert.equal(await summary.evaluate(el=>el.required),false);
+  await summary.fill("已核对字段顺序与换行");
+  await template.click();
+  const search=dialog.getByRole("combobox");
+  assert.ok(await search.evaluate(el=>document.activeElement===el));
+  await search.fill("无此模板");
+  assert.equal(await list.getByRole("option").count(),0);
+  await search.press("Enter");
+  assert.equal(calls.length,0);
+  await search.fill("回归");
+  assert.equal(await list.getByRole("option").count(),2);
+  await search.press("ArrowDown");
+  await search.press("ArrowUp");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  assert.equal(await dialog.locator("[name=checks]").inputValue(),"移动端回归检查, 记录结果");
+  await template.click();
+  await checkPopup(page,template,true);
+  assert.ok(await list.evaluate(el=>el.scrollTop>0));
+  await page.keyboard.press("Escape");
+  assert.ok(await template.evaluate(b=>b===document.activeElement));
+  assert.deepEqual(await dialog.locator("form").evaluate(f=>[...new FormData(f)].filter(([key])=>
+    ["projectId","stage","template"].includes(key))),[["projectId","p1"],["stage","developed"],["template","移动端回归"]]);
+  await dialog.getByRole("button",{name:"保存"}).click();
+  await page.locator(".ws-drawer .ws-fixed h2").getByText("核对课程导出结果").waitFor();
+  assert.deepEqual(calls,[{op:"task",projectId:"p1",title:"核对课程导出结果",stage:"developed",feature:"文档导出",
+    planDate:dateKey(),dueDate:"",summary:"已核对字段顺序与换行",next:"",checks:["移动端回归检查","记录结果"],clear:["next","dueDate"]}]);
+  await page.locator(".ws-drawer [data-ws=edit]").click();
+  assert.equal(await dialog.locator("select").count(),0);
+  assert.equal(await stage.innerText(),"开发完成");
+  await stage.click();
+  await page.setViewportSize({width:480,height:460});
+  await list.waitFor({state:"detached"});
+  await stage.click();
+  await checkPopup(page,stage);
+  assert.ok(await list.evaluate(el=>el.getBoundingClientRect().bottom>
+    el.closest("dialog").querySelector(".ws-content").getBoundingClientRect().bottom));
+  await dialog.locator(".ws-content").evaluate(el=>el.scrollTop=el.scrollHeight);
+  await list.waitFor({state:"detached"});
+  await checkEditor(page);
+});
+
+test("Workspace template combobox opens above the field in dark mode",async t=>{
+  const {page,go,capture,state}=await setup(t);
+  state.settings.templates=Object.fromEntries(["页面回归","接口联调","账号权限","文档导出","性能检查","异常处理","数据迁移","兼容性","部署检查"].map(k=>[k,["核对格式","抽查内容"]]));
+  await go("tasks");
+  await darkTheme(page);
+  await page.locator("#view-tasks .ws-head [data-ws=newTask]").click();
+  const dialog=page.locator("dialog.ws-editor"),trigger=dialog.getByRole("button",{name:"验证模板"});
+  await dialog.locator("[name=title]").fill("核对课程导出结果");
+  await trigger.click();
+  await dialog.getByRole("option",{name:"文档导出"}).click();
+  await trigger.click();
+  await checkPopup(page,trigger,true);
+  await capture("new-task-select-flip-dark-1360");
+  await page.keyboard.press("Escape");
+  for(const [mode,os] of [["rich","no-preference"],["minimal","no-preference"],["standard","reduce"]]) {
+    await page.emulateMedia({reducedMotion:os});
+    const animated=await trigger.evaluate((b,mode)=>{
+      document.body.dataset.wsMotion=mode;
+      b.click();
+      const animations=b.closest("dialog").querySelector(".ws-popup").getAnimations();
+      return [animations.map(a=>a.effect.getTiming().duration),getComputedStyle(b.lastElementChild).transitionDuration];
+    },mode);
+    if(mode==="rich") {
+      assert.ok(animated[0][0]>=160 && animated[0][0]<=200);
+      assert.notEqual(animated[1],"0s");
+    } else assert.deepEqual(animated,[[],"0s"]);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("Workspace verification segments respect the check, waiver and evidence rules",async t=>{
+  const {page,go,capture,calls,state}=await setup(t);
+  const dialog=page.locator(".ws-editor"),group=dialog.getByRole("radiogroup",{name:"验证结果"});
+  const check=dialog.locator("[name=check]"),evidence=dialog.locator("[name=evidence]");
+  const radio=name=>group.getByRole("radio",{name,exact:true});
+  await page.locator("#view-today .ws-task[data-item=t0]").hover();
+  await settled(page);
+  await page.locator("#view-today [data-ws=verify][data-id=t0]").click();
+  assert.equal(await dialog.locator("select").count(),0);
+  assert.equal(await group.getByRole("radio").count(),5);
+  assert.ok(await radio("需复验").isDisabled());
+  await check.fill("评分详情与日志入口");
+  await radio("未通过").click();
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await radio("跳过").isChecked());
+  assert.ok(await check.isDisabled());
+  assert.equal(await evidence.evaluate(el=>el.validity.valueMissing),true);
+  await dialog.locator("[type=submit]").click();
+  assert.equal(calls.length,0);
+  await radio("通过").press("Space");
+  assert.ok(await check.isEnabled());
+  assert.equal(await evidence.evaluate(el=>el.required),false);
+  await evidence.fill("评分结果显示正常，可从详情打开调用日志。");
+  await dialog.locator("header").click();
+  await capture("verify-segments-light-1360");
+  await page.setViewportSize({width:480,height:760});
+  await checkEditor(page);
+  await dialog.locator("[type=submit]").click();
+  await dialog.waitFor({state:"detached"});
+  assert.deepEqual(calls,[{op:"verify",taskId:"t0",check:"评分详情与日志入口",verdict:"pass",evidence:"评分结果显示正常，可从详情打开调用日志。"}]);
+  state.tasks[0].checks=[{name:"评分详情",verdict:"pass"}];
+  await go("tasks");
+  await page.locator("#view-tasks .ws-open[data-id=t0]").click();
+  await page.getByRole("tab",{name:"验证成果"}).click();
+  await page.locator(".ws-check[data-ws=check]").click();
+  assert.ok(await radio("跳过").isDisabled());
+  assert.ok(await radio("待验证").isDisabled());
+  await radio("需复验").press("Enter");
+  assert.equal(await dialog.locator("[name=verdict]").inputValue(),"recheck");
+  await checkEditor(page);
+});
+
+test("Workspace delivery listboxes link the repo and environment without overflow at 480px",async t=>{
+  const {page,go,calls,capture,state}=await setup(t,480);
+  state.tasks[8].title="长期任务"+"Workspace".repeat(18);
+  await go("delivery");
+  await darkTheme(page);
+  await page.locator("#view-delivery .ws-head [data-ws=newDelivery]").click();
+  const dialog=page.locator(".ws-editor"),task=dialog.getByRole("button",{name:"主任务"});
+  const status=dialog.getByRole("button",{name:"交付状态"}),env=dialog.locator("[name=environment]");
+  assert.equal(await dialog.locator("select").count(),0);
+  await task.click();
+  await checkPopup(page,task);
+  const search=dialog.getByRole("combobox");
+  await search.fill("workspace");
+  await search.press("Enter");
+  await checkEditor(page);
+  assert.equal(await dialog.locator("[name=repo]").inputValue(),"studio-2");
+  await task.click();
+  await dialog.getByRole("option",{name:/对齐项目导出格式/}).click();
+  assert.equal(await dialog.locator("[name=repo]").inputValue(),"studio-1");
+  await status.click();
+  assert.equal(await search.count(),0);
+  await dialog.getByRole("option",{name:"已部署"}).click();
+  assert.equal(await env.evaluate(el=>el.validity.valueMissing),true);
+  await dialog.locator("[type=submit]").click();
+  assert.equal(calls.length,0);
+  await status.click();
+  await dialog.getByRole("option",{name:"已合并"}).click();
+  assert.equal(await env.evaluate(el=>el.required),false);
+  await dialog.locator("[name=branch]").fill("feat/course-export");
+  await status.click();
+  await checkPopup(page,status);
+  await capture("delivery-select-dark-480");
+  await dialog.getByRole("option",{name:"已部署"}).click();
+  await env.fill("dev");
+  await dialog.locator("[type=submit]").click();
+  await dialog.waitFor({state:"detached"});
+  assert.deepEqual(calls,[{op:"delivery",taskId:"t2",repo:"studio-1",deliveryStatus:"deployed",branch:"feat/course-export",
+    commit:"",environment:"dev",mr:"",version:"",summary:""}]);
+});
+
+test("Workspace delivery cannot submit without an eligible main task",async t=>{
+  const {page,go,calls,state}=await setup(t);
+  for(const task of state.tasks) task.stage="cancelled";
+  await go("delivery");
+  await page.locator("#view-delivery .ws-head [data-ws=newDelivery]").click();
+  const dialog=page.locator(".ws-editor");
+  await dialog.locator("[name=repo]").fill("studio");
+  assert.equal(await dialog.locator("form").evaluate(f=>f.checkValidity()),false);
+  await dialog.locator("[type=submit]").click();
+  assert.equal(calls.length,0);
+  assert.ok(await dialog.isVisible());
 });
 
 
@@ -761,7 +1092,7 @@ test("Live motion preference, OS override and explicit MCP setup",async t=>{
   });
   await page.evaluate(()=>window.workspaceAction("settings"));
   for(const v of ["rich","minimal","standard"]) {
-    await page.selectOption("[name=motion]",v);
+    await page.locator(`[data-group=motion] [data-id=${v}]`).click();
     assert.deepEqual(await page.evaluate(()=>[document.body.dataset.wsMotion,localStorage["bw.motion"]]),[v,v]);
     if(v==="minimal") assert.equal(await page.locator(".ws-folder b").first().evaluate(el=>getComputedStyle(el).transitionDuration),"0s");
   }

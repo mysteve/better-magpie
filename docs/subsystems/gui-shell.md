@@ -35,6 +35,15 @@ path. The read-only probe checks the directory and its own Git origin
 (including linked worktrees). Suggestions never replace saved or edited
 values. Only Save sends a project command. See `TestWorkspaceFolder`.
 
+The [workspace controls](../../internal/gui/assets/workspace/motion.js)
+write a named hidden input and bubble its change to the form. Motion
+and density apply immediately and survive closing the dialog. Verification
+uses the same radio groups, skipping unavailable outcomes. Task and delivery
+fields use a form-associated `ws-select` for required validation. Its listbox
+uses the shell's `placeMenu` and `holdMenu` inside the modal dialog, outside
+the scrolling form. Lists over eight items offer a search field. Escape
+restores the trigger before a second Escape closes the dialog.
+
 The UI reads `GET /api/workspace` through the existing unchanged-response
 cache. Manual commands and the opt-in MCP tool share the state machine
 in `internal/workspace`. Only the transport sets the source of a record.
