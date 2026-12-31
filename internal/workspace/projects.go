@@ -214,6 +214,10 @@ func (s *State) editProject(c Command) (Result, error) {
 	}
 	c.patch("directory", &p.Directory, c.Directory)
 	c.patch("group", &p.Group, c.Group)
+	c.patch("deliveryTemplate", &p.DeliveryTemplate, c.DeliveryTemplate)
+	if c.Environments != nil || slices.Contains(c.Clear, "environments") {
+		p.Environments = c.Environments
+	}
 	c.patch("repo", &p.Repo, c.Repo)
 	if c.Aliases != nil {
 		p.Aliases = c.Aliases

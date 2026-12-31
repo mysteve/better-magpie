@@ -17,6 +17,9 @@ type Command struct {
 	Favorite    *bool             `json:"favorite,omitempty"`
 	Permissions map[string]string `json:"permissions,omitempty"`
 
+	DeliveryTemplate string   `json:"deliveryTemplate,omitempty"`
+	Environments     []string `json:"environments,omitempty"`
+
 	TaskID           string   `json:"taskId,omitempty"`
 	ParentID         string   `json:"parentId,omitempty"`
 	Title            string   `json:"title,omitempty"`
@@ -27,7 +30,7 @@ type Command struct {
 	PlanDate         string   `json:"planDate,omitempty"`
 	DueDate          string   `json:"dueDate,omitempty"`
 	Order            []string `json:"order,omitempty"`
-	Clear            []string `json:"clear,omitempty"` // UI patch: explicitly remove selected optional text fields.
+	Clear            []string `json:"clear,omitempty"` // UI patch: explicitly remove selected optional fields.
 	Checks           []string `json:"checks,omitempty"`
 	Template         string   `json:"template,omitempty"`
 	IncludeTemplates bool     `json:"includeTemplates,omitempty"`
@@ -40,6 +43,14 @@ type Command struct {
 	Branch         string `json:"branch,omitempty"`
 	Commit         string `json:"commit,omitempty"`
 	MR             string `json:"mr,omitempty"`
+	MRURL          string `json:"mrUrl,omitempty"`
+	PipelineStatus string `json:"pipelineStatus,omitempty"`
+	PipelineURL    string `json:"pipelineUrl,omitempty"`
+	PipelineError  string `json:"pipelineError,omitempty"`
+	SyncedAt       string `json:"syncedAt,omitempty"`
+	SyncSource     string `json:"syncSource,omitempty"`
+	AheadCount     int    `json:"aheadCount,omitempty"`
+	Dirty          bool   `json:"dirty,omitempty"`
 	DeliveryStatus string `json:"deliveryStatus,omitempty"`
 	Environment    string `json:"environment,omitempty"`
 	Version        string `json:"version,omitempty"`
@@ -95,6 +106,9 @@ type Project struct {
 	Permissions  map[string]string `json:"permissions,omitempty"`
 	CreatedAt    string            `json:"createdAt"`
 	UpdatedAt    string            `json:"updatedAt"`
+
+	DeliveryTemplate string   `json:"deliveryTemplate,omitempty"`
+	Environments     []string `json:"environments,omitempty"`
 }
 
 type Task struct {
@@ -170,4 +184,14 @@ type Delivery struct {
 	Summary     string `json:"summary,omitempty"`
 	At          string `json:"at"`
 	Paused      bool   `json:"paused"`
+
+	SyncWarning    string `json:"syncWarning,omitempty"`
+	MRURL          string `json:"mrUrl,omitempty"`
+	PipelineStatus string `json:"pipelineStatus,omitempty"`
+	PipelineURL    string `json:"pipelineUrl,omitempty"`
+	PipelineError  string `json:"pipelineError,omitempty"`
+	SyncedAt       string `json:"syncedAt,omitempty"`
+	SyncSource     string `json:"syncSource,omitempty"`
+	AheadCount     int    `json:"aheadCount,omitempty"`
+	Dirty          bool   `json:"dirty,omitempty"`
 }
