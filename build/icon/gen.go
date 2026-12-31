@@ -560,6 +560,8 @@ func workspace(n int, inset float64, tile bool) image.Image {
 	k := side / svg.Rect.Width
 	ss := 4
 	if n <= 64 {
+		ss = 16
+	} else if n <= 256 {
 		ss = 8
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, n, n))
@@ -599,11 +601,10 @@ func workspace(n int, inset float64, tile bool) image.Image {
 	return img
 }
 
-// trayICOSizes are the sizes Windows asks a tray icon for (SM_CXSMICON):
-// 16px at 100% scaling, 20, 24, 32 and 40 at 125% to 250%, and 48 and 64
-// beyond. Wails picks the one it needs from the .ico, where a single PNG
-// was scaled down by the system and blurred.
-var trayICOSizes = []int{16, 20, 24, 32, 40, 48, 64}
+// trayICOSizes are the sizes Windows asks a tray, titlebar or taskbar icon for:
+// 16px..64px for tray/titlebar/taskbar across 100%..250% DPI scaling, plus 128
+// and 256 for high-DPI taskbar, Alt-Tab and fallback window icons.
+var trayICOSizes = []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
 
 // winICO writes win's tile at each size into one .ico, each image a PNG
 // (Windows Vista on reads them).

@@ -131,6 +131,7 @@ func screenBackFrom(msg uint32, wParam, lParam uintptr) string {
 // from Wails but the screens' and the main window's frame (mainFrameCalc).
 var appWndProc = func(hwnd uintptr, msg uint32, wParam, lParam uintptr) (uintptr, bool) {
 	freshWorkArea(hwnd, msg, wParam, lParam)
+	refreshWindowIconOnDPI(hwnd, msg)
 	if r, ok := mainFrameCalc(hwnd, msg, wParam, lParam); ok {
 		return r, true
 	}
