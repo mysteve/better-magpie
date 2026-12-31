@@ -378,6 +378,7 @@ test("Silent refresh tracks visibility, focus and the active page without replac
   const settled=()=>page.waitForFunction(()=>!polling.size);
   await page.locator(".ws-theme").waitFor();
   assert.equal(await page.locator("#sync:visible,.ws-activity:visible").count(),0);
+  await page.locator("#sideGw[title*='127.0.0.1:3455']").waitFor();
   await capture("idle-top");
   const first=await page.locator(".ws-plan").elementHandle();
   const button=page.locator("#sideToggle");
@@ -478,6 +479,7 @@ for(const width of [1360,480]) test("Settings keep the installed version without
   assert.doesNotMatch(await page.locator("#view-settings").textContent(),/检查更新|下载源|更新镜像|跳过此版本|mirror\.invalid|usemagpie\.ai/);
   assert.deepEqual(requests,[]);
   await page.mouse.move(width-5,500);
+  await page.locator("#sideGw[title*='127.0.0.1:3455']").waitFor();
   await capture("about-"+width);
 });
 
