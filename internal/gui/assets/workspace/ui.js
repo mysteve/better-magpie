@@ -150,6 +150,13 @@ export async function invoke(action) {
   await run(action);
 }
 
+function closeSelect(dialog,restore=false) {
+  const button=dialog.querySelector(".ws-select.open");
+  if(!button) return false;
+  closeProtoMenu();
+  if(restore) button.focus({preventScroll:true});
+  return true;
+}
 function surface(title,kind="") {
   const dialog=document.createElement("dialog");
   dialog.className="ws-dialog "+kind;
@@ -165,11 +172,14 @@ function surface(title,kind="") {
   dialog.addEventListener("click",click);
   dialog.oncancel=e=>{
     e.preventDefault();
+    if(closeSelect(dialog,true)) return;
     const picker=dialog.querySelector(".ws-picker[open]");
     if(picker) {picker.open=false;picker.firstElementChild.focus();return;}
     dismiss();
   };
-  dialog.onpointerdown=e=>{if(e.target===dialog) dismiss();};
+  dialog.onpointerdown=e=>{
+    if(e.target===dialog && !closeSelect(dialog,true)) dismiss();
+  };
   document.body.append(dialog);
   return panel;
 }
@@ -177,6 +187,7 @@ function dismiss(all=false) {
   do {
     const p=stack.pop();
     if (!p) return;
+    closeSelect(p.dialog);
     p.dialog.close();
     p.dialog.remove();
     dockStatus();

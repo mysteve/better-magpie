@@ -1,4 +1,4 @@
-import {tr,esc,icon,field,select,projectOptions,stage,deliveries,verdicts,folder,folderHue,segments} from "./parts.js";
+import {tr,esc,icon,field,select,segmentField,projectOptions,stage,deliveries,verdicts,folder,folderHue,segments} from "./parts.js";
 import {mcpPanel} from "./integration.js";
 import {disclose} from "./motion.js";
 import {dateKey} from "./model.js";
@@ -260,7 +260,7 @@ export function taskForm({projects,state},projectId,parentId,t={},feature="") {
   const sub=parentId||t.parentId;
   return {
     title:t.id?tr("更新进展","Update task"):sub?tr("拆分子任务","New subtask"):tr("新建任务","New task"),
-    html:(!t.id&&!sub ? select("projectId",projectOptions(projects),projectId,tr("所属项目","Project"),"required"):"")+
+    html:(!t.id&&!sub ? select("projectId",projectOptions(projects),projectId,tr("所属项目","Project"),true):"")+
       field("title",tr("任务名称","Task name"),t.title,"text","required autofocus")+
       `<div class="ws-pair">${field("feature",tr("关联功能","Feature"),t.feature||feature)}
       ${select("stage",{...choices,developed:tr("开发完成","Development complete")},t.development,tr("开发阶段","Development"))}</div>`+
@@ -303,12 +303,13 @@ function asDataURL(file) {
   });
 }
 export function verifyForm(t,item) {
-  const outcomes=verdicts();
-  if (t.checks.length) delete outcomes.skip;
-  if (!item) delete outcomes.recheck;
+  const disabled=[];
+  if (t.checks.length) disabled.push("skip");
+  if (!item) disabled.push("recheck");
+  if (item && item.verdict!=="pending") disabled.push("pending");
   return {title:tr("记录验证","Log verification"),
     html:field("check",tr("检查项","Check"),item?.name,"text",item?"readonly":"autofocus required")+
-      select("verdict",outcomes,item?"pass":"pending",tr("验证结果","Outcome"))+
+      segmentField("verdict",verdicts(),item?"pass":"pending",tr("验证结果","Outcome"),disabled)+
       field("evidence",tr("验证依据或原因","Evidence or reason"),"","textarea")+
       `<div class="ws-upload"><label>${icon("upload",22)}<img hidden alt="${tr("验证截图","Screenshot")}">
         <span>${tr("拖入或选择截图","Drop or select a screenshot")}</span><small>PNG / JPEG · ≤ 8 MiB</small>
@@ -366,7 +367,7 @@ export function deliveryForm({mains,project},t,d={}) {
   const statuses=deliveries();
   if(d.status!=="committed") delete statuses.committed;
   return {title:tr("记录交付","Record delivery"),
-    html:(t?`<strong>${esc(t.title)}</strong>`:select("taskId",Object.fromEntries(tasks.map(x=>[x.id,project(x).name+" · "+x.title])),"",tr("主任务","Task"),"required"))+
+    html:(t?`<strong>${esc(t.title)}</strong>`:select("taskId",Object.fromEntries(tasks.map(x=>[x.id,project(x).name+" · "+x.title])),"",tr("主任务","Task"),true))+
       field("repo",tr("仓库","Repository"),d.repo || project(t||tasks[0])?.repo,"text","required")+
       select("deliveryStatus",statuses,d.status,tr("交付状态","Delivery status"))+
       `<div class="ws-pair">${field("branch",tr("分支","Branch"),d.branch)}${field("commit",tr("提交","Commit"),d.commit)}
@@ -384,9 +385,9 @@ export function settingsForm({state}) {
   const s=state.settings;
   const template=(name,values)=>`<div class="ws-pair ws-template">${field("templateName",tr("模板","Template"),name)}${field("items",tr("检查项，逗号分隔","Checks, comma-separated"),values.join(", "))}</div>`;
   return {title:tr("工作管理设置","Work preferences"),
-    html:`<h3>${tr("外观与动效","Appearance and motion")}</h3><div class="ws-pair">`+
-      select("motion",{rich:tr("精致","Rich"),standard:tr("标准","Standard"),minimal:tr("简洁","Minimal")},document.body.dataset.wsMotion,tr("动效强度","Motion"))+
-      select("density",{normal:tr("标准","Standard"),roomy:tr("舒适","Comfortable"),compact:tr("紧凑","Compact")},document.body.dataset.wsDensity,tr("信息密度","Density"))+`</div>`+
+    html:`<h3>${tr("外观与动效","Appearance and motion")}</h3><div class="ws-pair ws-appearance">`+
+      segmentField("motion",{rich:tr("精致","Rich"),standard:tr("标准","Standard"),minimal:tr("简洁","Minimal")},document.body.dataset.wsMotion,tr("动效强度","Motion"))+
+      segmentField("density",{normal:tr("标准","Standard"),roomy:tr("舒适","Comfortable"),compact:tr("紧凑","Compact")},document.body.dataset.wsDensity,tr("信息密度","Density"))+`</div>`+
       `<label class="ws-line"><input name="enabled" type="checkbox" ${s.enabled?"checked":""}>${tr("允许 MCP 自动记录","Allow automatic MCP records")}</label>`+
       '<section class="ws-mcp"></section>'+
       field("excludedDirectories",tr("排除目录，每行一个","Excluded directories, one per line"),(s.excludedDirectories||[]).join("\n"),"textarea")+
