@@ -60,6 +60,7 @@ async function setup(t,width=1360,lang="zh",dirty=false) {
     if(req.method()==="GET") return r.fulfill({json:state});
     const cmd=req.postDataJSON();
     calls.push(cmd);
+    if(cmd.op==="settings") state.settings=cmd.settings;
     if(cmd.op==="progress") {
       const task=state.tasks.find(t=>t.id===cmd.taskId);
       task.stage=task.development=cmd.stage;
@@ -75,7 +76,7 @@ async function setup(t,width=1360,lang="zh",dirty=false) {
       await Promise.allSettled(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished));
     });
     if(process.env.WS_SCREENSHOTS) await page.screenshot({path:path.join(process.env.WS_SCREENSHOTS,name+".png")});
-    const issues=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(".ws-page:not([hidden]),.ws-page:not([hidden]) .ws-main,dialog[open] .ws-content")]
+    const issues=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(".ws-page:not([hidden]),.ws-page:not([hidden]) .ws-main,dialog[open] .ws-content,.ws-mcp,.ws-mcp pre,.ws-assistants")]
       .filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.id||el.className,el.scrollWidth,el.clientWidth]));
     assert.deepEqual(issues,[],name);
   };
@@ -172,6 +173,66 @@ test("Rail, fluid tooltip, project morph and four project tabs",async t=>{
   assert.deepEqual(calls[0].environments,["dev","test","prod"]);
 });
 
+test("Workspace filter chips toggle, switch, dismiss and restore focus",async t=>{
+  const {page,go,capture}=await setup(t);
+  const menu=page.locator(".ws-options");
+  async function check(chip,open) {
+    assert.equal(await menu.count(),Number(open));
+    assert.equal(await menu.isVisible(),open);
+    assert.equal(await chip.getAttribute("aria-expanded"),String(open));
+    assert.equal(await chip.evaluate(el=>el.classList.contains("open")),open);
+  }
+  await go("tasks");
+  const tasks=page.locator("#view-tasks");
+  const feature=tasks.getByRole("button",{name:"全部功能"});
+  const project=tasks.getByRole("button",{name:"全部项目"});
+  const stage=tasks.getByRole("button",{name:"全部阶段"});
+  for(const chip of [feature,project,stage,tasks.getByRole("button",{name:"全部时间"})]) {
+    await chip.click();
+    if(chip===feature) await capture("filters-open");
+    await check(chip,true);
+    await chip.click();
+    await check(chip,false);
+    if(chip===feature) await capture("filters-closed");
+  }
+  await project.click();
+  await check(project,true);
+  await stage.click();
+  await check(stage,true);
+  assert.equal(await project.getAttribute("aria-expanded"),"false");
+  assert.equal(await tasks.locator(".ws-chip.open").count(),1);
+  await tasks.locator("h1").click();
+  await check(stage,false);
+  await feature.press("ArrowUp");
+  await check(feature,true);
+  await page.keyboard.press("Escape");
+  await check(feature,false);
+  assert.ok(await feature.evaluate(el=>el===document.activeElement));
+  await feature.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  const selected=await menu.locator(".pm-item:focus").textContent();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await check(feature,false);
+  assert.ok(await feature.evaluate(el=>el===document.activeElement));
+  assert.equal(await feature.innerText(),selected.trim());
+  for(const key of ["delivery","records"]) {
+    await go(key);
+    const root=page.locator("#view-"+key);
+    if(key==="records") await root.locator("[data-wr=extra]").click();
+    const chips=root.locator(".ws-chip[data-pick]");
+    assert.ok(await chips.count()>0);
+    for(const chip of await chips.all()) {
+      await check(chip,false);
+      await chip.click();
+      await check(chip,true);
+      await chip.click();
+      await check(chip,false);
+    }
+  }
+});
+
 test("Keyboard filters, dual meters, stage correction, upload and focus restoration",async t=>{
   const {page,go,capture,calls}=await setup(t);
   await go("tasks");
@@ -250,6 +311,165 @@ test("Delivery summary, safe links, history, 404 and retry",async t=>{
   await root.getByRole("radio",{name:"全部",exact:true}).click();
   await root.locator(".ws-done summary").first().click();
   await root.locator(".ws-done .ws-shipment").waitFor();
+});
+
+function mockMCP(page) {
+  const status={
+    enabled:true,hubEnabled:false,serverName:"better-workspace",
+    httpEndpoint:"http://127.0.0.1:4567/mcp/magpie/workspace",
+    stdioCommand:"D:\\Program Files\\Better Workspace\\"+"local-development-".repeat(5)+"\\workspace.exe",
+    stdioArgs:["mcp","workspace"],instructionSnippet:"用 workspace_track 查询任务，复用 taskId。",
+    agents:["Codex","Claude Code","Cursor","Antigravity"].map((name,i)=>({
+      id:["codex","claude","cursor","agy"][i],name,installed:true,mcpConnected:i===0,instructionSynced:i===0,
+    })),
+  };
+  const copies=[],requests=[];
+  return Promise.all([
+    page.route("**/api/copy",r=>{
+      copies.push(r.request().postDataJSON().text);
+      return r.fulfill({json:{}});
+    }),
+    page.route("**/api/workspace/mcp-*",r=>{
+      const req=r.request();
+      if(req.method()==="GET") return r.fulfill({json:status});
+      const body=req.postDataJSON();
+      requests.push([req.url().split("/").pop(),body]);
+      if(req.url().endsWith("selftest")) return r.fulfill({json:{ok:false,steps:[
+        {name:"initialize",ok:true,detail:"ready"},{name:"query",ok:false,detail:"offline"},
+      ]}});
+      return r.fulfill({json:{...status,hubEnabled:true,instructionApplied:true,
+        agents:status.agents.map(a=>({...a,mcpConnected:body.agents.includes(a.id),instructionSynced:body.agents.includes(a.id)}))}});
+    }),
+  ]).then(()=>({status,copies,requests}));
+}
+
+for(const width of [1360,480]) test("MCP setup from project, tasks and settings "+width,async t=>{
+  const {page,go,capture,state,calls}=await setup(t,width);
+  const {status,copies,requests}=await mockMCP(page);
+  const project=state.projects[0];
+  const panel=page.locator("dialog .ws-mcp");
+  const open=async key=>{
+    await go(key);
+    await page.locator("#view-"+key+" .ws-head").getByRole("button",{name:"MCP 接入"}).click();
+    await page.getByRole("dialog",{name:"AI 接入与 MCP 配置"}).waitFor();
+    await panel.getByText(status.httpEndpoint,{exact:true}).waitFor();
+  };
+  const copy=async name=>{
+    const b=panel.getByRole("button",{name,exact:true});
+    const count=copies.length;
+    await b.click();
+    await panel.locator(name==="复制地址"?"[data-mcp=url]":"[data-mcp=copy]").filter({hasText:"已复制"}).waitFor();
+    assert.equal(copies.length,count+1);
+    return copies.at(-1);
+  };
+  const tab=name=>panel.getByRole("tab",{name});
+  await open("projects");
+  assert.equal(await panel.getByRole("checkbox").count(),4);
+  await panel.getByText("MCP Hub 未开启").waitFor();
+  await capture("mcp-global-"+width);
+  assert.equal(await copy("复制地址"),status.httpEndpoint);
+  await tab("AI 接入指令").click();
+  assert.equal(await copy("复制指令"),status.instructionSnippet);
+  await page.keyboard.press("Escape");
+  await open("tasks");
+  await capture("mcp-tasks-"+width);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(requests,[]);
+  project.directory="D:/dev/"+"workspace-".repeat(7)+"教学产品";
+  state.settings={enabled:true,excludedProjects:["p2"],excludedDirectories:["D:/temp"],permissions:{manual:"deny"},templates:{API:["验证"]}};
+  await go("projects");
+  for(const theme of ["light","dark"]) {
+    if(theme==="dark") {
+      await page.locator(".ws-theme").click();
+      await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark" && !document.querySelector("#status").textContent);
+    }
+    await page.locator("#view-projects .ws-project[data-id=p0]").click();
+    await page.getByRole("tab",{name:"项目设置"}).click();
+    await panel.getByText(status.httpEndpoint,{exact:true}).waitFor();
+    await panel.getByText(project.directory,{exact:true}).waitFor();
+    assert.match(await panel.innerText(),/projectId.*p0/);
+    await page.mouse.move(1,1);
+    await capture("mcp-project-"+theme+"-"+width);
+    assert.equal(await tab("HTTP 配置").getAttribute("aria-selected"),"true");
+    assert.deepEqual(JSON.parse(await copy("复制配置")),{mcpServers:{"better-workspace":{type:"http",url:status.httpEndpoint}}});
+    await tab("stdio 配置").click();
+    assert.deepEqual(JSON.parse(await copy("复制配置")),{mcpServers:{"better-workspace":{command:status.stdioCommand,args:status.stdioArgs}}});
+    await panel.locator("pre").scrollIntoViewIfNeeded();
+    await capture("mcp-stdio-"+theme+"-"+width);
+    await tab("stdio 配置").press("ArrowRight");
+    assert.equal(await tab("AI 接入指令").getAttribute("aria-selected"),"true");
+    const prompt=await copy("复制项目提示词");
+    for(const part of [project.name,project.directory,"projectId","p0","workspace_track","开工","进展","阻塞","验证","交付"]) assert.ok(prompt.includes(part),part);
+    await capture("mcp-prompt-"+theme+"-"+width);
+    if(theme==="light") await page.keyboard.press("Escape");
+  }
+  const toggle=panel.getByRole("switch",{name:"允许 AI 通过 MCP 更新本项目任务"});
+  assert.ok(await toggle.isChecked());
+  const draft=page.locator(".ws-project-form [name=project]");
+  await draft.fill("未保存的项目名");
+  state.settings.excludedProjects.push("p3");
+  const before=structuredClone(state.settings);
+  await toggle.click();
+  await panel.getByText("已保存",{exact:true}).waitFor();
+  assert.deepEqual(calls[0],{op:"settings",settings:{...before,excludedProjects:["p2","p3","p0"]}});
+  assert.ok(!await toggle.isChecked());
+  assert.equal(await draft.inputValue(),"未保存的项目名");
+  await page.route("**/api/workspace",r=>r.request().method()==="POST"?r.fulfill({status:500,json:{error:"save failed"}}):r.fallback(),{times:2});
+  await toggle.click();
+  await panel.getByText("save failed").waitFor();
+  assert.ok(!await toggle.isChecked());
+  await toggle.click();
+  await panel.getByText("已保存",{exact:true}).waitFor();
+  assert.deepEqual(calls[1],{op:"settings",settings:before});
+  await panel.getByRole("checkbox",{name:/Claude Code/}).check();
+  await panel.getByRole("button",{name:"一键应用 MCP 与共享指令"}).click();
+  await panel.getByText("已应用 MCP 与共享指令").waitFor();
+  await panel.getByText("MCP Hub 已开启").waitFor();
+  assert.match(await panel.locator("label").filter({hasText:"Claude Code"}).innerText(),/已连接.*已同步/s);
+  await panel.getByRole("button",{name:"运行连接自测"}).click();
+  await panel.getByText("✓ initialize · ready").waitFor();
+  await panel.getByText("× query · offline").waitFor();
+  await capture("mcp-diagnostics-"+width);
+  assert.deepEqual(requests,[["mcp-setup",{agents:["codex","claude"],applyInstructions:true,enableHub:true}],["mcp-selftest",{}]]);
+  await page.keyboard.press("Escape");
+  await page.locator("#prefs").click();
+  await page.getByText("工作管理与 MCP 接入",{exact:true}).waitFor();
+  await capture("mcp-settings-"+width);
+  await page.locator("#ws-pref").click();
+  await panel.getByText(status.httpEndpoint,{exact:true}).waitFor();
+  await capture("mcp-preferences-"+width);
+});
+
+test("MCP setup keeps global policy, and missing directories have no project prompt",async t=>{
+  const {page,go,state,calls,capture}=await setup(t,480,"en");
+  const {status,requests}=await mockMCP(page);
+  state.projects[0].directory="";
+  state.settings={...state.settings,enabled:true,excludedProjects:["p0"],permissions:{update:"ask"}};
+  const before=structuredClone(state.settings);
+  await go("tasks");
+  await page.locator("#view-tasks").getByRole("button",{name:"MCP setup"}).click();
+  const panel=page.locator("dialog .ws-mcp");
+  await panel.getByText(status.httpEndpoint,{exact:true}).waitFor();
+  const toggle=panel.getByRole("switch");
+  assert.ok(await toggle.isChecked());
+  await toggle.click();
+  await panel.getByText("Recording off").waitFor();
+  assert.deepEqual(calls,[{op:"settings",settings:{...before,enabled:false}}]);
+  assert.ok(!await toggle.isChecked());
+  await page.keyboard.press("Escape");
+  status.enabled=false;
+  status.agents.forEach(a=>a.installed=false);
+  await go("projects");
+  await page.locator("#view-projects .ws-project[data-id=p0]").click();
+  await page.getByRole("tab",{name:"Project settings"}).click();
+  await panel.getByText("No installed assistants found").waitFor();
+  assert.equal(await panel.getByRole("checkbox").count(),0);
+  assert.ok(!await toggle.isChecked());
+  await panel.getByRole("tab",{name:"AI instructions"}).click();
+  await panel.getByRole("tabpanel").getByText("Enter and save the project directory first").waitFor();
+  assert.equal(await panel.getByRole("button",{name:"Copy project prompt"}).count(),0);
+  assert.deepEqual(requests,[]);
+  await capture("mcp-no-directory");
 });
 
 test("Live motion preference, OS override and explicit MCP setup",async t=>{

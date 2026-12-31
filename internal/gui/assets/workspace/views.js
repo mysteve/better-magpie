@@ -3,6 +3,7 @@ import {dateKey,lane,byRecent,totals,todayGroups} from "./model.js";
 
 const section = (title,n,extra="") => `<div class="ws-section"><h2>${title} ${n===null?"":count(n)}</h2>${extra}</div>`;
 const add = (key,title,id="") => action(key,title,id,"ws-primary","plus");
+const mcp = () => action("mcp",tr("MCP 接入","MCP setup"),"","","plug");
 const go = (key,title) => action("go",title,key,"ws-quiet","arrow");
 function projectFilter(projects,picked) {
   return filterChip("projectId",{"":tr("全部项目","All projects"),...projectOptions(projects)},picked);
@@ -63,7 +64,7 @@ export function tasksView({mains,projects,project},f) {
     return `<section class="ws-lane" data-sort>${section(name,items.length)}${rows(items,true) ||
       (i===0 ? action("newTask",tr("新建任务","New task"),f.projectId,"ws-quiet","plus") : "")}</section>`;
   }).join("");
-  return heading(tr("任务管理","Task board"),add("newTask",tr("新建任务","New task"),f.projectId)) +
+  return heading(tr("任务管理","Task board"),mcp()+add("newTask",tr("新建任务","New task"),f.projectId)) +
     `<div class="ws-filters">${segments("status",{"":tr("全部","All"),active:tr("进行中","In progress"),checks:tr("待验证与修复","Verify & fix"),blocked:tr("已阻塞","Blocked"),complete:tr("已完成","Completed")},f.status||"",tr("任务状态","Task status"))}
       ${switchView({board:tr("看板","Board"),list:tr("列表","List")},f.layout||"board")}</div>
     <div class="ws-filters">${projectFilter(projects,f.projectId)}
@@ -91,7 +92,7 @@ export function projectsView({state},f) {
         <small>${n} ${tr("项未完成","open")}${issues ? " · "+issues+" "+tr("项异常","issues"):""}</small></span></span>
       ${progress(totals(tasks))}<small>${stamp(p.updatedAt)}</small></button>`;
   };
-  return heading(tr("项目管理","Project overview"),add("newProject",tr("新建项目","New project"))) +
+  return heading(tr("项目管理","Project overview"),mcp()+add("newProject",tr("新建项目","New project"))) +
     `<div class="ws-filters">${segments("status",{"":tr("活跃项目","Active"),star:tr("收藏","Favorites"),archived:tr("已归档","Archived")},f.status||"",tr("项目状态","Project status"))}
     ${switchView({list:tr("列表","List"),card:tr("卡片","Cards")},f.layout||"list")}</div>`+
     ([...groups].map(([name,arr])=>section(esc(name),arr.length)+

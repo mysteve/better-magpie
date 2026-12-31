@@ -98,6 +98,7 @@ export function controls(root) {
   root.addEventListener("click",e=>{
     const chip=e.target.closest("[data-pick]");
     if(chip) {
+      if(chip.classList.contains("open")) return closeProtoMenu();
       const items=Object.entries(JSON.parse(chip.dataset.options)).map(([v,name])=>({v,name,literalName:true}));
       openProtoMenu(chip,items,chip.dataset.value,v=>{
         chip.focus({preventScroll:true});

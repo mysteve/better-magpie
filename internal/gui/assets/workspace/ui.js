@@ -6,7 +6,7 @@ import {taskForm,projectForm,planForm,deliveryForm,verifyForm,settingsForm} from
 
 import {controls,morph,positions,sortEvents} from "./motion.js";
 import {feedback,suggestion,reportDivider,dockStatus} from "./shell.js";
-import {extension} from "./integration.js";
+import {extension,mcpPanel,mcpTitle} from "./integration.js";
 
 const views={today:todayView,tasks:tasksView,projects:projectsView,delivery:deliveryView};
 let current, data, serial=0, reading=false, timer, drag, day;
@@ -217,6 +217,7 @@ function drawDetails(p) {
   dockStatus();
   p.body.scrollTop=scroll;
   const form=p.body.querySelector(".ws-project-form");
+  if(form) mcpPanel(p.body.querySelector(".ws-mcp"),{project:project(p.id),state:data.state,saveSettings});
   if(form) form.onsubmit=async e=>{
     e.preventDefault();
     const submit=form.querySelector("button[type=submit]");
@@ -232,6 +233,16 @@ function drawDetails(p) {
   };
   if(focus) p.body.querySelector(focus.matches(".ws-picker")?".ws-picker summary":"[aria-selected=true]")?.focus({preventScroll:true});
   morph(p.body,old);
+}
+// Settings replace the entire policy. Merge into a fresh snapshot and leave
+// the project editor mounted so a switch never discards unsaved fields.
+async function saveSettings(change) {
+  const latest=await api("workspace");
+  if(!latest?.settings) throw new Error(tr("无法读取工作管理设置","Could not read work preferences"));
+  const settings=change(latest.settings);
+  await api("workspace",{op:"settings",settings});
+  data={...data,state:{...data.state,settings}};
+  return settings;
 }
 async function save(command) {
   const result=await api("workspace",command);
@@ -311,6 +322,13 @@ async function run(name,id) {
     case "prev":return p.move(-1);
     case "next":return p.move(1);
     case "search":case "choose":return search(name==="choose");
+    case "mcp":{
+      const panel=surface(mcpTitle(),"ws-mcp-dialog");
+      panel.body.innerHTML='<section class="ws-mcp"></section>';
+      mcpPanel(panel.body.firstElementChild,{state:data.state,saveSettings});
+      panel.dialog.showModal();
+      return;
+    }
     case "settings":
       if(p?.dialog.classList.contains("ws-search")) dismiss();
       return editor(settingsForm(data));
