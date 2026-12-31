@@ -35428,7 +35428,10 @@ function sysLocale(sys) {
 const LANG_TAGS = { zh: "zh-CN", "zh-TW": "zh-TW", ja: "ja-JP", de: "de-DE", ko: "ko-KR" };
 function intlLang() {
   const sys = window.bootPrefs?.locale || navigator.language || "", hc = window.bootPrefs?.hourCycle;
-  const base = LANG_TAGS[locale] || (/^en(-|$)/i.test(sys) ? sys : "en");
+  // Linux webviews can report a POSIX locale such as en-US@posix.
+  // Intl expects a language tag without the encoding or modifier.
+  const tag = sys.replace(/[.@].*$/, "").replaceAll("_", "-");
+  const base = LANG_TAGS[locale] || (/^en(-|$)/i.test(tag) ? tag : "en");
   return hc ? base.replace(/-u-.*/, "") + "-u-hc-" + hc : base;
 }
 
