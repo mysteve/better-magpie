@@ -21,6 +21,8 @@ export function badge(key, words=stage()) {
   return `<span class="ws-tag ws-${tone}">${esc(words[key] || key)}</span>`;
 }
 const paths = {
+  plug:"M7 2v4m6-4v4M4 6h12v3a6 6 0 0 1-12 0zM10 15v3",
+  copy:"M7 7h10v10H7zM13 4V3H3v10h1",
   moon:"M17.4 12A7.7 7.7 0 0 1 8 2.6 7.7 7.7 0 1 0 17.4 12Z",
   down:"M5 8l5 5 5-5",sync:"M17 8A7 7 0 0 0 5 5l-2 2m0-5v5h5M3 12a7 7 0 0 0 12 3l2-2m0 5v-5h-5",
   upload:"M10 13V2m-4 4 4-4 4 4M3 12v5h14v-5",

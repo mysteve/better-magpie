@@ -21,7 +21,8 @@ export function projectDetails({state},p,tab) {
     </div>${progress(totals(tasks))}`}${segments("project",tabs,tab,tr("项目详情","Project details"),true)}</div>`;
   if(tab==="history") return title+timeline(state.records.filter(r=>r.projectId===p.id));
   if(tab==="delivery") return title+`<div class="ws-line">${syncButton(p.id)}<div class="ws-sync-status"></div></div>`+deliveryTable(tasks,state.deliveries,()=>p);
-  if(tab==="settings") return title+`<form class="ws-project-form">${projectForm(p).html}<p role="alert" class="ws-error" hidden></p>
+  if(tab==="settings") return title+`<section class="ws-mcp"></section>
+    <form class="ws-project-form"><h3>${tr("项目信息","Project information")}</h3>${projectForm(p).html}<p role="alert" class="ws-error" hidden></p>
     <footer><button type="submit" class="ws-btn ws-primary">${tr("保存","Save")}</button></footer></form>`;
   return title+(!p.archived?action("newTask",tr("新建任务","New task"),p.id,"ws-primary","plus"):"")+
     ([...groups].map(([group,items])=>`<section class="ws-feature"><div class="ws-section"><h3>${esc(group)} ${count(items.length)}</h3>

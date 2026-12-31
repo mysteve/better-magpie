@@ -11,7 +11,7 @@
     ["records", "Work history", "工作记录", "M2 8a8 8 0 1 1 0 4M2 3v5h5m3-3v5l3 2"],
   ];
   const words = Object.fromEntries(entries.map(([,en,zh]) => [en,zh]));
-  Object.assign(words, {"AI utilities":"AI 工具", "Work preferences":"工作管理设置", "Work area":"工作空间",
+  Object.assign(words, {"AI utilities":"AI 工具", "Work management and MCP setup":"工作管理与 MCP 接入", "Work area":"工作空间",
     "Search workspace":"搜索工作空间", "Configure":"配置"});
   for (const lang of ["zh","zh-TW"]) {
     magpie.strings({[lang]:Object.fromEntries(Object.entries(words).filter(([en]) => !I18N[lang]?.[en]))});
@@ -20,8 +20,8 @@
     `<button type="button" data-view="${key}" class="ws-link"><svg class="nav-ic" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" d="${d}"/></svg><span data-t>${en}</span></button>`).join("");
   nav.insertAdjacentHTML("afterbegin", `<span class="ws-label" data-t>Work area</span>${buttons}
     <button type="button" id="ws-tools" aria-labelledby="ws-tools-name"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" aria-hidden="true"><path d="m2 3 5 5-5 5m6 0h6"/></svg><span id="ws-tools-name" data-t>AI utilities</span><i aria-hidden="true">›</i></button>`);
-  document.getElementById("navPagesRow")?.insertAdjacentHTML("beforebegin",
-    '<div class="row pref"><div class="who"><div class="name" data-t>Work preferences</div></div><button class="text" id="ws-pref" data-t>Configure</button></div>');
+  document.getElementById("setPage-general").insertAdjacentHTML("afterbegin",
+    '<div class="list prefs"><div class="row pref"><div class="who"><div class="name" data-t>Work management and MCP setup</div></div><button type="button" class="text" id="ws-pref" data-t>Configure</button></div></div>');
   const tools = document.getElementById("ws-tools");
   document.getElementById("find").title="Search workspace";
   function fold(on) {

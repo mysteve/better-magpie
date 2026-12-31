@@ -178,8 +178,9 @@ export function settingsForm({state}) {
   return {title:tr("工作管理设置","Work preferences"),
     html:`<h3>${tr("外观与动效","Appearance and motion")}</h3><div class="ws-pair">`+
       select("motion",{rich:tr("精致","Rich"),standard:tr("标准","Standard"),minimal:tr("简洁","Minimal")},document.body.dataset.wsMotion,tr("动效强度","Motion"))+
-      select("density",{normal:tr("标准","Standard"),roomy:tr("舒适","Comfortable"),compact:tr("紧凑","Compact")},document.body.dataset.wsDensity,tr("信息密度","Density"))+`</div><section class="ws-mcp"></section>`+
+      select("density",{normal:tr("标准","Standard"),roomy:tr("舒适","Comfortable"),compact:tr("紧凑","Compact")},document.body.dataset.wsDensity,tr("信息密度","Density"))+`</div>`+
       `<label class="ws-line"><input name="enabled" type="checkbox" ${s.enabled?"checked":""}>${tr("允许 MCP 自动记录","Allow automatic MCP records")}</label>`+
+      '<section class="ws-mcp"></section>'+
       field("excludedDirectories",tr("排除目录，每行一个","Excluded directories, one per line"),(s.excludedDirectories||[]).join("\n"),"textarea")+
       `<details><summary>${tr("排除项目","Excluded projects")}</summary>${state.projects.map(p=>`<label class="ws-line"><input type="checkbox" name="excluded" value="${p.id}" ${s.excludedProjects?.includes(p.id)?"checked":""}>${esc(p.name)}</label>`).join("")}</details>`+
       permissions(s.permissions)+

@@ -15,6 +15,16 @@ project overview, delivery board and work history register in
 `assets/workspace/register.js` before the shell binds its navigation.
 The controller imports the report editor only on the history page.
 
+The task and project headers open the global MCP setup dialog. Project
+settings mount the same [panel](../../internal/gui/assets/workspace/integration.js)
+with the saved directory and project ID. Its switch edits only that ID in
+`excludedProjects`. The controller reads the latest policy before saving
+either switch and keeps unsaved project fields mounted. General settings
+also embeds the panel, with the recording preference saved by its form.
+The panel reads status on open. Copying configuration does not install
+it. Only Apply writes assistant configuration and shared instructions.
+See `workspace-modern-ui.test.cjs`.
+
 The UI reads `GET /api/workspace` through the existing unchanged-response
 cache. Manual commands and the opt-in MCP tool share the state machine
 in `internal/workspace`. Only the transport sets the source of a record.
