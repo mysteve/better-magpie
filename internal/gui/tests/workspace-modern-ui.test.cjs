@@ -172,6 +172,66 @@ test("Rail, fluid tooltip, project morph and four project tabs",async t=>{
   assert.deepEqual(calls[0].environments,["dev","test","prod"]);
 });
 
+test("Workspace filter chips toggle, switch, dismiss and restore focus",async t=>{
+  const {page,go,capture}=await setup(t);
+  const menu=page.locator(".ws-options");
+  async function check(chip,open) {
+    assert.equal(await menu.count(),Number(open));
+    assert.equal(await menu.isVisible(),open);
+    assert.equal(await chip.getAttribute("aria-expanded"),String(open));
+    assert.equal(await chip.evaluate(el=>el.classList.contains("open")),open);
+  }
+  await go("tasks");
+  const tasks=page.locator("#view-tasks");
+  const feature=tasks.getByRole("button",{name:"全部功能"});
+  const project=tasks.getByRole("button",{name:"全部项目"});
+  const stage=tasks.getByRole("button",{name:"全部阶段"});
+  for(const chip of [feature,project,stage,tasks.getByRole("button",{name:"全部时间"})]) {
+    await chip.click();
+    if(chip===feature) await capture("filters-open");
+    await check(chip,true);
+    await chip.click();
+    await check(chip,false);
+    if(chip===feature) await capture("filters-closed");
+  }
+  await project.click();
+  await check(project,true);
+  await stage.click();
+  await check(stage,true);
+  assert.equal(await project.getAttribute("aria-expanded"),"false");
+  assert.equal(await tasks.locator(".ws-chip.open").count(),1);
+  await tasks.locator("h1").click();
+  await check(stage,false);
+  await feature.press("ArrowUp");
+  await check(feature,true);
+  await page.keyboard.press("Escape");
+  await check(feature,false);
+  assert.ok(await feature.evaluate(el=>el===document.activeElement));
+  await feature.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  const selected=await menu.locator(".pm-item:focus").textContent();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await check(feature,false);
+  assert.ok(await feature.evaluate(el=>el===document.activeElement));
+  assert.equal(await feature.innerText(),selected.trim());
+  for(const key of ["delivery","records"]) {
+    await go(key);
+    const root=page.locator("#view-"+key);
+    if(key==="records") await root.locator("[data-wr=extra]").click();
+    const chips=root.locator(".ws-chip[data-pick]");
+    assert.ok(await chips.count()>0);
+    for(const chip of await chips.all()) {
+      await check(chip,false);
+      await chip.click();
+      await check(chip,true);
+      await chip.click();
+      await check(chip,false);
+    }
+  }
+});
+
 test("Keyboard filters, dual meters, stage correction, upload and focus restoration",async t=>{
   const {page,go,capture,calls}=await setup(t);
   await go("tasks");

@@ -61,7 +61,7 @@ export function segments(name,items,chosen,label,tabs=false) {
 }
 
 export function filterChip(name,items,value,label=Object.values(items)[0]) {
-  return `<button type="button" class="ws-chip" aria-haspopup="menu" aria-label="${esc(label)}" data-pick="${name}"
+  return `<button type="button" class="ws-chip" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(label)}" data-pick="${name}"
     data-options="${esc(JSON.stringify(items))}" data-value="${esc(value)}"><span>${esc(Object.hasOwn(items,value)?items[value]:Object.values(items)[0])}</span>${icon("down",13)}</button>`;
 }
 export const count = n => `<small class="ws-count">${n}</small>`;
