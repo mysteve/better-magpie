@@ -416,7 +416,7 @@ test("Silent refresh tracks visibility, focus and the active page without replac
   let reads=0;
   await page.route("**/api/providers",r=>{
     reads++;
-    return r.fulfill({json:{providers:[{id:"custom",name:"同步的供应商",models:[],agents:[],key:{set:false}}],presets:[],plugins:[],excluded:[]}});
+    return r.fulfill({json:{providers:[{id:"custom",name:"同步的供应商",host:"api.example.com",models:[],agents:[],key:{set:false}}],presets:[],plugins:[],excluded:[]}});
   });
   await focus();
   await settled();
@@ -459,4 +459,116 @@ for(const width of [1360,480]) test("Settings keep the installed version without
   assert.deepEqual(requests,[]);
   await page.mouse.move(width-5,500);
   await capture("about-"+width);
+});
+
+const magpiePreview={
+  found:true,sourceDir:"C:/Users/demo/.config/magpie",total:3,importable:2,duplicate:1,
+  items:[
+    {id:"studio",name:"开发工作室",preset:"OpenAI",baseUrl:"https://api.example.com/v1",keyMasked:"sk-1…e72a",modelsCount:4,status:"new"},
+    {id:"deepseek",name:"DeepSeek",preset:"DeepSeek",baseUrl:"https://api.deepseek.com",keyMasked:"sk-9…ab12",modelsCount:2,status:"duplicate"},
+    {id:"local",name:"本地模型",preset:"Ollama",baseUrl:"http://127.0.0.1:11434",keyMasked:"",modelsCount:1,status:"conflict"},
+  ],
+};
+
+for(const width of [1360,480]) test("Magpie import preview and confirmation "+width,async t=>{
+  const {page,capture}=await setup(t,width);
+  const posts=[];
+  let unblock;
+  const pending=new Promise(resolve=>{unblock=resolve;});
+  await page.route("**/api/import-magpie/preview",r=>{
+    assert.equal(r.request().method(),"GET");
+    return r.fulfill({json:magpiePreview});
+  });
+  await page.route("**/api/import-magpie",async r=>{
+    posts.push([r.request().method(),r.request().postDataJSON()]);
+    await pending;
+    await r.fulfill({json:{imported:2,skipped:1,sourceDir:magpiePreview.sourceDir,names:["开发工作室","本地模型"]}});
+  });
+  await page.route("**/api/providers*",r=>r.fulfill({json:{
+    providers:posts.length?magpiePreview.items.filter(i=>i.status!=="duplicate").map(i=>({id:i.id,name:i.name,host:new URL(i.baseUrl).host,ready:true,key:{set:!!i.keyMasked,masked:i.keyMasked},models:Array.from({length:i.modelsCount},(_,n)=>({id:"m"+n,on:true})),agents:[]})):[],
+    plugins:[],presets:[],excluded:[],gateway:{running:true,url:"http://127.0.0.1:3455",calls:[]},
+  }}));
+  await page.locator("#ws-tools").click();
+  await page.locator("#nav [data-view=providers]").click();
+  await page.locator("#view-providers.pv-empty #addSheet").waitFor();
+  const entry=page.getByRole("button",{name:"从 Magpie 导入供应商"});
+  await entry.click();
+  const modal=page.getByRole("dialog",{name:"从 Magpie 导入供应商"});
+  const submit=modal.getByRole("button",{name:"一键导入（2 项）"});
+  await submit.waitFor();
+  assert.deepEqual(posts,[]);
+  for(const text of [magpiePreview.sourceDir,"sk-1…e72a","4 个模型","可导入","已存在将跳过","同名将另存"]) {
+    assert.ok((await modal.innerText()).includes(text),text);
+  }
+  assert.equal(await modal.locator(".mi-row").count(),3);
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await capture("import-"+width);
+  await submit.click();
+  await modal.getByText("正在导入供应商…").waitFor();
+  assert.deepEqual(posts,[["POST",{}]]);
+  unblock();
+  await modal.waitFor({state:"hidden"});
+  await page.locator("#providers .provider").filter({hasText:"开发工作室"}).waitFor();
+  await page.locator("#status").filter({hasText:"已从 Magpie 导入 2 个供应商，跳过 1 个重复项"}).waitFor();
+  assert.ok(await entry.isVisible());
+  assert.doesNotMatch(await page.locator("#providers").innerText(),/undefined/);
+  await capture("imported-"+width);
+});
+
+test("Magpie import retries preview failures and never writes missing or synced sources",async t=>{
+  const {page}=await setup(t,1360,"en");
+  let call=0;
+  const posts=[];
+  await page.route("**/api/import-magpie/preview",r=>{
+    if(++call===1) return r.fulfill({status:404});
+    if(call===2) return r.abort();
+    if(call===3) return r.fulfill({json:{found:false,items:[],importable:0}});
+    return r.fulfill({json:{...magpiePreview,importable:0,items:[magpiePreview.items[1]]}});
+  });
+  await page.route("**/api/import-magpie",r=>{posts.push(r.request().method());return r.abort();});
+  await page.evaluate(()=>show("providers"));
+  const entry=page.locator("#importMagpie");
+  await entry.click();
+  const modal=page.locator(".mi-dialog");
+  await modal.getByText(/does not support/).waitFor();
+  await modal.getByRole("button",{name:"Try again"}).click();
+  await modal.getByText(/Could not read/).waitFor();
+  await modal.getByRole("button",{name:"Try again"}).click();
+  await modal.getByText(/No local Magpie/).waitFor();
+  await page.keyboard.press("Escape");
+  await modal.waitFor({state:"detached"});
+  await entry.click();
+  await modal.getByText(/already synced/).waitFor();
+  assert.equal(await modal.locator(".ws-primary").isVisible(),false);
+  assert.deepEqual(posts,[]);
+});
+
+test("Magpie import rechecks an interrupted write and retries only the list after success",async t=>{
+  const {page}=await setup(t);
+  let posts=0,previews=0,reads=0;
+  await page.route("**/api/import-magpie/preview",r=>{
+    previews++;
+    return r.fulfill({json:magpiePreview});
+  });
+  await page.route("**/api/import-magpie",r=>{
+    if(++posts===1) return r.abort();
+    return r.fulfill({json:{imported:2,skipped:1,names:["开发工作室","本地模型"]}});
+  });
+  await page.evaluate(()=>show("providers"));
+  await page.locator("#view-providers.pv-empty #addSheet").waitFor();
+  await page.locator("#importMagpie").click();
+  const dialog=page.locator(".mi-dialog"),again=dialog.getByRole("button",{name:"重试"});
+  await dialog.getByText(/一键导入/).click();
+  await dialog.getByText(/重新预览/).waitFor();
+  await again.click();
+  await dialog.getByText(/一键导入/).waitFor();
+  assert.equal(previews,2);
+  assert.equal(posts,1);
+  await page.route("**/api/providers",r=>++reads===1?r.abort():r.fulfill({json:{providers:[{id:"demo",name:"开发工作室",host:"api.example.com",key:{set:false},agents:[],models:[]}],presets:[],plugins:[],excluded:[]}}));
+  await dialog.getByText(/一键导入/).click();
+  await dialog.getByText(/导入已完成/).waitFor();
+  await again.click();
+  await page.locator("#providers .provider").filter({hasText:"开发工作室"}).waitFor();
+  assert.equal(posts,2);
+  assert.equal(reads,2);
 });

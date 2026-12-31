@@ -225,6 +225,7 @@ async function api(path, body, heads, signal) {
   if (data?.optionLists) for (const a of data.agents) for (const f of a.fields) if (f.list) f.options = data.optionLists[f.list - 1].map((o) => (o = data.options[o]).fastFor == "*" ? { ...o, fastFor: a.id } : o);
   if (!res.ok) {
     const err = new Error(data?.error || `${res.status} ${res.statusText}`);
+    err.status = res.status;
     if (data?.code === "runtime_unavailable") {
       err.code = data.code;
       if (data.offline === "stage" || data.offline === "disconnect") err.offline = data.offline;
@@ -6027,6 +6028,9 @@ $("#foldOff").onclick = () => {
 // One row per provider: logo, name, the agents pointed at it, key status.
 // Everything else lives in the editor, a dialog over the page.
 let providersBehind = false;
+// The same toolbar stays above the catalog when the provider list is empty.
+$("#importMagpie").onclick = () => import("./importmagpie.js").then(m => m.preview()).catch(statusErr);
+
 // drawProviders draws the list as it was read, or, under another page,
 // leaves it for when Providers is opened (#4652, show), its code loaded so
 // that it is drawn at the click

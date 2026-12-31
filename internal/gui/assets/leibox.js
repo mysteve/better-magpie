@@ -65,7 +65,7 @@
     gateway: "M6 4H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h3m4-8h3a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3M5 8h6M9 6l2 2-2 2",
     plugins: "M5.5 1.8v3m5-3v3M3 5h10M4 5v2.5a4 4 0 0 0 8 0V5m-4 7v2",
   };
-  for (const b of document.querySelectorAll("#modelTools button")) b.prepend(icon(paths[b.dataset.taskPage]));
+  for (const b of document.querySelectorAll("#modelTools button[data-task-page]")) b.prepend(icon(paths[b.dataset.taskPage]));
 
   const observer = new MutationObserver(update);
   observer.observe($("#agents"), { childList: true });
