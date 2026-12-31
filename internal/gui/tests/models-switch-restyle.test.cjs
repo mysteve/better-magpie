@@ -20,7 +20,7 @@ const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, ".
 const LANGS = process.env.LANGS ? process.env.LANGS.split(",") : ["en", "zh", "zh-TW", "ja", "de"];
 const WIDTHS = process.env.WIDTHS ? process.env.WIDTHS.split(",").map(Number) : [1100, 420];
 // the sidebar's groups, top to bottom: My data, My models, Insights
-const PAGES = ["sessions", "library", "artifacts", "providers", "routing", "groups", "gateway", "usage", "masking"];
+const PAGES = ["library", "providers", "routing", "groups", "gateway", "usage", "masking"];
 
 const models = (p) => Array.from({ length: 6 }, (_, i) => ({ id: `${p}-model-${i}`, name: `${p} Model ${i}`, on: true, efforts: [], images: false }));
 const providers = Array.from({ length: 4 }, (_, i) => ({
@@ -47,9 +47,9 @@ function serve(lang) {
     if (url.pathname === "/api/groups") return json({ models: gmodels, pools: [], deciders: [], found: true, groups, links: {}, from: {} });
     if (url.pathname === "/api/providers") return json({ providers, presets: [], excluded: [], gateway: { running: true, window: true, url: "http://127.0.0.1:3999" }, plugins: [] });
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions/stats") return json({ days: [], agents: {} });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/usage/sessions/progress") return json({ indexing: false });
+    if (url.pathname === "/api/usage/sessions/stats") return json({ days: [], agents: {} });
     if (url.pathname === "/api/masking/records") return json({ records: [], more: false });
     if (url.pathname.startsWith("/api/")) return json({});
     if (!/^\/[\w./-]*$/.test(url.pathname)) return r.fulfill({ status: 404, body: "" });
@@ -146,7 +146,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         for (const v of PAGES) await open(page, v);
         const seen = [];
         let moved = 0;
-        for (const v of ["sessions", "gateway", "masking", "library", "routing"]) {
+        for (const v of ["gateway", "masking", "library", "routing"]) {
           if (!(await page.evaluate(() => document.body.classList.contains("side-nav")) && (await page.locator(`#nav button[data-view="${v}"]`).isVisible()))) await page.locator("#sideToggle").click();
           // the shape at rest first, then counted from the press to the rest
           await page.waitForFunction(() => !window.navTop?.raf);

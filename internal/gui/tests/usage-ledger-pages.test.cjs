@@ -34,8 +34,8 @@ function server(lang, theme, total, asked) {
     if (url.pathname === "/api/usage") return json({ calls: total, errors: 0, input: 1, output: 1, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 0, cost: 1, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
     if (url.pathname === "/api/gateway/trace") return json({ mine: false, seq: 0, routes: [], totals: { requests: 0, rerouted: 0, errors: 0 }, now: new Date().toISOString() });
     if (url.pathname === "/api/gateway/history") return json({ days: [], routes: [], cut: false });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
-    if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/usage/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);

@@ -37,7 +37,6 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/agent"
-	"github.com/yetone/magpie/internal/artifact"
 	"github.com/yetone/magpie/internal/backup"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/filememo"
@@ -182,9 +181,6 @@ type Config struct {
 	// here, a key is never taken out and each file is copied aside first
 	// (library.PutAgentFiles).
 	AgentFiles bool `json:"agentFiles,omitempty"`
-	// Pages is whether the Artifacts pages go too, with every version
-	// (pages.go): off unless the user turns it on.
-	Pages bool `json:"artifacts,omitempty"`
 	// ProviderSettingsHere keeps each provider's settings on this
 	// computer, so only the list and the keys sync (provider.WithoutSettings;
 	// StudyingPython on X: "只希望同步供应商的key和列表，不希望同步供应商设置"):
@@ -218,10 +214,6 @@ type Config struct {
 	// SetUsageDays alone; Configure keeps it. What the others keep there is
 	// theirs to say, and is read whole.
 	UsageDays int `json:"usageDays,omitempty"`
-	// PageMB is how big a version of an Artifacts page may be to go to the
-	// server (Pages), in MB: 0 is 32. Set by SetPageMB alone; Configure
-	// keeps it. A bigger one of another computer's comes in all the same.
-	PageMB int `json:"artifactMB,omitempty"`
 }
 
 // Manual is AutoEvery's never: sync runs only when asked.
@@ -372,8 +364,6 @@ type state struct {
 	// Locals is the plugins added from a folder or a file as put, and the
 	// other computers' brought in (locals.go)
 	Locals *localsState `json:"locals,omitempty"`
-	// Pages is this computer's Artifacts pages as put (pages.go)
-	Pages *pagesState `json:"pages,omitempty"`
 	// Undo is the file the last Restore kept this computer's setup in, from
 	// just before it: Undo brings it back
 	Undo string `json:"undo,omitempty"`
@@ -665,7 +655,6 @@ func Configure(c Config) error {
 			c.AutoEvery = old.AutoEvery       // SetAuto's, not the form's
 			c.FollowServer = old.FollowServer // SetFollowServer's, not the form's
 			c.UsageDays = old.UsageDays       // SetUsageDays', not the form's
-			c.PageMB = old.PageMB             // SetPageMB's, not the form's
 			if old.Kind() != c.Kind() {
 				o := old.where()
 				c.Other = &o
@@ -825,17 +814,12 @@ func Off() error {
 			os.Remove(path(cacheName))
 		} else {
 			st.Error, st.Notice, st.Undo, st.Usage, st.TitlesLeft, st.Applied, st.Agents = "", nil, "", nil, "", nil, nil
-			st.Pages = st.Pages.off()
 			saveState(st)
 		}
 		forgetTitles()
 		usage.DropAllShared()          // the others' usage came by sync: it goes with it (#542)
 		library.SetElsewhere(nil, nil) // and so did the others' agents (agents.go)
-		// the pages that came stay: they are this computer's as well
-		if _, _, err := artifact.CarryPages(false); err != nil {
-			log.Printf("davsync: %v", err)
-		}
-		defer filememo.Forget() // read again, where a request holds it
+		defer filememo.Forget()        // read again, where a request holds it
 		if err := os.Remove(path("sync.json")); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -896,10 +880,6 @@ type View struct {
 	// ProviderSettingsHere is whether the providers' settings stay on
 	// this computer (Config.ProviderSettingsHere)
 	ProviderSettingsHere bool `json:"providerSettingsHere,omitempty"`
-	// Pages is whether the Artifacts pages go (Config.Pages), and PagesSaid
-	// what is said of them
-	Pages     bool   `json:"artifacts,omitempty"`
-	PagesSaid *Pages `json:"artifactsSaid,omitempty"`
 	// UsageError is why usage couldn't be shared the last time it was tried
 	UsageError string `json:"usageError,omitempty"`
 	// Plugins is what is said of the plugins added from a folder or a file
@@ -920,8 +900,6 @@ type View struct {
 	// UsageDays is how many of this computer's days of usage stay on the
 	// server, AllUsageDays every one (SetUsageDays)
 	UsageDays int `json:"usageDays"`
-	// PageMB is how big a version of a page may be to go, in MB (SetPageMB)
-	PageMB int `json:"artifactMB"`
 	// Undo is whether the last Restore can be undone
 	Undo bool `json:"undo,omitempty"`
 	// Applied is the last sync that brought parts in here, which
@@ -987,7 +965,7 @@ func Status() View {
 		Providers: c.syncs("providers"), Settings: c.syncs("settings"), Profiles: c.syncs("profiles"),
 		Kind: strings.ToLower(c.Kind()), Endpoint: c.Endpoint, Region: c.Region, PathStyle: c.PathStyle, UserAgent: c.UserAgent, Branch: c.Branch,
 		GitName: c.GitName, GitEmail: c.GitEmail, CommitDefault: commitDefault,
-		Auto: int(c.auto() / time.Minute), FollowServer: c.FollowServer, UsageDays: c.usageDays(), PageMB: c.pageMB(), Drive: GDriveAvailable(), Account: GDriveAccount(c.URL)}
+		Auto: int(c.auto() / time.Minute), FollowServer: c.FollowServer, UsageDays: c.usageDays(), Drive: GDriveAvailable(), Account: GDriveAccount(c.URL)}
 	if st.Key == stateKey(c) {
 		v.Last = st.Last
 		v.Undo = st.Undo != "" && isFile(st.Undo)
@@ -1005,9 +983,6 @@ func Status() View {
 		}
 		if c.syncs("providers") && st.Locals != nil && !st.Locals.Say.none() {
 			v.Plugins = &st.Locals.Say
-		}
-		if c.Pages && st.Pages != nil && !st.Pages.Say.none() {
-			v.PagesSaid = &st.Pages.Say
 		}
 		if c.library() {
 			// one settled since (Update fetched the skill) isn't said
@@ -1031,7 +1006,7 @@ func Status() View {
 		}
 	}
 	v.Usage, v.SignIns, v.SignInsExcept, v.ProviderSettingsHere = c.Usage, c.SignIns, c.SignInsExcept, c.ProviderSettingsHere
-	v.AgentFiles, v.Pages, v.SignInsPark = c.AgentFiles, c.Pages, c.SignIns && c.SignInsPark
+	v.AgentFiles, v.SignInsPark = c.AgentFiles, c.SignIns && c.SignInsPark
 	v.SessionTitles = c.sharesTitles()
 	if c.Agents {
 		v.Own = ownFields(st)
@@ -1264,7 +1239,6 @@ func syncRun(ctx context.Context, force bool, expect, take string) (*provider.Si
 		}
 		shareAgents(ctx, c, &st, force)
 		shareLocals(ctx, c, &st, force)
-		sharePages(ctx, c, &st, force)
 	}
 	saveState(st)
 	return took, err
@@ -1407,9 +1381,6 @@ func hashes(b backup.Bundle) map[string]string {
 		}
 	}
 	providers := []any{syncedProviders(b.Providers), b.Icons, syncedGroups(b.Groups)}
-	if b.Searches != nil && len(*b.Searches) > 0 { // as before them, without one
-		providers = append(providers, *b.Searches)
-	}
 	if len(b.Order) > 0 { // as before it, when never arranged
 		providers = append(providers, map[string][]string{"order": b.Order})
 	}
@@ -1529,7 +1500,7 @@ func unset(b backup.Bundle, p string) bool {
 		// the providers' pictures and their order name providers: with
 		// none, nothing of them is left to keep
 		return len(b.Providers) == 0 && len(b.Groups) == 0 && (b.Proxies == nil || len(*b.Proxies) == 0) &&
-			(b.Searches == nil || len(*b.Searches) == 0) && (b.Plugins == nil || len(*b.Plugins) == 0)
+			(b.Plugins == nil || len(*b.Plugins) == 0)
 	case "settings":
 		if b.GatewayKeys != nil && slices.ContainsFunc(*b.GatewayKeys, func(k access.Key) bool { return !k.LAN }) {
 			return false // the LAN key is each computer's own default one
@@ -1562,7 +1533,7 @@ func unset(b backup.Bundle, p string) bool {
 
 // libraryUnset says whether l has nothing the user put in it: no text,
 // server, skill, skill group, subagent, command, rule, hook, environment
-// variable, plugin, Claude plugin or billion-context file, memory left on
+// variable, plugin or Claude plugin, memory left on
 // and no set of instructions but the default one. What is left out holds
 // nothing without those (the servers' icons, which agents the text goes
 // to) or says how the bundle was made (NoAgents, Without).
@@ -1591,7 +1562,7 @@ func libraryUnset(l *library.Bundle) bool {
 		len(l.MCP) == 0 && len(l.Skills) == 0 && lenOf(l.SkillGroups) == 0 &&
 		lenOf(l.Subagents) == 0 && lenOf(l.Commands) == 0 && lenOf(l.Rules) == 0 && lenOf(l.Hooks) == 0 &&
 		lenOf(l.Env) == 0 && lenOf(l.Plugins) == 0 &&
-		(l.Bili == nil || strings.TrimSpace(*l.Bili) == "") && l.ClaudePlugins == nil
+		l.ClaudePlugins == nil
 }
 
 // lenOf is how many s holds, none when it is nil.
@@ -1646,19 +1617,7 @@ func take(to *backup.Bundle, from backup.Bundle, part string) {
 				}
 			}
 		}
-		searches := from.Searches
-		if searches != nil && !keys && (to.Keys || (to.ProvidersKeys != nil && *to.ProvidersKeys)) && to.Searches != nil { // the same for the search APIs
-			keys := map[string]provider.SearchAPI{}
-			for _, a := range *to.Searches {
-				keys[a.Vendor] = a
-			}
-			ss := slices.Clone(*searches)
-			for i, a := range ss {
-				ss[i].KeepKeysOf(keys[a.Vendor]) // those switched off too
-			}
-			searches = &ss
-		}
-		to.Providers, to.Icons, to.Groups, to.Searches, to.Order, to.GroupOrder = ps, from.Icons, syncedGroups(from.Groups), searches, from.Order, from.GroupOrder
+		to.Providers, to.Icons, to.Groups, to.Order, to.GroupOrder = ps, from.Icons, syncedGroups(from.Groups), from.Order, from.GroupOrder
 		to.AutoGroups = from.AutoGroups
 		to.Plugins = from.Plugins
 		if from.Proxies != nil { // the saved proxies the providers name, their passwords as the keys are
@@ -1682,16 +1641,6 @@ func take(to *backup.Bundle, from backup.Bundle, part string) {
 			copy := *s
 			copy.LANKey, copy.LANKeyID = to.Settings.LANKey, to.Settings.LANKeyID
 			copy.GitHubToken = to.Settings.GitHubToken
-			// each with the server it goes to (backup.Restore)
-			copy.BarkServer, copy.BarkKey = to.Settings.BarkServer, to.Settings.BarkKey
-			copy.TelegramToken, copy.TelegramChat, copy.TelegramAPI, copy.DiscordWebhook = to.Settings.TelegramToken, to.Settings.TelegramChat, to.Settings.TelegramAPI, to.Settings.DiscordWebhook
-			copy.PushoverToken, copy.PushoverUser = to.Settings.PushoverToken, to.Settings.PushoverUser
-			copy.DingTalkWebhook, copy.DingTalkSecret, copy.ServerChanKey = to.Settings.DingTalkWebhook, to.Settings.DingTalkSecret, to.Settings.ServerChanKey
-			copy.NtfyServer, copy.NtfyTopic, copy.NtfyToken = to.Settings.NtfyServer, to.Settings.NtfyTopic, to.Settings.NtfyToken
-			copy.OTel.Headers = nil
-			if strings.TrimRight(strings.TrimSpace(copy.OTel.Endpoint), "/") == to.Settings.OTel.Endpoint {
-				copy.OTel.Headers = to.Settings.OTel.Headers
-			}
 			s = &copy
 		}
 		if s != nil {
@@ -1823,10 +1772,7 @@ func bring(b backup.Bundle, part string, own map[string]bool) error {
 				}
 			}
 		}
-		if b.Searches == nil { // from a magpie before them: the ones here stay
-			return nil
-		}
-		return provider.MirrorSearchAPIs(*b.Searches)
+		return nil
 	case "settings":
 		_, err := backup.Restore(b, backup.Parts{Settings: true})
 		return err

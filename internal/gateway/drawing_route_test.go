@@ -92,7 +92,6 @@ func TestCodexDrawingFollowsItsTurnProvider(t *testing.T) {
 	other := drawingRelay(t, "other", "gpt-image-2", "gpt-image-fallback")
 	main := drawingRelay(t, "main", "gpt-image-2", "gpt-image-next")
 	st := settings.Load()
-	st.ImageGen = "other/gpt-image-fallback"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +113,7 @@ func TestCodexDrawingFollowsItsTurnProvider(t *testing.T) {
 		t.Fatal("used another session or background request's provider")
 	}
 	code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "session-a", "unknown-turn", "magpie-codex")
-	if code != 200 || answer.Model != st.ImageGen {
+	if code != 200 || answer.Model != AutoDrawer() {
 		t.Fatalf("unknown turn with known session: %d %s", code, raw)
 	}
 	code, answer, raw = drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "session-a", "", "magpie-codex")
@@ -126,7 +125,6 @@ func TestCodexDrawingFollowsItsTurnProvider(t *testing.T) {
 	if code != 200 || answer.Model != "other/gpt-image-2" {
 		t.Fatalf("changed main model: %d %s", code, raw)
 	}
-	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +139,6 @@ func TestCodexDrawingConcurrentTurns(t *testing.T) {
 	drawingRelay(t, "first", "gpt-image-2")
 	drawingRelay(t, "second", "gpt-image-2")
 	configuration := settings.Load()
-	configuration.ImageGen = "off"
 	if err := settings.Save(configuration); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +172,6 @@ func TestCodexDrawingFollowsLunaReserveTurn(t *testing.T) {
 	drawingRelay(t, "main", "gpt-image-2")
 	drawingRelay(t, "fallback", "gpt-image-fallback")
 	configuration := settings.Load()
-	configuration.ImageGen = "fallback/gpt-image-fallback"
 	if err := settings.Save(configuration); err != nil {
 		t.Fatal(err)
 	}
@@ -193,27 +189,25 @@ func TestCodexDrawingFallsBackToImageSetting(t *testing.T) {
 	drawingRelay(t, "fallback", "gpt-image-fallback")
 	drawingRelay(t, "text-only")
 	st := settings.Load()
-	st.ImageGen = "fallback/gpt-image-fallback"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
 	drawingMainTurn(t, s, "text-only/text", "session", "turn", "", "magpie-codex")
 	for _, test := range []struct{ model, session, turn, want string }{
-		{"gpt-image-2", "", "turn", st.ImageGen},
-		{"gpt-image-future", "", "turn", st.ImageGen},
-		{"gpt-image-2", "", "unknown-turn", st.ImageGen},
-		{"gpt-image-2", "", "", st.ImageGen},
-		{"gpt-image-2", "session", "unknown-turn", st.ImageGen},
+		{"gpt-image-2", "", "turn", AutoDrawer()},
+		{"gpt-image-future", "", "turn", AutoDrawer()},
+		{"gpt-image-2", "", "unknown-turn", AutoDrawer()},
+		{"gpt-image-2", "", "", AutoDrawer()},
+		{"gpt-image-2", "session", "unknown-turn", AutoDrawer()},
 		{"unrelated/gpt-image-2", "", "turn", "unrelated/gpt-image-2"},
-		{"", "", "turn", st.ImageGen},
+		{"", "", "turn", AutoDrawer()},
 	} {
 		code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", test.model, test.session, test.turn, "magpie-codex")
 		if code != 200 || answer.Model != test.want {
 			t.Fatalf("%+v: %d %s", test, code, raw)
 		}
 	}
-	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +215,6 @@ func TestCodexDrawingFallsBackToImageSetting(t *testing.T) {
 	if code != 400 || !strings.Contains(raw, "Settings") {
 		t.Fatalf("fallback off: %d %s", code, raw)
 	}
-	st.ImageGen = ""
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +230,6 @@ func TestCodexDrawingCallerIsolation(t *testing.T) {
 	drawingRelay(t, "fallback", "gpt-image-fallback")
 	keys, secrets := newCaller(t, "First", "Second")
 	st := settings.Load()
-	st.ImageGen = "fallback/gpt-image-fallback"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +238,7 @@ func TestCodexDrawingCallerIsolation(t *testing.T) {
 	if got := s.trace.routes[0].imageCaller; !strings.HasSuffix(got, keys[0].ID) {
 		t.Fatalf("main caller scope = %q, want key %s (LAN=%v)", got, keys[0].ID, settings.Load().LAN)
 	}
-	for index, want := range []string{"main/gpt-image-2", st.ImageGen} {
+	for index, want := range []string{"main/gpt-image-2", AutoDrawer()} {
 		code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "", "turn", secrets[index])
 		if code != 200 || answer.Model != want {
 			t.Fatalf("caller %d: %d %s", index, code, raw)
@@ -267,7 +259,6 @@ func TestCodexDrawingDoesNotRetryThroughSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := settings.Load()
-	st.ImageGen = "fallback/gpt-image-fallback"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +295,6 @@ func TestCodexDrawingFollowsActualGroupMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := settings.Load()
-	st.ImageGen = "first/gpt-image-2"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +313,7 @@ func TestCodexDrawingFollowsActualGroupMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, answer, raw = drawingToolCall(t, server, "/v1/images/generations", "gpt-image-2", "", "turn", "magpie-codex")
-	if code != 200 || answer.Model != st.ImageGen {
+	if code != 200 || answer.Model != AutoDrawer() {
 		t.Fatalf("disabled preferred provider: %d %s", code, raw)
 	}
 }
@@ -376,7 +366,6 @@ func TestCodexDrawingTakesItsGroupsImageMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := settings.Load()
-	st.ImageGen = "other/gpt-image-2"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +388,6 @@ func TestCodexDrawingUnderAnotherAppsName(t *testing.T) {
 	drawingRelay(t, "fallback", "seedream-9")
 	drawingRelay(t, "text-only")
 	st := settings.Load()
-	st.ImageGen = "fallback/seedream-9"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +407,7 @@ func TestCodexDrawingUnderAnotherAppsName(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &a)
 		return w.Code, a, w.Body.String()
 	}
-	if code, a, raw := ask("gpt-image-2", "turn"); code != 200 || a.Model != st.ImageGen {
+	if code, a, raw := ask("gpt-image-2", "turn"); code != 200 || a.Model != AutoDrawer() {
 		t.Fatalf("Settings' image model: %d %s", code, raw)
 	}
 	// a request that isn't the tool's, and a model named with its
@@ -430,7 +418,6 @@ func TestCodexDrawingUnderAnotherAppsName(t *testing.T) {
 	if code, _, raw := ask("gone/gpt-image-2", "turn"); code != 404 {
 		t.Fatalf("a provider's model: %d %s", code, raw)
 	}
-	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}

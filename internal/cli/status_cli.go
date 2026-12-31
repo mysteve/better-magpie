@@ -29,7 +29,7 @@ type status struct {
 const statusUsage = `usage: magpie status [--json] [--addr host:port]
   says which magpie serves the gateway on this computer: its role (app, tray, web,
   serve or tui), process id, version and listen address. magpie.exe tray and
-  magpie.exe mcp image are one image name; the pid here is the one that serves.
+  magpie.exe mcp vision are one image name; the pid here is the one that serves.
   --json prints one JSON object (running false when none answers), for a watchdog.
   The running magpie also keeps the same in gateway.json in magpie's config folder
   while it serves. It looks where --addr says, else at MAGPIE_ADDR, else where the

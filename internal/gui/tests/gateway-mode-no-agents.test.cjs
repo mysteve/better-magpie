@@ -72,7 +72,7 @@ function server(lang, why) {
 
 const L = {
   en: { none: "No agents found", install: "Install another agent (2)", what: "Only what a gateway for other computers needs: not this computer's agents' settings or sessions", now: "Now on: no agents on this computer", noPage: "no Agents page" },
-  zh: { none: "没有找到 Agent", install: "安装其他 Agent（2）", what: "只显示给其他电脑当网关所需的内容：不显示本机 Agent 的设置和会话", now: "当前开启：本机没有 Agent", noPage: "不显示 Agent 页面" },
+  zh: { none: "未检测到编程助手", install: "安装其他 Agent（2）", what: "只显示给其他电脑当网关所需的内容：不显示本机 Agent 的设置和会话", now: "当前开启：本机没有 Agent", noPage: "不显示 Agent 页面" },
   "zh-TW": { none: "沒有找到 Agent", install: "安裝其他 Agent（2）", what: "只顯示給其他電腦當閘道所需的內容：不顯示本機 Agent 的設定和會話", now: "目前開啟：本機沒有 Agent", noPage: "不顯示 Agent 頁面" },
   ja: { none: "エージェントが見つかりません", install: "他のエージェントをインストール（2）", what: "他のコンピューターのゲートウェイに必要なものだけ：このコンピューターのエージェントの設定とセッションは表示しません", now: "現在オン：このコンピューターにエージェントがありません", noPage: "エージェントのページ" },
   de: { none: "Keine Agenten gefunden", install: "Weiteren Agenten installieren (2)", what: "Nur, was ein Gateway für andere Computer braucht: keine Einstellungen oder Sitzungen der Agenten auf diesem Computer", now: "Jetzt an: keine Agenten auf diesem Computer", noPage: "keine Agenten-Seite" },
@@ -118,7 +118,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const head = page.locator("#agentsInstall .ag-install-head");
       await head.waitFor();
       assert.equal((await head.textContent()).trim(), s.install, `${where}: the install list`);
-      assert.equal(await head.getAttribute("aria-expanded"), "true", `${where}: open with no agents`);
+      assert.equal(await head.getAttribute("aria-expanded"), "false", `${where}: compact by default`);
+      await head.click();
+      assert.equal(await head.getAttribute("aria-expanded"), "true", `${where}: reveal the commands`);
       assert.deepEqual(await page.locator("#agentsInstall .ag-install-row code").allTextContents(), INSTALLS.agents.map((a) => a.commands[0].command), `${where}: the commands`);
       assert.equal(await sideways(page), false, `${where}: the page scrolls sideways`);
       assert.deepEqual(errors, [], where);

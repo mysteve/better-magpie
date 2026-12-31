@@ -3,12 +3,8 @@ package gateway
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
-	"net/url"
 	"strings"
 	"time"
-
-	"github.com/yetone/magpie/internal/budget"
 )
 
 // A page magpie's web_fetch read for the model in a Claude subscription's
@@ -40,72 +36,6 @@ const fetchCardChars = 500
 // fetchCardID is a new web_fetch card's id.
 func fetchCardID() string { return fetchCardMark + newID() }
 
-// fetchCardEvent is the card of the web_fetch a asked, which answered got
-// or failed with err.
-func fetchCardEvent(a fetchArgs, got string, err error) Event {
-	ev := Event{Kind: KFetch, Text: fetchCardInput(a)}
-	if err != nil {
-		ev.Code = fetchErrorCode(a.URL, err)
-		return ev
-	}
-	ev.Hits = []Hit{fetchCardHit(a.URL, got)}
-	return ev
-}
-
-// fetchCardInput is the input a web_fetch card shows, as JSON: the URL,
-// and the offset and max_chars that picked the piece read when the model
-// gave them, so the cards of a long page read in pieces are told apart
-// (ab18x on Discord), not one fetch shown again and again.
-func fetchCardInput(a fetchArgs) string {
-	in := struct {
-		URL      string `json:"url"`
-		Offset   int    `json:"offset,omitempty"`
-		MaxChars int    `json:"max_chars,omitempty"`
-	}{a.URL, a.Offset, a.MaxChars}
-	b, _ := json.Marshal(in)
-	return string(b)
-}
-
-// fetchErrorCode is the error_code of Anthropic's web_fetch nearest to a
-// failed fetch: a URL web_fetch doesn't take, the gateway key's limit, or
-// a page that couldn't be read.
-func fetchErrorCode(asked string, err error) string {
-	var refused *budget.Refusal
-	if errors.As(err, &refused) {
-		return "unavailable"
-	}
-	u, perr := url.Parse(strings.TrimSpace(asked))
-	if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "invalid_tool_input"
-	}
-	return "url_not_accessible"
-}
-
-// fetchCardHit is the page a web_fetch answer (fetchPart's) tells of: the
-// URL it was read from, its title, and the start of its text.
-func fetchCardHit(asked, got string) Hit {
-	h := Hit{URL: strings.TrimSpace(asked)}
-	head, text, _ := strings.Cut(got, "\n\n")
-	for line := range strings.SplitSeq(head, "\n") {
-		switch {
-		case strings.HasPrefix(line, "URL: "):
-			h.URL = strings.TrimPrefix(line, "URL: ")
-		case strings.HasPrefix(line, "Title: "):
-			h.Title = strings.TrimPrefix(line, "Title: ")
-		}
-	}
-	// the note of where the rest starts is web_fetch's to the model
-	if i := strings.LastIndex(text, "\n\n["); i >= 0 && strings.HasSuffix(text, " to read on]") {
-		text = text[:i]
-	}
-	text = strings.TrimSpace(text)
-	if r := []rune(text); len(r) > fetchCardChars {
-		text = strings.TrimSpace(string(r[:fetchCardChars])) + "…"
-	}
-	h.Cited = text
-	return h
-}
-
 // fetchCallBlock is the server_tool_use block of a web_fetch card: with
 // its input (fetchCardInput's JSON) when full, or {} for a stream, which
 // tells the input in an input_json_delta after it.
@@ -114,7 +44,7 @@ func fetchCallBlock(id, input string, full bool) map[string]any {
 	if full && json.Valid([]byte(input)) {
 		in = json.RawMessage(input)
 	}
-	return map[string]any{"type": "server_tool_use", "id": id, "name": fetchMCPTool, "input": in}
+	return map[string]any{"type": "server_tool_use", "id": id, "name": "web_fetch", "input": in}
 }
 
 // fetchResultBlock is the web_fetch_tool_result block of a web_fetch card:

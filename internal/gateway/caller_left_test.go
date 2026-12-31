@@ -484,16 +484,6 @@ func sideCalls() []sideCall {
 			return httptest.NewRequest("POST", "/v1/videos", strings.NewReader(`{"model":"v/sora-2","prompt":"a magpie"}`))
 		}},
 		{"native", false, false, post(NativePath+"v/anything", `{"model":"m","prompt":"a magpie"}`)},
-		{"Skydive", true, true, func(t *testing.T, base string) *http.Request {
-			codexSignedIn(t)
-			was := provider.CodexBase
-			provider.CodexBase = base + "/backend-api/codex"
-			t.Cleanup(func() { provider.CodexBase = was })
-			skydiveOn(t)
-			r := httptest.NewRequest("POST", "/v1/realtime/sd", strings.NewReader(skydiveAsk))
-			r.RemoteAddr = "127.0.0.1:50123"
-			return r
-		}},
 		{"realtime", false, false, func(t *testing.T, base string) *http.Request {
 			fresh(t)
 			sideVendor(t, base)

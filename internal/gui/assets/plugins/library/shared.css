@@ -1,7 +1,6 @@
 /* What of the Library's styles stands off its pages too, read with every
    page: the head and tabs Plugins has as well, the switch, a question's
-   confirm, what the check says of a skill or a plugin (skillcheck.js),
-   and the panel's artifacts (panelart.js).
+   confirm, what the check says of a skill or a plugin (skillcheck.js).
    The pages' own are in library.css, which the window reads as it comes
    to them and the panel never does (panel_page.go). */
 /* Library: instructions, MCP servers and skills for every agent. */
@@ -89,21 +88,6 @@ body:not(.side-nav) :is(#view-library, #view-plugins) { scroll-padding-top: calc
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
   .lib-head::before { background: var(--bg); }
 }
-.art-row { cursor: pointer; transition: background-color .15s ease; }
-@media (hover: hover) and (pointer: fine) { .art-row:hover { background: var(--card-2); } }
-.art-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.art-ic { display: inline-flex; color: var(--muted); flex: none; }
-
-/* The tray panel's newest artifacts (panelart.js), its Artifacts tab:
-   rows as tall as the agents', the glyph where their icon is */
-.panel-art { flex: none; display: flex; flex-direction: column; gap: 4px; }
-.panel-art[hidden] { display: none; }
-.panel-art .row-head { padding: 0 2px 0 4px; }
-.panel-art .pa-all { flex: none; margin-left: auto; }
-.pa-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 36px; padding: 0 12px; }
-.pa-row .art-ic { justify-content: center; }
-.pa-ago { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-
 /* the skill check (skillcheck.js): each finding's kind, file:line and
    words; a warning marked by its tag's dot, never a stripe */
 .lib-scanbox:empty { display: none; }

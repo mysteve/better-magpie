@@ -74,12 +74,8 @@ func TestHiddenDrawerLeavesListsButStillDraws(t *testing.T) {
 		t.Fatalf("resolve bare hidden: %q %v", id, ok)
 	}
 	st := settings.Load()
-	st.ImageGen = "hd/gpt-image-hidden"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
-	}
-	if Drawer() != "hd/gpt-image-hidden" || DrawerMissing() != "" {
-		t.Fatalf("a hidden pick isn't what draws: %q missing %q", Drawer(), DrawerMissing())
 	}
 	s := New()
 	drawingMainTurn(t, s, "hd/text", "session", "turn", "", "magpie-codex")

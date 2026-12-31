@@ -20,7 +20,7 @@ const RAM_PKG = {
 
 function ramName(p) {
   switch (p.kind) {
-    case "app": return "magpie";
+    case "app": return PRODUCT_NAME;
     case "window": return t("App window");
     case "plugins": return t("Plugins");
     case "rest": return t("Other");

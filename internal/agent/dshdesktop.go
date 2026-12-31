@@ -15,8 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/yetone/magpie/internal/gateway"
 )
 
 const dshDesktopID = "dsh-desktop"
@@ -80,9 +78,6 @@ func dshDesktop(home string) *Agent {
 		} else if len(dshProfiles(dir)) > 0 {
 			notes = append(notes, noticeDshDesktopSessions.String())
 		}
-		if dshSearchesHere(dir) && !gateway.CanSearch() {
-			notes = append(notes, noticeDshDesktopSearch.String())
-		}
 		return strings.Join(notes, " ")
 	}
 	// what magpie made for an app never opened goes
@@ -93,5 +88,4 @@ func dshDesktop(home string) *Agent {
 var (
 	noticeDshDesktopUnopened = newNotice("DSH Desktop hasn't been opened yet: it starts on this the first time it opens.")
 	noticeDshDesktopSessions = newNotice("New DSH Desktop sessions start on this. A session made before keeps its model, open now or reopened later, until you pick another in it with /model or the model button by its message box.")
-	noticeDshDesktopSearch   = newNotice("DSH Desktop's web search goes through magpie, which has nothing to search with yet: set up a provider that searches by itself (DeepSeek, Claude, Codex, …) or a search API under Settings › Models › Web search.")
 )

@@ -5,8 +5,120 @@ import (
 	"path/filepath"
 	"testing"
 
+	ole "github.com/go-ole/go-ole"
+	"github.com/go-ole/go-ole/oleutil"
 	"golang.org/x/sys/windows/registry"
 )
+
+// Use real shell links only in a temporary Programs folder. Neither the
+// Start menu nor the real App Paths key is touched.
+func TestStartMenuRename(t *testing.T) {
+	for _, tc := range []struct {
+		test, change, value string
+	}{
+		{test: "upgrade"},
+		{test: "before state file"},
+		{test: "record names another exe"},
+		{test: "new name taken"},
+		{test: "write failed"},
+		{"other app", "TargetPath", "other.exe"},
+		{"other description", "Description", "Someone else"},
+		{"custom arguments", "Arguments", "--custom"},
+		{"custom working dir", "WorkingDirectory", "elsewhere"},
+	} {
+		t.Run(tc.test, func(t *testing.T) {
+			f, state := fake(t)
+			f.before = true
+			ownsLink, writeLink = ownsShortcut, writeShortcut
+			was := unregister
+			t.Cleanup(func() { unregister = was })
+			unregister = func(string) error { return nil }
+			old := filepath.Join(filepath.Dir(f.lnk), "Magpie.lnk")
+			dir := t.TempDir()
+			exe := filepath.Join(dir, "magpie.exe")
+			if err := os.WriteFile(exe, []byte("MZ"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := write(old, exe); err != nil {
+				t.Fatal(err)
+			}
+			props := map[string]string{"Description": "Magpie"}
+			if tc.change != "" {
+				value := tc.value
+				if tc.change == "TargetPath" || tc.change == "WorkingDirectory" {
+					value = filepath.Join(dir, value)
+				}
+				props[tc.change] = value
+			}
+			_, err := withShortcut(old, func(sc *ole.IDispatch) (bool, error) {
+				for key, value := range props {
+					if _, err := oleutil.PutProperty(sc, key, value); err != nil {
+						return false, err
+					}
+				}
+				_, err := oleutil.CallMethod(sc, "Save")
+				return true, err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := filepath.Join(dir, "unrelated.exe")
+			if tc.test != "before state file" {
+				record := exe
+				if tc.test == "record names another exe" {
+					record = other
+				}
+				if err := remember(state, record); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.test == "upgrade" {
+				exe = filepath.Join(dir, "moved.exe")
+			}
+			if tc.test == "new name taken" {
+				if _, err := write(f.lnk, other); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.test == "write failed" {
+				writeLink = func(string, string) (bool, error) { return false, os.ErrPermission }
+			}
+			err = ensure(exe, "", state)
+			switch tc.test {
+			case "write failed":
+				if err == nil || !exists(old) || exists(f.lnk) {
+					t.Fatalf("old shortcut lost after failed save: %v", err)
+				}
+			case "new name taken":
+				if err != nil || !exists(old) || !ownsShortcut(f.lnk, Name, other) {
+					t.Fatalf("name collision changed a shortcut: %v", err)
+				}
+				if err := Remove(exe); err != nil || exists(old) || !exists(f.lnk) {
+					t.Fatalf("uninstall should remove the original link only: %v", err)
+				}
+			case "upgrade", "before state file":
+				if err != nil || exists(old) || !ownsShortcut(f.lnk, "better-workspace", exe) {
+					t.Fatalf("shortcut migration failed: %v", err)
+				}
+				if err := os.Remove(f.lnk); err != nil {
+					t.Fatal(err)
+				}
+				if err := ensure(exe, "", state); err != nil || exists(f.lnk) {
+					t.Fatalf("deleted shortcut came back: %v", err)
+				}
+			default:
+				if err != nil || !exists(old) || exists(f.lnk) {
+					t.Fatalf("custom or unrelated shortcut migrated: %v", err)
+				}
+				if tc.change != "" {
+					if err := Remove(exe); err != nil || !exists(old) {
+						t.Fatalf("uninstall changed an unrelated shortcut: %v", err)
+					}
+				}
+			}
+		})
+	}
+}
 
 // A shortcut is made, left be while it opens this exe, and pointed at the
 // exe again once that was moved.

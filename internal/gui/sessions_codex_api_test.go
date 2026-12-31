@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -124,7 +123,7 @@ func TestCodexSessionAPIAddsOwnModelEffort(t *testing.T) {
 	usage.Append(usage.Record{Time: now.Add(-3 * time.Minute), Agent: "claude", Provider: "openai", Model: "claude-model", Input: 15, Output: 3, Status: 200, Session: "claude-only"})
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	request := func(path string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -136,7 +135,7 @@ func TestCodexSessionAPIAddsOwnModelEffort(t *testing.T) {
 		return w
 	}
 
-	listResponse := request("/api/sessions")
+	listResponse := request("/api/usage/sessions")
 	var listed struct {
 		Sessions []sessions.Session `json:"sessions"`
 	}
@@ -215,53 +214,8 @@ func TestCodexSessionAPIAddsOwnModelEffort(t *testing.T) {
 		}
 	}
 
-	before, ok := sessions.Get("codex:child-b")
-	if !ok {
-		t.Fatal("child session missing before /one")
-	}
-	oneResponse := request("/api/sessions/one?key=codex:child-b")
-	var one sessions.Session
-	if err := json.Unmarshal(oneResponse.Body.Bytes(), &one); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before.Models, one.Models) {
-		t.Fatalf("/one changed the existing models list: got %+v want %+v", one.Models, before.Models)
-	}
-	if !reflect.DeepEqual(child.ModelEffort, one.ModelEffort) || one.Role != child.Role || one.ParentSession != child.ParentSession || one.RootSession != child.RootSession {
-		t.Fatalf("/one disagrees with list: child=%+v one=%+v", child, one)
-	}
-	if row, ok := codexEffortByModel(one.ModelEffort, "child-model", "low"); !ok || row.Input != 740 || row.Output != 74 {
-		t.Errorf("/one child all-time use = %+v, found=%t", row, ok)
-	}
-	remoteOne := request("/api/sessions/one?key=codex:gateway-only")
-	if !strings.Contains(remoteOne.Body.String(), `"role":"unknown"`) || strings.Contains(remoteOne.Body.String(), `"model_effort"`) {
-		t.Fatalf("gateway-only /one identity: %s", remoteOne.Body)
-	}
-
-	manageResponse := request("/api/sessions/manage?agent=codex")
-	var managed struct {
-		Sessions []sessions.Managed `json:"sessions"`
-	}
-	if err := json.Unmarshal(manageResponse.Body.Bytes(), &managed); err != nil {
-		t.Fatal(err)
-	}
-	managedSessions := make([]sessions.Session, len(managed.Sessions))
-	for i := range managed.Sessions {
-		managedSessions[i] = managed.Sessions[i].Session
-	}
-	managedChild := codexSessionByID(t, managedSessions, "codex", "child-b")
-	if !reflect.DeepEqual(child.ModelEffort, managedChild.ModelEffort) || managedChild.Role != child.Role {
-		t.Fatalf("manage disagrees with list: child=%+v managed=%+v", child, managedChild)
-	}
-	if row, ok := codexEffortByModel(managedChild.ModelEffort, "child-model", "low"); !ok || row.Input != 740 || row.Output != 74 {
-		t.Errorf("manage child all-time use = %+v, found=%t", row, ok)
-	}
-	if got := codexSessionByID(t, managedSessions, "codex", "gateway-only"); got.Role != "unknown" || len(got.ModelEffort) != 0 {
-		t.Errorf("gateway-only manage row: %+v", got)
-	}
-
 	statsBefore := statsFor(7)
-	overview7Response := request("/api/sessions/overview?days=7&agent=codex")
+	overview7Response := request("/api/usage/sessions/overview?days=7&agent=codex")
 	var overview7 sessions.Overview
 	if err := json.Unmarshal(overview7Response.Body.Bytes(), &overview7); err != nil {
 		t.Fatal(err)
@@ -303,7 +257,7 @@ func TestCodexSessionAPIAddsOwnModelEffort(t *testing.T) {
 		}
 	}
 
-	allResponse := request("/api/sessions/overview?days=0&agent=codex")
+	allResponse := request("/api/usage/sessions/overview?days=0&agent=codex")
 	var overviewAll sessions.Overview
 	if err := json.Unmarshal(allResponse.Body.Bytes(), &overviewAll); err != nil {
 		t.Fatal(err)

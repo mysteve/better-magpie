@@ -45,7 +45,7 @@ func TestDisabledImageAndVideoModelsAreNotOffered(t *testing.T) {
 			group = append(group, m.ID)
 		}
 		st := settingsState()
-		for _, m := range append(st.ImageGenModels, st.VideoGenModels...) {
+		for _, m := range st.ImageGenModels {
 			picks = append(picks, m.ID)
 		}
 		return key, group, picks
@@ -59,8 +59,8 @@ func TestDisabledImageAndVideoModelsAreNotOffered(t *testing.T) {
 	if !slices.Contains(group, "pix/gpt-image-off") {
 		t.Fatalf("enabled, a group isn't offered gpt-image-off: %v", group)
 	}
-	if !slices.Contains(picks, "pix/gpt-image-off") || !slices.Contains(picks, "pix/vid-off") {
-		t.Fatalf("enabled, Settings doesn't offer the image and video models: %v", picks)
+	if !slices.Contains(picks, "pix/gpt-image-off") {
+		t.Fatalf("enabled, the Codex picker lacks the image model: %v", picks)
 	}
 	if err := provider.SetDisabledModels([]string{"pix/*-off"}); err != nil {
 		t.Fatal(err)
@@ -80,15 +80,15 @@ func TestDisabledImageAndVideoModelsAreNotOffered(t *testing.T) {
 		}
 	}
 	if !slices.Contains(key, "pix/gpt-image-2") || !slices.Contains(key, "pix/vid") || !slices.Contains(group, "pix/gpt-image-2") ||
-		!slices.Contains(picks, "pix/gpt-image-2") || !slices.Contains(picks, "pix/vid") {
+		!slices.Contains(picks, "pix/gpt-image-2") {
 		t.Errorf("the others: a key is offered %v, a group %v, Settings %v", key, group, picks)
 	}
 	st := settings.Load()
-	st.ImageGen, st.VideoGen = "pix/gpt-image-off", "pix/vid-off"
+	st.CodexImages = "pix/gpt-image-off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, picks = offered(); !slices.Contains(picks, "pix/gpt-image-off") || !slices.Contains(picks, "pix/vid-off") {
+	if _, _, picks = offered(); !slices.Contains(picks, "pix/gpt-image-off") {
 		t.Errorf("picked, then disabled: Settings doesn't show the pick: %v", picks)
 	}
 }

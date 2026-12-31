@@ -1,22 +1,13 @@
 package update
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"log"
-	"net"
 	"net/http"
 	"net/url"
-	"os"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -31,21 +22,9 @@ type Hook struct {
 	Env bool
 }
 
-// UpdateHook is the hook set: Settings' UpdateHook and its token, else
-// MAGPIE_UPDATE_HOOK and MAGPIE_UPDATE_HOOK_TOKEN, as a compose file sets
-// them.
-func UpdateHook() Hook { return HookOf(settings.Shared()) }
-
-// HookOf is UpdateHook with s as the settings.
-func HookOf(s settings.Settings) Hook {
-	if u := strings.TrimSpace(s.UpdateHook); u != "" {
-		return Hook{URL: u, Token: strings.TrimSpace(s.UpdateHookToken)}
-	}
-	if u := strings.TrimSpace(os.Getenv("MAGPIE_UPDATE_HOOK")); u != "" {
-		return Hook{URL: u, Token: strings.TrimSpace(os.Getenv("MAGPIE_UPDATE_HOOK_TOKEN")), Env: true}
-	}
-	return Hook{}
-}
+// Ignore both environment and stored hooks, including on headless servers.
+func UpdateHook() Hook              { return Hook{} }
+func HookOf(settings.Settings) Hook { return Hook{} }
 
 // On is whether a hook is set.
 func (h Hook) On() bool { return h.URL != "" }
@@ -65,18 +44,6 @@ func (h Hook) Host() string {
 // one among them, so its answer may never come: the container is gone
 // first.
 var hookWait = 3 * time.Minute
-
-// hookClient follows the app's proxy, which goes around an address on the
-// user's own network (a Watchtower beside this container), and follows no
-// redirect: the token goes to the address the user gave, nowhere else.
-var hookClient = &http.Client{
-	Transport: func() http.RoundTripper {
-		t := http.DefaultTransport.(*http.Transport).Clone()
-		t.Proxy = netproxy.Func
-		return netproxy.Dispatch(t)
-	}(),
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-}
 
 // HookError is a hook that failed: Code its HTTP status when it answered,
 // Timeout when it didn't in hookWait, else Detail is why it couldn't be
@@ -98,64 +65,7 @@ func (e *HookError) Error() string {
 	return fmt.Sprintf("couldn't reach the update webhook at %s: %s", e.Host, e.Detail)
 }
 
-// CallHook POSTs h the version to update to: {"version", "current",
-// "image"} as JSON, with h's token as a Bearer token when it has one. Only a
-// 2xx answer is a success; a redirect isn't followed.
-func CallHook(ctx context.Context, h Hook, version, current string) error {
-	if err := settings.CheckUpdateHook(h.URL, h.Token); err != nil {
-		return err
-	}
-	host := h.Host()
-	body, _ := json.Marshal(map[string]string{
-		"version": strings.TrimPrefix(version, "v"),
-		"current": strings.TrimPrefix(current, "v"),
-		"image":   Image(version),
-	})
-	ctx, cancel := context.WithTimeout(ctx, hookWait)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.URL, bytes.NewReader(body))
-	if err != nil {
-		return &HookError{Host: host, Detail: "the address can't be asked"}
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "magpie/"+strings.TrimPrefix(current, "v"))
-	if h.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+h.Token)
-	}
-	resp, err := hookClient.Do(req)
-	if err != nil {
-		var ne net.Error
-		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout() {
-			return &HookError{Host: host, Timeout: true}
-		}
-		// a *url.Error names the whole address: only what is under it
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return &HookError{Host: host, Detail: hookScrub(err.Error(), h)}
-	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode/100 != 2 {
-		return &HookError{Host: host, Code: resp.StatusCode}
-	}
-	return nil
-}
-
-// hookScrub takes the hook's address and token out of s, should a
-// transport's error ever carry them.
-func hookScrub(s string, h Hook) string {
-	for _, v := range []string{h.URL, h.Token} {
-		if v != "" {
-			s = strings.ReplaceAll(s, v, "…")
-		}
-	}
-	if u, err := url.Parse(h.URL); err == nil && u.RawQuery != "" {
-		s = strings.ReplaceAll(s, u.RawQuery, "…")
-	}
-	return s
-}
+func CallHook(context.Context, Hook, string, string) error { return ErrDisabled }
 
 // HookState is the last call of the hook, which every page shows: State is
 // "sending", "sent" or "error" (Err), for Version, at At.
@@ -182,42 +92,4 @@ func HookNow() HookState {
 // (FireHook's again false) tries it again.
 const hookAgain = 30 * time.Minute
 
-// FireHook calls h for version in the background, and reports whether it
-// started. One call runs at a time. again is a click's: anything but a call
-// under way calls it again; without, a version already sent isn't sent
-// again, and one that failed is tried again hookAgain after.
-func FireHook(h Hook, version, current string, again bool) bool {
-	if !h.On() {
-		return false
-	}
-	hookNow.Lock()
-	cur := hookNow.HookState
-	switch {
-	case cur.State == "sending":
-		hookNow.Unlock()
-		return false
-	case !again && cur.Version == version && (cur.State == "sent" || time.Since(cur.At) < hookAgain):
-		hookNow.Unlock()
-		return false
-	}
-	hookNow.HookState = HookState{Version: version, State: "sending", At: time.Now()}
-	hookNow.Unlock()
-	go func() {
-		log.Printf("update: asking the update webhook at %s for %s", h.Host(), version)
-		err := CallHook(context.Background(), h, version, current)
-		st := HookState{Version: version, State: "sent", At: time.Now()}
-		if err != nil {
-			st.State = "error"
-			if !errors.As(err, &st.Err) {
-				st.Err = &HookError{Host: h.Host(), Detail: err.Error()}
-			}
-			log.Printf("update: %v", st.Err)
-		} else {
-			log.Printf("update: the update webhook at %s took %s", h.Host(), version)
-		}
-		hookNow.Lock()
-		hookNow.HookState = st
-		hookNow.Unlock()
-	}()
-	return true
-}
+func FireHook(Hook, string, string, bool) bool { return false }

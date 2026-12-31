@@ -374,10 +374,7 @@ func Settled() []Problem {
 // agent's servers through the gateway, the hub's entries and Codex's
 // (Sync).
 func KeyHereChanged() error {
-	err := RekeyBili()
-	if _, e := Sync(); e != nil {
-		err = errors.Join(err, e)
-	}
+	_, err := Sync()
 	return err
 }
 

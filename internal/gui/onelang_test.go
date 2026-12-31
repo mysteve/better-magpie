@@ -31,7 +31,7 @@ func wordsFiles(t *testing.T) []string {
 	for _, m := range regexp.MustCompile(`src="([^"]*i18n\.js)"`).FindAllSubmatch(page, -1) {
 		names = append(names, string(m[1]))
 	}
-	if len(names) < 7 || names[0] != "i18n.js" {
+	if len(names) != 5 || names[0] != "i18n.js" {
 		t.Fatalf("the page's words files: %q", names)
 	}
 	return names

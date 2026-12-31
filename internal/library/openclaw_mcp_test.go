@@ -129,13 +129,13 @@ func TestOpenClawMCP(t *testing.T) {
 
 	// magpie's own slow servers get OpenClaw's own key for more than its
 	// minute; a "timeout" would fail the whole file
-	o := tg.MCP.encode(&Server{Name: searchServerName, Transport: "stdio", Command: "/x/magpie", Args: []string{"mcp", "search"}})
+	o := tg.MCP.encode(&Server{Name: memoryServerName, Transport: "stdio", Command: "/x/magpie", Args: []string{"mcp", "memory"}})
 	keys := map[string]any{}
 	for _, e := range o {
 		keys[e.k] = e.v
 	}
-	if keys["requestTimeoutMs"] != 120000 || keys["timeout"] != nil {
-		t.Errorf("magpie-web-search: %v", o)
+	if keys["requestTimeoutMs"] != nil || keys["timeout"] != nil {
+		t.Errorf("magpie-memory: %v", o)
 	}
 
 	// an unset ${NAME} anywhere in openclaw.json fails the whole file, so

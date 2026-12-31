@@ -26,7 +26,6 @@ func TestCodexImageToolGetsTheImageItself(t *testing.T) {
 	})
 	px.files["/a.png"] = pngBytes
 	st := settings.Load()
-	st.ImageGen = "relay/gpt-image-2.5-sunburst"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}

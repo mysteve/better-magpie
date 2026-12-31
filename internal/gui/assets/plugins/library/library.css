@@ -1,7 +1,4 @@
-@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {  body.web .lib-more, body.web .lib-discover, body.web .lib-backups, body.web .lib-toart { flex: none; }
-  /* Artifacts by its glyph alone: the name stays its aria-label, and the
-     line keeps room for Library folder and Backups */
-  body.web .lib-toart > span:not(.lib-mini) { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {  body.web .lib-more, body.web .lib-discover, body.web .lib-backups { flex: none; }
   /* the rules' or instructions' market by its glyph too: its name is
      longer than Discover's, and Backups keeps its line */
   body.web .lib-tomarket > span:not(.lib-mini) { display: none; }
@@ -11,7 +8,7 @@
   body.web .lib-problems-head .lib-x { width: 44px; }
 }
 .lib-headacts { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-.lib-more, .lib-discover, .lib-backups, .lib-toart { display: inline-flex; align-items: center; gap: 5px; }
+.lib-more, .lib-discover, .lib-backups { display: inline-flex; align-items: center; gap: 5px; }
 .lib-mini { display: inline-grid; place-items: center; color: var(--muted); }
 .lib-mini svg { width: 13px; height: 13px; }
 /* as wide as the cards under it: held to 640px it broke off mid-sentence with
@@ -144,16 +141,11 @@ button.row.lib-hubfolded:hover { background: var(--pill); }
 /* the hub's mark: magpie's bird on the glyph's tile */
 .lib-glyph.lib-hubmark { color: var(--fg); }
 .lib-glyph.lib-hubmark svg { width: 17px; height: 17px; }
-.lib-rtk-logo .mask { width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 .mk-icon.lib-logo { flex: none; width: 26px; height: 26px; border-radius: 7px; }
 .lib-editor .ehead .mk-icon.lib-logo { width: 24px; height: 24px; }
 
 /* cards: the shared text, the skill finder */
 .lib-card { display: flex; flex-direction: column; }
-/* RTK's and billion-context's card for each WSL distro, under the page's
-   own card: a .list has no margin, so each sat on the one above
-   (Guanran928 on X) */
-.lib-body > :is(.lib-rtk-wsl, .lib-bili-wsl) { margin-top: 8px; }
 .lib-cardhead { display: flex; align-items: center; gap: 9px; padding: 9px 12px 0; }
 .lib-cardhead b { font-weight: calc(600 + var(--ui-shift, 0)); font-size: 13px; }
 .lib-cardhead .note { font-size: 11px; color: var(--faint); }
@@ -882,20 +874,8 @@ input.lib-setname.lib-subname:disabled { opacity: .65; cursor: not-allowed; }
 .mk-reposheet .mk-repopicks .lib-probehead { padding: 0 6px; }
 .mk-reposheet .mk-repowait, .mk-reposheet .mk-repoerr { padding: 2px 6px; font-size: 11.5px; color: var(--muted); }
 .mk-reposheet .mk-sheethead .mk-ext { margin-left: auto; }
-.lib-rtk-gain { margin: 6px 12px 10px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .lib-card > .lib-acts { padding: 0 12px 12px; }
-.lib-rtk-note { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; color: var(--amber); }
-.lib-rtk-scope { opacity: .8; }
-.lib-rtk-err { color: var(--red); user-select: text; overflow-wrap: anywhere; }
-.lib-rtk-chart { margin: 0 12px 12px; padding: 10px 12px 8px; }
-.lib-rtk-chart .bars { height: 88px; }
-.lib-rtk-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.lib-rtk-foot .grow { flex: 1; }
-.lib-rtk-key { display: inline-flex; align-items: center; gap: 5px; }
-.lib-rtk-key i { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
-.lib-rtk-key i.in { opacity: .38; }
 .lib-cardhead button.text { height: 22px; font-size: 11.5px; }
-.lib-rtk-cmd { margin: -4px 12px 10px; font: var(--code-style, normal) var(--code-weight, 400) 11.5px var(--code-font, var(--code)); font-stretch: var(--code-stretch, 100%); color: var(--muted); user-select: text; }
 
 /* projects: a card each, its skills shown when it is opened */
 .lib-project { margin-bottom: 8px; }
@@ -1499,16 +1479,6 @@ input.lib-memq:focus, input.lib-memtags:focus, input.lib-memwhy:focus { border-c
 .lib-ag.profiles .cnt:empty { display: none; }
 .lib-ag.profiles.open { background: var(--pill); }
 
-/* billion-context.json's settings: the nudge step a small number field in
-   the row; under Advanced (advFold) a card as the one above, the
-   philosophy's row its name, words, note and Save at the card's padding */
-.lib-bili-set .lib-bili-growth { width: 96px; font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
-.lib-bili-set .lib-bili-growth:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.lib-bili-set .lib-bili-model { max-width: 40%; }
-.lib-bili-set .lib-bili-model > span { overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.lib-bili-phil { flex-direction: column; align-items: stretch; gap: 6px; }
-.lib-bili-phil .lib-rtk-note { margin: 0; }
-.lib-bili-phil .lib-acts { justify-content: flex-end; }
 /* the servers turned off, folded below the ones on, as Providers' */
 #view-library .lib-offhead .fold:disabled { cursor: default; opacity: 1; }
 .lib-rule > .who { flex-basis: 240px; }
@@ -1525,54 +1495,6 @@ input.lib-memq:focus, input.lib-memtags:focus, input.lib-memwhy:focus { border-c
 .lib-editor label.tick.lib-keepbox { grid-column: 1 / -1; font-size: 12.5px; }
 .lib-plpin { display: grid; gap: 6px; }
 .lib-plpintags { display: flex; gap: 6px; flex-wrap: wrap; }
-
-/* Work › Artifacts (artifacts.js): a list of the pages agents made */
-#view-artifacts { gap: 10px; padding-top: 12px; }
-.art-head[hidden] { display: none; }
-.art-empty > span { display: block; max-width: 460px; margin: 0 auto; line-height: 1.5; }
-.art-asks { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 18px auto 0; max-width: 460px; }
-.art-ask { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 10px 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card-2); color: var(--fg); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
-@media (hover: hover) and (pointer: fine) { .art-ask:hover { background: var(--pill-hover); } }
-.art-ask svg { flex: none; color: var(--muted); }
-.art-ask:active { transform: scale(.97); }
-.art-ask:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.art-who { margin-top: 16px; font-size: 12px; }
-.art-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.art-filters[hidden] { display: none; }
-.art-folders { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.art-fchip { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.art-fchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); }
-.art-row.pinned > .art-ic { color: var(--accent); }
-.art-row.archived { opacity: .72; }
-.art-tag { flex: none; padding: 2px 7px; border-radius: 6px; background: var(--pill); color: var(--fg-2); font-size: 11px; max-width: 120px; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.art-size { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.art-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0 8px; }
-.art-foot[hidden] { display: none; }
-.art-guidebtn { font-size: 12px; color: var(--muted); }
-.art-empty.art-guide { padding: 14px 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); width: 100%; }
-.art-dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--bg); color: var(--fg); box-shadow: var(--shadow); width: min(380px, calc(100vw - 24px)); max-width: 100%; }
-.art-dialog::backdrop { background: rgba(0, 0, 0, .35); }
-.art-dbox { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
-.art-dbox h3 { margin: 0; font-size: 14px; font-weight: calc(600 + var(--ui-shift, 0)); }
-.art-din { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; }
-.art-din:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
-.art-dhint { margin: -4px 0 0; font-size: 11.5px; color: var(--muted); }
-.art-dacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.art-shrow { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
-.art-shtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
-.art-shtop b { font-size: 12.5px; font-weight: calc(600 + var(--ui-shift, 0)); }
-.art-shlink { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--fg-2); }
-.art-shlink span { flex: 1; min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; user-select: text; }
-.art-shrow .art-dhint { margin: 0; line-height: 1.45; }
-.art-shrow > .art-qbtn { align-self: flex-start; }
-.art-share-dlg .art-dbox { gap: 0; }
-.art-share-dlg h3 { margin-bottom: 12px; overflow-wrap: anywhere; }
-.art-share-dlg .art-dacts { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
-.art-srows { display: flex; flex-direction: column; gap: 8px; }
-.art-srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--card-2); }
-.art-sinfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.art-sinfo b { font-size: 12.5px; font-weight: calc(600 + var(--ui-shift, 0)); }
-.art-sinfo span { font-size: 11.5px; color: var(--muted); }
 
 /* MCP calls (the owner, 11-27). A server's week on its row: its bars and
    count, quiet until hovered; a click opens the view on that server */
@@ -1792,25 +1714,3 @@ button.row.lib-mcpfailrow:focus-visible { outline: 2px solid var(--accent); outl
 .lib-unused-says { margin: 0; color: var(--fg-2); overflow-wrap: anywhere; }
 .lib-unused-foot { display: flex; align-items: center; gap: 6px; }
 .lib-unused-foot .grow { flex: 1; }
-
-.art-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-.art-quick[hidden] { display: none; }
-.art-qbtn { height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--fg-2); font-size: 12px; cursor: pointer; }
-.art-qbtn:hover { color: var(--fg); border-color: var(--fg-3, var(--line)); }
-.art-qbtn:disabled { opacity: .45; cursor: default; }
-.art-tplgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 6px 0 12px; }
-.art-tpl { display: flex; flex-direction: column; gap: 3px; text-align: start; padding: 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--card-2); color: var(--fg); cursor: pointer; }
-.art-tpl:hover { border-color: var(--accent); }
-.art-tpl b { font-size: 12.5px; }
-.art-tpl span { font-size: 11px; color: var(--muted); line-height: 1.35; }
-.art-access-dlg .art-dbox { width: min(460px, 92vw); }
-.art-access-body { display: flex; flex-direction: column; gap: 10px; max-height: 62vh; overflow-y: auto; padding: 4px 0; }
-.art-acc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.art-acc-form { display: flex; gap: 6px; align-items: center; }
-.art-acc-form input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 12px; }
-.art-acc-sec { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 4px; }
-.art-acc-empty { font-size: 12px; color: var(--muted); }
-.art-acc-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 7px; background: var(--card-2); font-size: 12px; }
-.art-acc-btns { display: flex; gap: 6px; align-items: center; }
-/* Earlier versions: a label or an agent's name with no space to break at stays in the menu */
-.art-versions :is(.pm-name, .pm-note) { overflow-wrap: anywhere; }

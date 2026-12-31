@@ -59,6 +59,9 @@ const remoteUpdateWait = 20 * time.Second
 // AskRemoteUpdate asks the Remote magpie p to update itself, this magpie
 // running version.
 func AskRemoteUpdate(ctx context.Context, p Provider, version string) RemoteUpdate {
+	if update.Disabled {
+		return RemoteUpdate{State: "off"}
+	}
 	b, err := remoteBody(ctx, p, http.MethodPost, RemoteUpdatePath+"?"+url.Values{"version": {version}}.Encode(), remoteUpdateWait)
 	switch {
 	case err == nil:
@@ -154,6 +157,9 @@ func noteRemoteUpdate(id, from string, out RemoteUpdate, now time.Time) {
 // isn't a release, nor while automatic updates are off here: the user
 // keeps this magpie where it is, and its remotes with it.
 func UpdateRemotes(ctx context.Context, version string) {
+	if update.Disabled {
+		return
+	}
 	if !update.Released(version) {
 		return
 	}
@@ -193,18 +199,6 @@ func UpdateRemotes(ctx context.Context, version string) {
 	wg.Wait()
 }
 
-// KeepRemotesUpdated runs UpdateRemotes a little after start (this magpie
-// may just have updated) and every hour after, until ctx ends.
-func KeepRemotesUpdated(ctx context.Context, version string) {
-	t := time.NewTimer(30 * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		UpdateRemotes(ctx, version)
-		t.Reset(time.Hour)
-	}
-}
+// KeepRemotesUpdated is called by the CLI gateway. Never start a timer or
+// ask a remote Magpie to install our version.
+func KeepRemotesUpdated(context.Context, string) {}

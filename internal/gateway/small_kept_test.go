@@ -53,30 +53,18 @@ func manyEyes(t *testing.T, n int, all bool) {
 func TestAutoVisionDoesNotBuildListsAgain(t *testing.T) {
 	// what each costs asked again, with n models; measured against the
 	// same call with 4, as a fixed count differs by OS and load (#5123:
-	// searcherModel made 129 on Windows, 51 in a full Linux run)
-	allocs := func(n int) (vision, searcher float64) {
+	allocs := func(n int) (vision float64) {
 		manyEyes(t, n, false)
 		if got := AutoVision(); got != "eyes/google/gemini-3-flash" {
 			t.Fatalf("AutoVision = %q of %d", got, n)
 		}
 		vision = testing.AllocsPerRun(20, func() { AutoVision() })
-		// and the searcher's pick, built the same way
-		p, err := provider.Find("eyes")
-		if err != nil {
-			t.Fatal(err)
-		}
-		searcherModel(*p)
-		searcher = testing.AllocsPerRun(20, func() { searcherModel(*p) })
-		return vision, searcher
+		return vision
 	}
-	few, fewS := allocs(4)
-	many, manyS := allocs(400)
-	t.Logf("allocations an AutoVision: %.0f with 4 models, %.0f with 400; searcherModel %.0f and %.0f", few, many, fewS, manyS)
+	few := allocs(4)
+	many := allocs(400)
 	if many > few+50 {
 		t.Fatalf("AutoVision made %.0f allocations with 400 models, %.0f with 4: the lists are built again", many, few)
-	}
-	if manyS > fewS+50 {
-		t.Fatalf("searcherModel made %.0f allocations with 400 models, %.0f with 4: the lists are built again", manyS, fewS)
 	}
 }
 
@@ -134,7 +122,6 @@ func TestAutoVisionSeesEachChange(t *testing.T) {
 	// a setting saved moves what it is kept by
 	before := provider.StampNow()
 	st := settings.Load()
-	st.Searcher = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}

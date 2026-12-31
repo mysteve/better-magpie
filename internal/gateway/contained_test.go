@@ -1,10 +1,8 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -15,20 +13,6 @@ import (
 
 // A panic in a goroutine the gateway starts ended magpie, every request in
 // flight with it. Each of these broke the test program itself (#11727).
-
-func TestPagesWorkPanicEndsThatWork(t *testing.T) {
-	said := keepLog(t)
-	var w pageWork
-	w.Go("a page's send", func() { panic("broken at once") })
-	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
-	defer stop()
-	if still := w.wait(ctx); len(still) != 0 {
-		t.Fatalf("still going: %q", still)
-	}
-	if s := said.String(); !strings.Contains(s, "a page's send panicked: broken at once") {
-		t.Fatalf("the log doesn't say what broke: %q", s)
-	}
-}
 
 func TestLoopPanicEndsThatLoop(t *testing.T) {
 	keepLog(t)
@@ -75,21 +59,6 @@ func TestKeepThroughSilencePanicLetsItEnd(t *testing.T) {
 	}
 }
 
-func TestDrawingPanicIsAFailedCall(t *testing.T) {
-	keepLog(t)
-	s := &Server{}
-	j := s.imageMCPStart("k", nil, func() map[string]any { panic("broken at once") })
-	select {
-	case <-j.done:
-	case <-time.After(20 * time.Second):
-		t.Fatal("the drawing never ended")
-	}
-	b, _ := json.Marshal(j.result)
-	if j.result["isError"] != true || !strings.Contains(string(b), errBroke.Error()) {
-		t.Fatalf("the call was told %s", b)
-	}
-}
-
 func TestImageRefitPanicLeavesThatImage(t *testing.T) {
 	keepLog(t)
 	jobs := []fitJob{
@@ -106,65 +75,6 @@ func TestImageRefitPanicLeavesThatImage(t *testing.T) {
 	}
 	if made[[32]byte{1}].data != nil || string(made[[32]byte{2}].data) != "made" {
 		t.Fatalf("made %q and %q", made[[32]byte{1}].data, made[[32]byte{2}].data)
-	}
-}
-
-// searchesOnce answers a request with one web_fetch call, then with what
-// the fetch gave it.
-func searchesOnce(seen *string, second func()) round {
-	n := 0
-	return func(_ context.Context, req *Request) (<-chan Event, int, string) {
-		n++
-		out := make(chan Event, 8)
-		defer close(out)
-		if n == 1 {
-			name := req.Tools[len(req.Tools)-1].Name
-			out <- Event{Kind: KToolStart, ID: "c1", Name: name}
-			out <- Event{Kind: KToolArgs, Text: `{"url":"https://example.com/"}`}
-			out <- Event{Kind: KStop, Stop: "tool_use"}
-			return out, 200, ""
-		}
-		if second != nil {
-			second()
-		}
-		for _, m := range req.Messages {
-			for _, p := range m.Parts {
-				if p.Kind == ToolResult {
-					*seen = p.Text
-				}
-			}
-		}
-		out <- Event{Kind: KText, Text: "all the same"}
-		out <- Event{Kind: KStop, Stop: "end_turn"}
-		return out, 200, ""
-	}
-}
-
-func searchReplyBody(t *testing.T, ask round, fetch fetchRoundFunc) string {
-	t.Helper()
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest("POST", "/v1/messages", nil)
-	req := &Request{Model: "m", Stream: true, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "read it"}}}}}
-	(&Server{}).searchReplyWith(w, r, provider.Anthropic, provider.Provider{ID: "p"}, req, &Usage{}, ask, false, fetch)
-	return w.Body.String()
-}
-
-func TestFetchPanicIsAFailedFetch(t *testing.T) {
-	keepLog(t)
-	var seen string
-	got := searchReplyBody(t, searchesOnce(&seen, nil), func(context.Context, fetchArgs) (string, error) { panic("broken at once") })
-	if !strings.Contains(seen, errBroke.Error()) || !strings.Contains(got, "all the same") {
-		t.Fatalf("the model was told %q, and the client %s", seen, got)
-	}
-}
-
-func TestSearchRoundPanicEndsThatReply(t *testing.T) {
-	keepLog(t)
-	var seen string
-	got := searchReplyBody(t, searchesOnce(&seen, func() { panic("broken at once") }),
-		func(context.Context, fetchArgs) (string, error) { return "a page", nil })
-	if !strings.Contains(got, errBroke.Error()) {
-		t.Fatalf("the client was told %s", got)
 	}
 }
 

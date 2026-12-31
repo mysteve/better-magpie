@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleName</key><string>magpie</string>
-	<key>CFBundleDisplayName</key><string>magpie</string>
+	<key>CFBundleName</key><string>better-workspace</string>
+	<key>CFBundleDisplayName</key><string>better-workspace</string>
 	<key>CFBundleIdentifier</key><string>com.yetone.magpie</string>
 	<key>CFBundleExecutable</key><string>magpie</string>
 	<key>CFBundleIconFile</key><string>magpie</string>
@@ -14,9 +14,8 @@
 	<key>LSMinimumSystemVersion</key><string>12.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSLocalNetworkUsageDescription</key><string>magpie reaches magpie on your other computers, and models served on your local network.</string>
-	<key>NSMicrophoneUsageDescription</key><string>Skydive listens when you ask for something by voice.</string>
-	<key>NSAppleEventsUsageDescription</key><string>Tools and agents magpie runs for you, such as MCP servers, can control other apps once you allow it.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>better-workspace connects to your other computers and models on your local network.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Tools and agents started by better-workspace, such as MCP servers, can control other apps with your permission.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

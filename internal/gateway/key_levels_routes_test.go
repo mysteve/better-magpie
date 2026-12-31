@@ -671,54 +671,6 @@ func TestKeyLevelsHoldAUnaryCompaction(t *testing.T) {
 	}
 }
 
-// Codex's web search, asked of a provider that searches by itself.
-func TestKeyLevelsHoldCodexsSearch(t *testing.T) {
-	fresh(t)
-	relay := newSearchingRelay(t)
-	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}, Searches: true}); err != nil {
-		t.Fatal(err)
-	}
-	if err := provider.SetModelEfforts("relay/gpt-5.5", []string{"low", "medium", "high"}); err != nil {
-		t.Fatal(err)
-	}
-	keys, secrets := newCaller(t, "Held")
-	holdLevels(t, keys[0].ID, "", "medium")
-	body := strings.Replace(codexSearchBody("relay/gpt-5.5"), "{", `{"reasoning":{"effort":"high"},`, 1)
-	if w := keyDo(New().Handler(), secrets[0], "POST", "/v1/alpha/search", body); w.Code != 200 {
-		t.Fatalf("%d %s", w.Code, w.Body)
-	}
-	relay.mu.Lock()
-	defer relay.mu.Unlock()
-	if len(relay.bodies) != 1 || relay.paths[0] != "/v1/alpha/search" {
-		t.Fatalf("reached %v", relay.paths)
-	}
-	if r, _ := relay.bodies[0]["reasoning"].(map[string]any); r["effort"] != "medium" {
-		t.Errorf("searched at %v", relay.bodies[0]["reasoning"])
-	}
-}
-
-// What magpie asks a model of its own settings for a request, a web search
-// here, is held to the key's highest and not to its lowest.
-func TestKeyLevelsHoldMagpiesOwnAsks(t *testing.T) {
-	fresh(t)
-	v := newLevelVendor(t)
-	id, secret := heldAtLevels(t, v)
-	s := New()
-	for _, c := range []struct{ lowest, highest, picked, want string }{
-		{"", "", "high", "high"}, {"", "medium", "high", "medium"}, {"", "medium", "low", "low"}, {"medium", "", "low", "low"},
-	} {
-		holdLevels(t, id, c.lowest, c.highest)
-		who, ok := access.Authenticate(secret)
-		if !ok {
-			t.Fatal("the key isn't known")
-		}
-		s.searchWith(access.WithIdentity(t.Context(), who), provider.Provider{ID: "a"}, "claude-opus-4-8", "q", c.picked)
-		if got := gjson.Get(v.one(t).body, "output_config.effort").String(); got != c.want {
-			t.Errorf("%+v: asked at %q", c, got)
-		}
-	}
-}
-
 // A group's decision model is asked at no level above the key's highest;
 // the key's lowest is about the turn, not about the model that routes it.
 func TestKeyLevelsHoldTheDecisionModel(t *testing.T) {

@@ -161,14 +161,17 @@ func TestWebGuardBookmark(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(body, "sent no sign-in cookie") || !strings.Contains(body, `action="`+webSignInPath+`"`) || !strings.Contains(body, `value="/?view=usage"`) || strings.Contains(body, key) {
 		t.Fatalf("no cookie: %d %s", rec.Code, body)
 	}
+	if !strings.Contains(body, "<title>better-workspace web</title>") || !strings.Contains(body, "<span>better-workspace</span>") {
+		t.Fatal("sign-in page has the wrong product name")
+	}
 	// it says where the key is: the start-up log's link here
-	if !strings.Contains(body, "Paste the key, the k= in the link magpie printed when it started:") {
+	if !strings.Contains(body, "Paste the key, the k= in the link better-workspace printed when it started:") {
 		t.Fatalf("no cookie, where the key is: %s", body)
 	}
 	// it looks like magpie with none of the page's files, which a browser
 	// turned away can't load (jenryai on X): its styles inline, magpie's
-	// tokens light and dark, the brand's bird, nothing fetched
-	for _, want := range []string{"<style>", "--accent:#4f46e5", "prefers-color-scheme:dark", "--accent:#a5b4fc", `<svg viewBox="0 0 44 44"`, `id="bird"`} {
+	// tokens light and dark, the workspace mark, nothing fetched
+	for _, want := range []string{"<style>", "--accent:#00796a", "prefers-color-scheme:dark", "--accent:#68ddc9", `viewBox="0 0 474 474"`, `fill="#7ce7cf"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("no cookie, the page's look: no %q in %s", want, body)
 		}
@@ -182,7 +185,7 @@ func TestWebGuardBookmark(t *testing.T) {
 	// browser, back to the page without the wrong key; text for others
 	bad := httptest.NewRequest("GET", "/?view=usage&k=0123456789abcdef-old", nil)
 	bad.Header.Set("Accept", "text/html")
-	if rec := do(bad); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "<style>") || !strings.Contains(rec.Body.String(), "key is not this magpie web") || !strings.Contains(rec.Body.String(), `value="/?view=usage"`) || rec.Header().Get("Set-Cookie") != "" {
+	if rec := do(bad); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "<style>") || !strings.Contains(rec.Body.String(), "key is not this better-workspace web") || !strings.Contains(rec.Body.String(), `value="/?view=usage"`) || rec.Header().Get("Set-Cookie") != "" {
 		t.Fatalf("wrong key, browser: %d %v %s", rec.Code, rec.Header(), rec.Body.String())
 	}
 	if rec := do(httptest.NewRequest("GET", "/?k=0123456789abcdef-old", nil)); rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "<html") || !strings.Contains(rec.Body.String(), "printed when it started") {

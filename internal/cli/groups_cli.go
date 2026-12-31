@@ -197,8 +197,8 @@ const groupUsage = `usage:
        magpie group set deepseek-anywhere routing=fast   # the provider that answered it fastest lately first
        magpie group set deepseek-anywhere routing=cheap  # the provider it costs least on now first (DeepSeek's off-peak hours)
        magpie group set free-pool routing=drain          # one account until it is used up, then the next, never back
-       magpie group set checkins routing=expiring        # free quota first, the soonest to expire first; paid only when none is left
-       magpie group set checkins routing=free-cheap      # free quota first, the soonest to expire first; then the cheapest paid
+       magpie group set coding routing=expiring        # free quota first, the soonest to expire first; paid only when none is left
+       magpie group set coding routing=free-cheap      # free quota first, the soonest to expire first; then the cheapest paid
        magpie group set mixed routing=fit                # the smallest context window that holds the request first; the big ones kept for long requests
        magpie group pick opus-anywhere copilot/claude-opus-5.5
        magpie claude group/opus-anywhere`

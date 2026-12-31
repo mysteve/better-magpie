@@ -70,11 +70,6 @@ func TestClaudeReadOnlyWhenAsked(t *testing.T) {
 			StaleAllowance("claude", user)
 			LoginUsage(bg, "claude")
 		}},
-		{"a window just started", func(t *testing.T, user, _ string, age func(time.Duration)) {
-			age(time.Minute)
-			claudeWarmedNow(user)
-			LoginUsage(bg, "claude")
-		}},
 		{"the switch reads a saved account", func(t *testing.T, _, spare string, _ func(time.Duration)) {
 			for _, l := range Logins("claude") {
 				if l.User == spare {
@@ -193,47 +188,5 @@ func TestClaudeReadsAskedLeavesTheOthers(t *testing.T) {
 	}
 	if !ClaudeReadsAsked() {
 		t.Fatal("Claude's choice isn't kept")
-	}
-}
-
-// With no reading to tell it, a scheduled warm-up takes what it started as
-// running its whole span, and sends nothing more until then: the week the
-// run said nothing of was started again after fifteen minutes, half an
-// hour, an hour, until the user asked.
-func TestClaudeWarmUpUnreadIsNotSentAgain(t *testing.T) {
-	for _, unread := range []bool{false, true} {
-		start := time.Date(2026, 12, 15, 6, 0, 0, 0, time.UTC)
-		now, sent := start, 0
-		last := SubscriptionQuota{Windows: []QuotaWindow{{Name: "5 hours", Span: fiveHours}, {Name: "7 days", Span: week}}}
-		w := codexWarmer{path: filepath.Join(t.TempDir(), "claude-warmup.json"), now: func() time.Time { return now },
-			usage: func(context.Context) map[string]SubscriptionQuota { return map[string]SubscriptionQuota{"a@x": last} },
-			send: func(ctx context.Context, _ string) error {
-				sent++
-				ClaudeWarmTold(ctx, nil, map[string]int64{"five_hour": now.Add(fiveHours).Unix()})
-				return nil
-			},
-			expect: claudeWindowsExpected, unread: func() bool { return unread }}
-		for now.Before(start.Add(fiveHours - time.Minute)) {
-			w.warmNow(context.Background(), "all", nil)
-			now = now.Add(5 * time.Minute)
-		}
-		if !unread {
-			if sent < 2 {
-				t.Fatalf("%d sent with readings on: the case shows nothing", sent)
-			}
-			continue
-		}
-		if sent != 1 {
-			t.Fatalf("%d requests in five hours, want the one that started both windows", sent)
-		}
-		// the five hours renew alone; the week waits for its own end
-		now = start.Add(fiveHours + time.Minute)
-		if rs := w.warmNow(context.Background(), "all", nil); len(rs) != 1 || strings.Join(rs[0].Windows, ",") != "5 hours" || rs[0].Resets["7 days"] != (time.Time{}) {
-			t.Fatalf("after the five hours: %+v", rs)
-		}
-		now = start.Add(week + time.Minute)
-		if rs := w.warmNow(context.Background(), "all", nil); len(rs) != 1 || strings.Join(rs[0].Windows, ",") != "5 hours,7 days" {
-			t.Fatalf("after the week: %+v", rs)
-		}
 	}
 }

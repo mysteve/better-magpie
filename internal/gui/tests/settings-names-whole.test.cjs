@@ -145,7 +145,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       }
       if (process.env.SHOW_ROWS) console.log(`ROWS ${lang} ${seen.size}: ${[...seen].join(" | ")}`);
       // the reported rows were among them
-      for (const id of ["fullContextRow", "textSizeRow", "trayActivityRow", "openWindowRow", "visionMcpRow", "imageMcpRow", "searcherRow", "retryAfterCapRow", "keepHeldAfterRow", "pluginProxyRow", "syncProxyRow", "gatewayKeepMBRow", "trayCurrencyRow"]) assert.ok(seen.has(id), `${id} wasn't measured`);
+      for (const id of ["fullContextRow", "textSizeRow", "trayActivityRow", "openWindowRow", "visionMcpRow", "retryAfterCapRow", "keepHeldAfterRow", "pluginProxyRow", "syncProxyRow", "trayCurrencyRow"]) assert.ok(seen.has(id), `${id} wasn't measured`);
       assert.deepEqual(wrong, []);
       assert.deepEqual(errors, []);
     });

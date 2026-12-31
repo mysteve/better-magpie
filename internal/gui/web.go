@@ -24,6 +24,7 @@ import (
 	"github.com/klauspost/compress/gzhttp"
 	"github.com/klauspost/compress/gzip"
 
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/duplex"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/plugin"
@@ -106,7 +107,7 @@ func StartWeb(addr, version string) (*Web, error) {
 		return nil, err
 	}
 	// where a browser turned away finds the key
-	where := "the k= in the link magpie printed when it started (docker logs shows it for a container, magpie daemon web for the service)"
+	where := "the k= in the link " + brand.Name + " printed when it started (docker logs shows it for a container, magpie daemon web for the service)"
 	if fixed {
 		where += ", or MAGPIE_WEB_KEY"
 	}
@@ -125,9 +126,6 @@ func StartWeb(addr, version string) (*Web, error) {
 	}
 	w := &Web{Addr: ln.Addr().String(), key: key, quit: make(chan struct{})}
 	host, port, _ := net.SplitHostPort(w.Addr)
-	// artifacts' links name the page's address when it has a public one
-	// (#7665)
-	gateway.SetArtifactsAt(ArtifactsAt())
 	if ip := net.ParseIP(host); ip == nil || ip.IsUnspecified() {
 		host = "127.0.0.1"
 	}
@@ -207,7 +205,6 @@ func (w *Web) Close() {
 		w.srv.Close()
 		close(pageDone)
 	}
-	gateway.SetArtifactsAt("")
 	// The gateway keeps idle Claude sessions as it ends. Wait for that
 	// before returning or replacing this process, or the next turn has
 	// to replay the whole conversation instead of resuming its session.
@@ -280,7 +277,7 @@ func CheckWebKey(k string) error {
 // link), so a bookmark doesn't send anyone back to the start-up log.
 func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.Handler {
 	if where == "" {
-		where = "the k= in the link magpie printed when it started"
+		where = "the k= in the link " + brand.Name + " printed when it started"
 	}
 	same := func(v string) bool { return subtle.ConstantTimeCompare([]byte(v), []byte(key)) == 1 }
 	setCookie := func(rw http.ResponseWriter, r *http.Request) {
@@ -317,7 +314,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			if !same(r.URL.Query().Get("k")) {
 				// a browser gets the form, as without a key: a bare line
 				// of text read as a broken page (jenryai on X)
-				why := "This link's key is not this magpie web's: the key changed since the link was made, or the link is another magpie's."
+				why := "This link's key is not this " + brand.Name + " web's: the key changed since the link was made, or the link is another " + brand.Name + "'s."
 				if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
 					webTurnedAwayAt(rw, r, u.RequestURI(), why, where, pk)
 					return
@@ -340,7 +337,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			r.Body = http.MaxBytesReader(rw, r.Body, 4096)
 			back := localPath(r.PostFormValue("back"))
 			if !same(r.PostFormValue("key")) {
-				webTurnedAwayAt(rw, r, back, "That key is not this magpie web's.", where, pk)
+				webTurnedAwayAt(rw, r, back, "That key is not this "+brand.Name+" web's.", where, pk)
 				return
 			}
 			signIn(rw, r, back)
@@ -399,7 +396,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 		}
 		why, short := "This browser isn't signed in at this address: it sent no sign-in cookie. Opening the link with the key once signs it in, at the address in the link (a name and an IP are two addresses, and a private window is a browser of its own). A browser keeps cookies per host, not per port, so another service on this host's other ports can take the sign-in away: by clearing its site data (a sign-out often does), or by filling the host's cookie limit.", "no cookie sent"
 		if len(sent) > 0 {
-			why, short = "This browser's sign-in cookie holds a key that isn't this magpie web's: the key changed after it signed in (MAGPIE_WEB_KEY changed, or a start without it made a new one).", "its cookie holds another key"
+			why, short = "This browser's sign-in cookie holds a key that isn't this "+brand.Name+" web's: the key changed after it signed in (MAGPIE_WEB_KEY changed, or a start without it made a new one).", "its cookie holds another key"
 		}
 		lead := "the key is " + where + ". "
 		// on a LazyCat box the box's sign-in is the way in, with no
@@ -511,15 +508,15 @@ finally{b.disabled=false}
 // tokens copied (--bg, --card, --line, --fg, --fg-2, --accent and their
 // dark values), light or dark as the system is (jenryai on X: a server's
 // page turned away read as unstyled).
-const webTurnedAwayPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>magpie web</title>
+const webTurnedAwayPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>` + brand.Name + ` web</title>
 <style>
-:root{--bg:#f4f4f6;--card:#fff;--line:#e3e3e8;--fg:#1c1c21;--fg-2:#4b4b53;--accent:#4f46e5;--accent-fg:#fff;--ring:rgba(79,70,229,.22);--edge:0 0 0 1px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.04);color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#1a1a1e;--card:#232327;--line:#333339;--fg:#ededf1;--fg-2:#b9b9c1;--accent:#a5b4fc;--accent-fg:#14142a;--ring:rgba(165,180,252,.25);--edge:inset 0 0 0 1px rgba(255,255,255,.06)}}
+:root{--bg:#f4f4f6;--card:#fff;--line:#e3e3e8;--fg:#1c1c21;--fg-2:#4b4b53;--accent:#00796a;--accent-fg:#fff;--ring:rgba(0,121,106,.22);--edge:0 0 0 1px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.04);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a1e;--card:#232327;--line:#333339;--fg:#ededf1;--fg-2:#b9b9c1;--accent:#68ddc9;--accent-fg:#14142a;--ring:rgba(104,221,201,.25);--edge:inset 0 0 0 1px rgba(255,255,255,.06)}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 main{width:100%%;max-width:400px}
 .brand{display:flex;align-items:center;gap:6px;font-weight:600;letter-spacing:.01em;margin:0 0 14px 2px}
-.brand svg{display:block;overflow:visible}.brand .parts{display:none}
+.brand svg{display:block;width:24px;height:24px}
 .card{background:var(--card);border-radius:12px;box-shadow:var(--edge);padding:20px}
 h1{font-size:17px;font-weight:600;margin:0 0 6px}
 .why{margin:0 0 16px;color:var(--fg-2);font-size:13px}
@@ -535,28 +532,18 @@ button:disabled{opacity:.6;cursor:default}
 .note.err{color:#d93025}
 @media (prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
 </style></head>
-<body><main><div class="brand">%s<span>magpie</span></div>
+<body><main><div class="brand">%s<span>` + brand.Name + `</span></div>
 <div class="card"><h1>Sign in</h1><p class="why">%s</p>
 <form method="post" data-mount="%s" action="%s"><label for="key">Paste the key, %s:</label><input type="hidden" name="back" value="%s"><div class="row"><input type="password" id="key" name="key" autocomplete="current-password" autofocus required><button type="submit">Sign in</button></div></form>%s</div></main></body></html>`
 
-// webLogo is the brand's bird as index.html draws it, read once from the
-// build's own index.html so the two never differ; "" when it can't be found.
+// A signed-out tab cannot fetch the favicon yet. Embed the same mark
+// directly in the sign-in page so it works behind the key guard.
 var webLogo = sync.OnceValue(func() string {
-	b, err := fs.ReadFile(assets, "assets/index.html")
+	b, err := fs.ReadFile(assets, "assets/icons/favicon.svg")
 	if err != nil {
 		return ""
 	}
-	s := string(b)
-	i := strings.Index(s, `<span class="logo"`)
-	if i < 0 {
-		return ""
-	}
-	j := strings.Index(s[i:], "<svg")
-	k := strings.Index(s[i:], "</svg>")
-	if j < 0 || k < j {
-		return ""
-	}
-	return s[i+j : i+k+len("</svg>")]
+	return string(b)
 })
 
 // NetworkLinks are the links to the page, served on port, that other
@@ -661,7 +648,7 @@ func closesWhenDraining(h http.Handler) http.Handler {
 // webHandler is what `magpie web` on port serves: the page and its API
 // behind the key, or box's sign-in, compressed for the browser.
 func webHandler(port, key, where string, box boxSignIn, page http.Handler) http.Handler {
-	return webCompressed(webArtifactPages(webGuard("magpie_web_"+port, key, where, box, webArtifactLinks(webOwnPage(page)))))
+	return webCompressed(webGuard("magpie_web_"+port, key, where, box, webOwnPage(page)))
 }
 
 // webOwnPage turns away a request for /api that another page sent with
@@ -830,7 +817,7 @@ func ownWeb(w Windows) bool { _, ok := w.(webHost); return ok }
 // copy.
 func onePort(signedIn func(*http.Request) bool, page http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if !gateway.ClientPath(r.URL.Path) || strings.HasPrefix(r.URL.Path, gateway.ArtifactPagePath) && (!gateway.ArtifactsOpenAway() || webArtifactTab(r) && signedIn(r)) {
+		if !gateway.ClientPath(r.URL.Path) {
 			page.ServeHTTP(rw, r)
 			return
 		}
@@ -881,4 +868,19 @@ func loopbackPeer(addr string) bool {
 	h, _, err := net.SplitHostPort(addr)
 	ip := net.ParseIP(h)
 	return err == nil && ip != nil && ip.IsLoopback()
+}
+
+func WebURL() string {
+	v := strings.TrimSpace(os.Getenv("MAGPIE_WEB_URL"))
+	if v == "" {
+		return ""
+	}
+	if !strings.Contains(v, "://") {
+		v = "https://" + v
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return ""
+	}
+	return strings.TrimRight(u.String(), "/")
 }

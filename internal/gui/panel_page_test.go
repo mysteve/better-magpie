@@ -97,7 +97,7 @@ func TestPanelPageLeavesTheWindowsPartsForLater(t *testing.T) {
 		if back(page) != back(whole) {
 			t.Errorf("%s: the panel's page differs from the window's by more than their late parts", lang)
 		}
-		if got, want := names(every, back(whole)), names(every, string(index)); len(want) < 50 || !slices.Equal(got, want) {
+		if got, want := names(every, back(whole)), names(every, string(index)); len(want) == 0 || !slices.Equal(got, want) {
 			t.Errorf("%s: the page has %d scripts and stylesheets, index.html %d", lang, len(got), len(want))
 		}
 		tag, had := panel.Header().Get("ETag"), window.Header().Get("ETag")

@@ -31,8 +31,7 @@ func TestClientPathCoversHandler(t *testing.T) {
 		}
 		p := strings.NewReplacer("{$}", "", "{id...}", "x", "{call...}", "x", "{id}", "x", "{token}", "x", "{name}", "x", "{agent}", "x", "{ref}", "x", "{path...}", "x").Replace(pat)
 		n++
-		stays := p == "/" || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/_magpie/") || strings.HasPrefix(p, artifactBlobPath) ||
-			strings.HasPrefix(p, ArtifactPagePath) && strings.Contains(p, "/"+artifactAPIDir)
+		stays := p == "/" || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/_magpie/")
 		if ClientPath(p) == stays {
 			t.Errorf("%s (%s): ClientPath %v", pat, p, ClientPath(p))
 		}
@@ -50,7 +49,7 @@ func TestClientPathOnlyClean(t *testing.T) {
 			t.Errorf("%q is a client path", p)
 		}
 	}
-	for _, p := range []string{"/v1", "/v1/", "/v1/models", "/v1/chat/completions", "/v1beta/models/gemini:generateContent", "/mcp/magpie/tools", "/backend-api/codex/responses", "/messages", "/a/x", "/a/x/", "/a/x@2/data.json"} {
+	for _, p := range []string{"/v1", "/v1/", "/v1/models", "/v1/chat/completions", "/v1beta/models/gemini:generateContent", "/mcp/magpie/tools", "/backend-api/codex/responses", "/messages"} {
 		if !ClientPath(p) {
 			t.Errorf("%q is not a client path", p)
 		}
@@ -85,7 +84,7 @@ func TestLazyCatManifestListsTheClientRoutes(t *testing.T) {
 	}
 	// an artifact's page stays behind the box's sign-in, which the
 	// browser that opens it there has: no agent fetches one
-	want := slices.DeleteFunc(slices.Clone(clientPrefixes), func(p string) bool { return p+"/" == ArtifactPagePath })
+	want := slices.Clone(clientPrefixes)
 	slices.Sort(public)
 	slices.Sort(want)
 	if !slices.Equal(public, want) {

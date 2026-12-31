@@ -508,7 +508,7 @@ func TestRuleDirectSenderStillMatches(t *testing.T) {
 // router) keeps that request's context, and is matched as magpie's own
 // ask, as before #8885, not as the agent it was made for.
 func TestRuleOwnAskForPassedOnRequest(t *testing.T) {
-	for _, ua := range []string{SearchAgent, VisionAgent, RouterAgent} {
+	for _, ua := range []string{VisionAgent, RouterAgent} {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
 		r.Header.Set("User-Agent", ua)
 		r = r.WithContext(context.WithValue(r.Context(), callerCtx{}, caller{agent: "claude", via: "laptop"}))

@@ -2,7 +2,7 @@
 // The Providers page's add sheet as quiet rows (Image #24: 这个页面看起来有点
 // 乱糟糟的, then #25's design A3): under Subscriptions, Vendors, Relays and On
 // this machine, each named with a word on what it is, the choices sit three
-// to a line as an icon and a short name, with no frame and no second line
+// to a line as a bordered button with an icon and a single-line name
 // (the plans, a long name and the host are in the row's title). One already
 // added is not faded and says no word: a small green dot after its name, a
 // subscription's account count beside it when more than one. A vendor's
@@ -94,40 +94,48 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await sheet.locator(".tile").first().waitFor();
         await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
 
-        // the sections, each a name and a word on what it is
-        const kinds = await sheet.locator(".kind").evaluateAll((ks) => ks.map((k) => [k.querySelector("b").textContent, k.querySelector("span")?.textContent || ""]));
-        assert.deepEqual(kinds, w.kinds);
-
-        // rows: no frame, no second line, three to a line
+        // The API key tab contains both vendors and relays.
         const rows = sheet.locator(".tile");
-        const look = await rows.evaluateAll((rs) => rs.map((r) => {
-          const s = getComputedStyle(r);
-          return { border: s.borderTopWidth, opacity: s.opacity, lines: r.querySelectorAll(".s, .tt").length, over: r.scrollWidth > r.clientWidth + 1, h: r.getBoundingClientRect().height };
-        }));
-        for (const l of look) {
-          assert.equal(l.border, "0px");
-          assert.equal(l.opacity, "1");
-          assert.equal(l.lines, 0);
-          assert.equal(l.over, false);
-          assert(l.h <= 40, "row " + l.h + "px tall");
-        }
-        const tops = await sheet.locator(".kind").nth(1).evaluate((k) => [...k.nextElementSibling.children].map((r) => Math.round(r.getBoundingClientRect().top)));
+        const row = (name) => rows.filter({ has: page.locator(".n", { hasText: new RegExp("^" + name + "$") }) });
+        const category = async (id, expected) => {
+          const tab = sheet.locator(`.source-kind [data-seg="${id}"]`);
+          await tab.click();
+          assert.equal(await tab.getAttribute("aria-pressed"), "true");
+          const kinds = await sheet.locator(".kind").evaluateAll((ks) => ks.map((k) => [k.querySelector("b").textContent, k.querySelector("span")?.textContent || ""]));
+          assert.deepEqual(kinds, expected);
+          const look = await rows.evaluateAll((rs) => rs.map((r) => {
+            const s = getComputedStyle(r);
+            return { border: s.borderTopWidth, opacity: s.opacity, lines: r.querySelectorAll(".s, .tt").length, over: r.scrollWidth > r.clientWidth + 1, h: r.getBoundingClientRect().height };
+          }));
+          for (const l of look) {
+            assert.equal(l.border, "1px");
+            assert.equal(l.opacity, "1");
+            assert.equal(l.lines, 0);
+            assert.equal(l.over, false);
+            assert.equal(Math.round(l.h), 44, "row " + l.h + "px tall");
+          }
+          assert.equal(await sheet.locator(".tile .st.added").count(), 0);
+        };
+        await category("subscription", [w.kinds[0]]);
+        assert.equal(await row("Claude").locator(".have").count(), 1);
+        assert.equal(await row("Claude").locator(".cnt").textContent(), "2");
+        assert.equal(await row("Grok").count(), 1);
+        assert.match(await row("Grok").getAttribute("title"), /SuperGrok/);
+        await category("local", [w.kinds[3]]);
+        assert.equal(await row("Ollama").count(), 1);
+        await category("key", w.kinds.slice(1, 3));
+        const tops = await sheet.locator(".kind").first().evaluate((k) => [...k.nextElementSibling.children].map((r) => Math.round(r.getBoundingClientRect().top)));
         assert.equal(tops.filter((y) => y === tops[0]).length, 3, "three vendors on the first line");
 
         // added: a green dot and no word, a subscription's count beside it
-        const row = (name) => rows.filter({ has: page.locator(".n", { hasText: new RegExp("^" + name + "$") }) });
-        for (const name of ["Anthropic", "OpenRouter", "Claude", "Kimi"]) assert.equal(await row(name).locator(".have").count(), 1, name);
+        for (const name of ["Anthropic", "OpenRouter", "Kimi"]) assert.equal(await row(name).locator(".have").count(), 1, name);
         assert.equal(await row("OpenAI").locator(".have").count(), 0);
-        assert.equal(await sheet.locator(".tile .st.added").count(), 0);
-        assert.equal(await row("Claude").locator(".cnt").textContent(), "2");
         assert.equal(await row("Anthropic").locator(".cnt").count(), 0);
         const dot = await row("Anthropic").locator(".have").evaluate((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(e).backgroundColor]; });
         assert.deepEqual(dot.slice(0, 2), [6, 6]);
         assert.notEqual(dot[2], "rgba(0, 0, 0, 0)");
         assert.match(await row("OpenAI").getAttribute("title"), /api\.openai\.example\.com/);
         // short names, the long one in the title
-        assert.equal(await row("Grok").count(), 1);
-        assert.match(await row("Grok").getAttribute("title"), /SuperGrok/);
         assert.equal(await row("Tencent Cloud").count(), 1);
         // a vendor's global and China presets: one row
         assert.equal(await sheet.locator(".tile .n", { hasText: "China" }).count(), 0);

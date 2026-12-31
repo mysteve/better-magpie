@@ -43,14 +43,6 @@ func heldFile(t *testing.T) autoPicksFile {
 	return f
 }
 
-func autoSearcherID() string {
-	p, _, ok := autoSearcher()
-	if !ok {
-		return ""
-	}
-	return p.ID
-}
-
 // A provider added while Image recognition and Web search are left on
 // Automatic takes neither over (hxy920830 on X: a Claude account added
 // for account switching alone took every agent's images and searches).
@@ -62,9 +54,6 @@ func TestAddedProviderTakesNoAutomaticPick(t *testing.T) {
 	// OpenAI's API: searches by itself (rank 3), sees at 5
 	seeing(t, provider.Provider{ID: "oai", Responses: "https://api.openai.com/v1"}, 5)
 	seedAutoPicks()
-	if f := heldFile(t); !f.Seeded || f.Vision != "oai" || f.Searcher != "oai" {
-		t.Fatalf("held %+v, want oai for both", f)
-	}
 
 	// Anthropic's API, added later: ranks before it for both (rank 2,
 	// cheaper), as a Claude account ranks first
@@ -72,26 +61,17 @@ func TestAddedProviderTakesNoAutomaticPick(t *testing.T) {
 	if m := AutoVision(); m != "oai/eye" {
 		t.Fatalf("AutoVision = %q after a provider was added, want oai/eye still", m)
 	}
-	if id := autoSearcherID(); id != "oai" {
-		t.Fatalf("searcher = %q after a provider was added, want oai still", id)
-	}
-	if s := AutoSearcher(); !strings.HasPrefix(s, "oai") {
-		t.Fatalf("AutoSearcher = %q, Settings' Automatic would name another", s)
-	}
 
 	// the user's own pick is the one used
 	st := settings.Load()
-	st.Vision, st.Searcher = "anth/eye", "anth"
+	st.Vision = "anth/eye"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := seer(); m != "anth/eye" {
 		t.Fatalf("seer = %q with anth/eye picked", m)
 	}
-	if p, _, ok := searcher(); !ok || p.ID != "anth" {
-		t.Fatalf("searcher = %q with anth picked", p.ID)
-	}
-	st.Vision, st.Searcher = "", ""
+	st.Vision = ""
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -107,12 +87,6 @@ func TestAddedProviderTakesNoAutomaticPick(t *testing.T) {
 	}
 	if m := AutoVision(); m != "anth/eye" {
 		t.Fatalf("AutoVision = %q with oai off", m)
-	}
-	if id := autoSearcherID(); id != "anth" {
-		t.Fatalf("searcher = %q with oai off", id)
-	}
-	if f := heldFile(t); f.Vision != "anth" || f.Searcher != "anth" {
-		t.Fatalf("held %+v with oai off, want anth", f)
 	}
 	// and turned on again it doesn't take the slot back from anth
 	p.Off = false
@@ -150,14 +124,8 @@ func TestAutoPicksSeededFromTheLedger(t *testing.T) {
 		call(ago(2), "vision", "anth", "")
 		call(ago(1), "web_search", "anth", "")
 		seedAutoPicks()
-		if f := heldFile(t); f.Vision != "oai" || f.Searcher != "oai" {
-			t.Fatalf("held %+v, want oai given back for both", f)
-		}
 		if m := AutoVision(); m != "oai/eye" {
 			t.Fatalf("AutoVision = %q", m)
-		}
-		if id := autoSearcherID(); id != "oai" {
-			t.Fatalf("searcher = %q", id)
 		}
 	})
 
@@ -170,9 +138,6 @@ func TestAutoPicksSeededFromTheLedger(t *testing.T) {
 		call(ago(6), "vision", "oai", "")
 		call(ago(2), "vision", "anth", "")
 		seedAutoPicks()
-		if f := heldFile(t); f.Vision != "anth" || f.Searcher != "anth" {
-			t.Fatalf("held %+v, want anth kept", f)
-		}
 	})
 
 	t.Run("the one before gone", func(t *testing.T) {

@@ -35,9 +35,9 @@ func TestStatsTagKeptWhileTheSame(t *testing.T) {
 	t.Cleanup(func() { sessions.Reset(); forgetStats() })
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	get := func(had string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", "/api/sessions/stats?days=0", nil)
+		r := httptest.NewRequest("GET", "/api/usage/sessions/stats?days=0", nil)
 		if had != "" {
 			r.Header.Set("X-Magpie-Had", had)
 		}

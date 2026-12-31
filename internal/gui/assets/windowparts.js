@@ -12,18 +12,17 @@
 // rel="late", and come the same way: a page is shown once its own is here.
 (() => {
   const { late, styles, read } = window.lateParts;
-  const LIBRARY = ["plugins/library/library.css", "plugins/library/artifacts.js", "plugins/library/client.js"];
+  const LIBRARY = ["plugins/library/library.css", "plugins/library/client.js"];
   const ROUTING = ["plugins/routing/routing.css", "plugins/routing/client.js"];
   const PAGES = {
-    artifacts: LIBRARY, library: LIBRARY, routing: ROUTING, groups: ROUTING, gallery: ROUTING,
-    sessions: ["plugins/sessions/sessions.css"], masking: ["plugins/redact/redact.css"], skydive: ["plugins/skydive/page.css"],
+    library: LIBRARY, routing: ROUTING, groups: ROUTING, gallery: ROUTING,
+    masking: ["plugins/redact/redact.css"],
   };
   const isStyle = (f) => f.endsWith(".css");
   const tags = (files) => (files || []).flatMap((f) => late('script[type="late"], link[rel="late"]', f));
   const kept = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
   const list = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 
-  magpie.later("library", { key: "artifacts", title: "Artifacts" });
   magpie.later("library", {
     key: "library",
     title: "Library",
@@ -108,10 +107,10 @@
     };
     const page = window.show;
     let asked = 0;
-    window.show = (v) => {
+    window.show = (v, target) => {
       const my = ++asked, files = PAGES[magpie.replacing?.(v) || v];
       window.comingView = "";
-      if (!tags(files).length) return page(v);
+      if (!tags(files).length) return page(v, target);
       window.comingView = v; // leaveGone() judges it, not the page left
       const jump = jumpNext;
       jumpNext = false;
@@ -119,7 +118,7 @@
         if (my !== asked) return false; // another page was asked for since
         window.comingView = "";
         jumpNext = jump;
-        return page(v);
+        return page(v, target);
       }, (err) => {
         statusErr(err);
         if (my === asked) { window.comingView = ""; leaveGone(); }

@@ -28,7 +28,7 @@ func TestBuiltinOnShowsItsPages(t *testing.T) {
 	}
 	page := func(key string) []pluginrt.Part { return []pluginrt.Part{{Slot: "nav.page", Key: key}} }
 	pluginrt.Register(pluginrt.Manifest{ID: "routing", Name: "Routing", Parts: page("routing"), Essential: true})
-	pluginrt.Register(pluginrt.Manifest{ID: "sessions", Name: "Sessions", Parts: page("sessions")})
+	pluginrt.Register(pluginrt.Manifest{ID: "redact", Name: "Redact", Parts: page("masking")})
 	s := settings.Load()
 	s.UseForChosen, s.UseFor = true, []string{"usage"}
 	if err := settings.Save(s); err != nil {
@@ -43,11 +43,11 @@ func TestBuiltinOnShowsItsPages(t *testing.T) {
 			t.Fatalf("after %v: kept %v, want %v", args, got, want)
 		}
 	}
-	run(nil, "preset", "essentials") // Sessions off, nothing comes on
+	run(nil, "preset", "essentials") // Redact off, nothing comes on
 	run(nil, "builtin", "off", "routing")
 	run([]string{"routing", "groups"}, "builtin", "on", "routing")
-	run([]string{"routing", "groups", "sessions"}, "preset", "all")
-	run([]string{"routing", "groups", "sessions"}, "builtin", "off", "sessions")
+	run([]string{"routing", "groups", "masking"}, "preset", "all")
+	run([]string{"routing", "groups", "masking"}, "builtin", "off", "redact")
 	// one in use is refused off, but an optional one is removed: what it
 	// does is stopped, and it isn't installed again by a preset
 	uses := map[string]int{"held": 1, "pointer": 1}
@@ -62,7 +62,7 @@ func TestBuiltinOnShowsItsPages(t *testing.T) {
 	if err := builtinCmd([]string{"off", "pointer"}); err != nil || uses["pointer"] != 0 {
 		t.Fatalf("an optional one in use not removed: %v", err)
 	}
-	run([]string{"routing", "groups", "sessions"}, "preset", "all")
+	run([]string{"routing", "groups", "masking"}, "preset", "all")
 	if out, err := stdoutOf(t, func() error { return builtinCmd(nil) }); err != nil || !strings.Contains(out, "pointer    not installed") {
 		t.Fatalf("listed: %v\n%s", err, out)
 	}

@@ -44,7 +44,6 @@ const answers = {
   "/api/providers": { providers: [{ id: "relay", name: "Relay", icon: "generic", kind: "key", on: true, models: [{ id: "gpt-6-sol", name: "gpt-6-sol" }], apis: [] }], presets: [], subs: [] },
   "/api/usage/quotas": quotas,
   "/api/plugins": { plugins: [] },
-  "/api/artifacts": { artifacts: [{ id: "art1", title: "Page 1", url: "http://127.0.0.1:3425/a/art1/", updated: iso(now - H), versions: [{ n: 1, url: "http://127.0.0.1:3425/a/art1/v/1/" }] }] },
   "/api/library": {
     dir: "/test/library", backups: "/test/backups", home: "/test", agents: [{ id: "codex", name: "Codex", icon: "generic", instructions: "/test/AGENTS.md" }],
     instructions: { shared: "Be brief.", sets: [{ id: "default", name: "", on: true, text: "Be brief." }], agents: [{ agent: "codex", name: "Codex", icon: "generic", path: "/test/AGENTS.md", on: true, extra: "", own: 0 }] },
@@ -109,7 +108,7 @@ async function same(late, whole, v) {
   }
   assert.deepEqual(is, was, v);
 }
-const READY = { routing: "gpt-6-sol", groups: "Team", artifacts: "Page 1", library: "Codex" };
+const READY = { routing: "gpt-6-sol", groups: "Team", library: "Codex" };
 const ready = (page, v) => page.locator("#view-" + v).getByText(READY[v]).first().waitFor();
 
 const engines = process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"];
@@ -120,13 +119,13 @@ for (const engine of engines) {
     assert.deepEqual(late.asked, [], "a script or stylesheet came before its page was wanted");
     const side = (page) => page.evaluate(() => [[...document.querySelectorAll("#nav [data-view]")].map((b) => [b.dataset.view, b.hidden, b.innerText]), [...document.querySelectorAll("main.view")].map((m) => m.id)]);
     assert.deepEqual(await side(late.page), await side(whole.page), "the sidebar, or the pages' order");
-    const named = (page) => page.evaluate(() => ["routing", "groups", "gallery", "library", "artifacts"].map((v) => {
+    const named = (page) => page.evaluate(() => ["routing", "groups", "gallery", "library"].map((v) => {
       const { title, icon, under, loads } = magpie.page(v);
       return { v, name: pageName(v), title, icon, under, loads };
     }));
     assert.deepEqual(await named(late.page), await named(whole.page), "what a page is said to be before its script is here");
     let had = [];
-    for (const [v, files] of [["routing", ROUTING], ["artifacts", LIBRARY], ["library", []], ["groups", []]]) {
+    for (const [v, files] of [["routing", ROUTING], ["library", LIBRARY], ["groups", []]]) {
       for (const { page } of [late, whole]) {
         await nav(page, v).click();
         await shows(page, v);
@@ -140,10 +139,9 @@ for (const engine of engines) {
     assert.equal(await late.page.evaluate(() => document.querySelectorAll('script[type="late"]').length), 0);
   });
 
-  for (const [v, sheet] of [["sessions", "plugins/sessions/sessions.css"], ["masking", "plugins/redact/redact.css"], ["skydive", "plugins/skydive/page.css"]]) {
+  for (const [v, sheet] of [["masking", "plugins/redact/redact.css"]]) {
     test(`${engine}: ${v} is shown once its stylesheet is here, in its place among the others`, { timeout: 120000 }, async (t) => {
-      const boot = { skydive: true }; // as in the Mac app's own window, which alone has it
-      const late = await open(t, engine, { slow: 500, boot }), whole = await open(t, engine, { whole: true, boot });
+      const late = await open(t, engine, { slow: 500 }), whole = await open(t, engine, { whole: true });
       const sheets = (page) => page.evaluate(() => [...document.styleSheets].map((s) => s.href && new URL(s.href).pathname.slice(1)).filter(Boolean));
       assert.deepEqual(await sheets(late.page), (await sheets(whole.page)).filter((s) => !styles.includes(s)));
       await late.page.evaluate((v) => { window.come = show(v); }, v);
@@ -157,7 +155,7 @@ for (const engine of engines) {
       assert.deepEqual(late.asked, [sheet]);
 
       // a window that opens on it: not a moment of it without
-      const first = await open(t, engine, { slow: 500, url: "/", boot, kept: { "magpie.lastView": v } });
+      const first = await open(t, engine, { slow: 500, url: "/", kept: { "magpie.lastView": v } });
       await shows(first.page, v);
       assert.ok((await sheets(first.page)).includes(sheet), "the page came before its stylesheet");
       assert.deepEqual(await sheets(first.page), await sheets(late.page));
@@ -200,12 +198,12 @@ for (const engine of engines) {
 
   test(`${engine}: the sidebar lists the Library's tabs before its script is here`, { timeout: 180000 }, async (t) => {
     const kept = { "magpie.libUntaken": "rules,commands" };
-    const { page, asked } = await open(t, engine, { kept, hide: "hooks, rtk", lang: "de" });
+    const { page, asked } = await open(t, engine, { kept, hide: "hooks, env", lang: "de" });
     const was = await page.evaluate(() => magpie.call("library", "tabs"));
     assert.deepEqual(asked, []);
-    const { page: whole } = await open(t, engine, { whole: true, kept, hide: "hooks, rtk", lang: "de" });
+    const { page: whole } = await open(t, engine, { whole: true, kept, hide: "hooks, env", lang: "de" });
     // the same until the library is read
-    assert.deepEqual(was.map(([id]) => id).filter((id) => ["rules", "commands", "hooks", "rtk"].includes(id)), []);
+    assert.deepEqual(was.map(([id]) => id).filter((id) => ["rules", "commands", "hooks", "env"].includes(id)), []);
     const { page: gate } = await open(t, engine, { kept: { "magpie.libAgentless": "1" } });
     assert.deepEqual((await gate.evaluate(() => magpie.call("library", "tabs"))).map(([id]) => id), ["instructions", "memory", "mcp", "skills"]);
     const real = await whole.evaluate(() => magpie.call("library", "tabs"));
@@ -250,7 +248,7 @@ for (const engine of engines) {
 
   // Agents, the page a window starts from, is gone in gateway mode: the way off
   // it is not taken while the page asked for is still on its way
-  for (const v of ["sessions", "library", "groups"]) {
+  for (const v of ["masking", "library", "groups"]) {
     test(`${engine}: in gateway mode a window that opens on ${v} stays on it`, { timeout: 60000 }, async (t) => {
       const views = [], gateway = { gatewayMode: "on", gatewayOn: true, gatewayWhy: "on" };
       const { page, errors } = await open(t, engine, {
@@ -266,7 +264,7 @@ for (const engine of engines) {
   }
 
   test(`${engine}: in gateway mode a page whose stylesheet didn't come gives way to Providers, not Agents`, { timeout: 60000 }, async (t) => {
-    const { page } = await open(t, engine, { fail: () => true, url: "/?view=sessions", boot: { gateway: true } });
+    const { page } = await open(t, engine, { fail: () => true, url: "/?view=masking", boot: { gateway: true } });
     await shows(page, "providers");
     assert.equal(await page.evaluate(() => view), "providers");
   });

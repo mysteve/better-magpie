@@ -66,7 +66,7 @@ func TestSessionLabelsOnThePages(t *testing.T) {
 	t.Cleanup(forget)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	sessionManageRoutes(mux, folderOnly{})
 	usageRoutes(mux, folderOnly{})
 	body := func(url string) string {
@@ -74,42 +74,31 @@ func TestSessionLabelsOnThePages(t *testing.T) {
 		mux.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
 		return w.Body.String()
 	}
-	set := func(label string, on bool, code int, refs ...string) string {
-		t.Helper()
-		in := fmt.Sprintf(`{"sessions":[%s],"label":%q,"on":%t}`, strings.Join(refs, ","), label, on)
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/sessions/labels", strings.NewReader(in)))
-		if w.Code != code {
-			t.Fatalf("%s: %d %s", in, w.Code, w.Body)
-		}
-		return w.Body.String()
-	}
-	manage, list := "/api/sessions/manage?agent=*", "/api/sessions"
-	for _, url := range []string{manage, list, "/api/usage/requests?period=all"} {
+	list := "/api/usage/sessions"
+	for _, url := range []string{list, "/api/usage/requests?period=all"} {
 		if b := body(url); strings.Contains(b, `"labels"`) {
 			t.Fatalf("%s names labels with none put on: %s", url, b)
 		}
 	}
-	ref := func(agent, id string) string { return fmt.Sprintf(`{"agent":%q,"id":%q}`, agent, id) }
-	set("", true, 400, ref("claude", one))
-	set("routing", true, 400)
-	set("Routing  work", true, 200, ref("claude", one), ref("goose", seen))
-	if b := set("docs", true, 200, ref("claude", two)); !strings.Contains(b, `{"name":"Routing work","n":2}`) {
-		t.Fatalf("the labels after two were put on: %s", b)
+	set := func(name string, on bool, refs ...labels.Ref) {
+		t.Helper()
+		var picks [][]labels.Ref
+		for _, r := range refs {
+			picks = append(picks, []labels.Ref{r})
+		}
+		if _, err := labels.Set(picks, name, on); err != nil {
+			t.Fatal(err)
+		}
 	}
-
-	for _, url := range []string{manage, list} {
+	set("Routing  work", true, labels.Ref{Agent: "claude", ID: one}, labels.Ref{Agent: "goose", ID: seen})
+	set("docs", true, labels.Ref{Agent: "claude", ID: two})
+	for _, url := range []string{list} {
 		var l labelledList
 		getJSON(t, mux, url, &l)
 		if l.of(one) != "Routing work" || l.of(seen) != "Routing work" || l.of(two) != "docs" || len(l.Labels) != 2 || l.Labels[1].N != 2 {
 			t.Errorf("%s: %+v", url, l)
 		}
 	}
-	var s labelledSession
-	if getJSON(t, mux, "/api/sessions/one?key=claude:"+two, &s); strings.Join(s.Labels, " ") != "docs" {
-		t.Errorf("one session: %+v", s)
-	}
-
 	type stats struct {
 		Keys []string `json:"keys"`
 		Days []struct {
@@ -129,11 +118,11 @@ func TestSessionLabelsOnThePages(t *testing.T) {
 		return n, len(st.Keys)
 	}
 	for url, want := range map[string][2]int{
-		"/api/sessions/stats?days=7":                        {200 + 5000 + 7, 3},
-		"/api/sessions/stats?days=7&label=Routing%20work":   {207, 2},
-		"/api/sessions/stats?days=7&label=docs":             {5000, 1},
-		"/api/sessions/stats?days=0&label=docs":             {5000, 1},
-		"/api/sessions/stats?days=7&label=nothing-has-this": {0, 0},
+		"/api/usage/sessions/stats?days=7":                        {200 + 5000 + 7, 3},
+		"/api/usage/sessions/stats?days=7&label=Routing%20work":   {207, 2},
+		"/api/usage/sessions/stats?days=7&label=docs":             {5000, 1},
+		"/api/usage/sessions/stats?days=0&label=docs":             {5000, 1},
+		"/api/usage/sessions/stats?days=7&label=nothing-has-this": {0, 0},
 	} {
 		if n, k := output(url); n != want[0] || k != want[1] {
 			t.Errorf("%s: %d tokens out of %d sessions, want %v", url, n, k, want)
@@ -142,7 +131,7 @@ func TestSessionLabelsOnThePages(t *testing.T) {
 	var over struct {
 		Sessions int `json:"count"`
 	}
-	if getJSON(t, mux, "/api/sessions/overview?days=7&label=docs", &over); over.Sessions != 1 {
+	if getJSON(t, mux, "/api/usage/sessions/overview?days=7&label=docs", &over); over.Sessions != 1 {
 		t.Errorf("overview under a label: %+v", over)
 	}
 	var reqs struct {
@@ -170,20 +159,13 @@ func TestSessionLabelsOnThePages(t *testing.T) {
 	}
 
 	// taken off, the lists and the kept sums say so at once
-	set("Routing work", false, 200, ref("claude", one))
+	set("Routing work", false, labels.Ref{Agent: "claude", ID: one})
 	var l labelledList
 	if getJSON(t, mux, list, &l); l.of(one) != "" || l.of(seen) != "Routing work" {
 		t.Errorf("after it was taken off: %+v", l)
 	}
-	if n, k := output("/api/sessions/stats?days=7&label=Routing%20work"); n != 7 || k != 1 {
+	if n, k := output("/api/usage/sessions/stats?days=7&label=Routing%20work"); n != 7 || k != 1 {
 		t.Errorf("stats after it was taken off: %d tokens of %d sessions", n, k)
-	}
-	if err := os.WriteFile(labels.Path(), []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	set("docs", true, 400, ref("claude", one))
-	if b, _ := os.ReadFile(labels.Path()); string(b) != "{not json" {
-		t.Errorf("an unreadable file was written over: %s", b)
 	}
 }
 

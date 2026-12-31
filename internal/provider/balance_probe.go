@@ -158,11 +158,8 @@ func relayPreset(id string) bool {
 	}
 	for _, d := range presets {
 		if d.ID == id {
-			return d.Kind == KindRelay || d.Kind == KindPartner
+			return d.Kind == KindRelay
 		}
-	}
-	if d := partnerPreset(id); d != nil {
-		return d.Kind == KindPartner
 	}
 	return false
 }

@@ -33,8 +33,6 @@ func TestClaudeBridgeHandsNeutralNamesToCLI(t *testing.T) {
 	noMagpie("waitTool", waitTool)
 	noMagpie("answerToolName", answerToolName)
 	noMagpie("stillRunning", stillRunning("call_1", "Bash").Content[0]["text"].(string))
-	noMagpie("searchTool disambiguated", searchTool([]Tool{{Name: "web_search"}}).Name)
-	noMagpie("bridgeFetchTool disambiguated", bridgeFetchTool([]Tool{{Name: "web_fetch"}}).Name)
 
 	// cleanClaudeEnv and claudeRunEnv strip all MAGPIE_* variables.
 	inEnv := []string{"PATH=/usr/bin", "MAGPIE_ADDR=127.0.0.1:3425", "MAGPIE_SECRET=1", "magpie_lower=1", "KEEP=ok"}

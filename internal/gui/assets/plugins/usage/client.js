@@ -34,7 +34,6 @@ magpie.plugin("usage", (ctx) => {
       <span class="label" data-t>Allowances</span>
       <span class="grow"></span>
       <button class="sess-pick quota-trend" id="quotaTrend" type="button" hidden></button>
-      <button class="text us-ciall" type="button" id="usageCheckinAll" hidden></button>
       <button class="text us-toset" type="button" id="usageToSet"><span data-t>Settings</span> ›</button>
       <button class="text rt-mask" id="usageMask" aria-pressed="false" data-tt="Mask the accounts on every page — email addresses, account names, and the names and addresses you gave providers — for a screenshot to share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.2A10.4 10.4 0 0 1 12 4c6.5 0 10 8 10 8a17.6 17.6 0 0 1-2.2 3.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/></svg><span data-t>Hide accounts</span></button>
       <button class="text us-fold-all" id="usageFoldAll" type="button" hidden></button>
@@ -43,7 +42,6 @@ magpie.plugin("usage", (ctx) => {
     </div>
     <section class="subscription-usage" id="subscriptionUsage"></section>
     <div class="us-hid" id="quotaHid" hidden><button class="text us-hidline" type="button" aria-expanded="false"></button><div class="list" hidden></div></div>
-    <div class="us-hid us-off" id="quotaOff" hidden><button class="text us-hidline" type="button" aria-expanded="false"></button><div class="list" hidden></div></div>
     <div class="usage-scope-bar" id="usageScopeBar"><p class="usage-note" id="usageScope"></p><button class="text" id="usageRecap" type="button" hidden></button><div class="segs sortby" id="usageVia"></div></div>
     <section class="stats" id="stats"></section>
     <section class="chart" id="chart"></section>
@@ -95,8 +93,11 @@ magpie.plugin("usage", (ctx) => {
           <div class="led-rail" id="ledRail" hidden><i></i></div>
         </div>
       </section>
-      <section class="led-speed" id="ledSpeed" hidden></section>
-      <section class="led-speed" id="ledTools" hidden></section>
+      <details id="ledMore" class="task-details" hidden>
+        <summary data-t>Speed and tools</summary>
+        <section class="led-speed" id="ledSpeed" hidden></section>
+        <section class="led-speed" id="ledTools" hidden></section>
+      </details>
     </div>
     <section class="led-heat" id="ledHeat" hidden>
       <div class="led-bar">
@@ -108,7 +109,7 @@ magpie.plugin("usage", (ctx) => {
       <div class="heat-foot"></div>
       <div class="heat-tip" id="ledHeatTip" hidden></div>
     </section>
-    <div class="led-head"><p class="led-sum" id="ledSum"></p><span class="grow"></span><span class="led-arch" id="ledArchive"></span></div>
+    <div class="led-head"><p class="led-sum" id="ledSum"></p><span class="grow"></span><button class="text" type="button" data-task-page="routing" data-feature="routing" data-t>Routing</button><span class="led-arch" id="ledArchive"></span></div>
     <div class="led-strip led-vias" id="ledVia" hidden></div>
     <div class="led-wrap" id="ledWrap"></div>
             <div class="led-hscroll" id="ledHScroll" hidden><div></div></div>
@@ -139,20 +140,22 @@ magpie.plugin("usage", (ctx) => {
     <div class="row-head" id="sessListHead" hidden>
       <span class="label" data-t>Latest sessions</span>
       <span class="grow"></span>
-      <button class="text sess-all" id="sessAll" type="button" data-feature="sessions" data-t>All sessions</button>
-      <input class="sess-filter" id="sessQ" type="search" spellcheck="false" autocomplete="off" placeholder="Search sessions" data-tp>
     </div>
     <div class="list sess-list" id="sessList"></div>
     <p class="usage-note" id="sessNote"></p>
   </div>
 `,
     mount() { mountUsageFolds(); },
-    open() { return loadUsage(true).catch((e) => status(e.message, "err")); },
+    open(target) {
+      if (target === "requests") usageTab = target;
+      return loadUsage(true).catch((e) => status(e.message, "err"));
+    },
     refresh(again) {
       // on the Overview, where the allowances are, coming back is opening them (#1588)
       if (again && usageTab === "usage") quotasOpened();
       return (again && usageDrawn() ? refreshUsage() : loadUsage()).catch((e) => status(e.message, "err"));
     },
+    poll() { if (usageDrawn() && !usageFlight) return refreshUsage(false, true); },
     reload() { return refreshUsage(true); },
     costs() { renderCosts(); },
     tab() { return usageTab; },

@@ -62,7 +62,7 @@ func TestSessionsByRepository(t *testing.T) {
 	t.Cleanup(letGo)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, nil)
+	usageSessionRoutes(mux, nil)
 	get := func(p, had string, v any) *httptest.ResponseRecorder {
 		t.Helper()
 		rw, r := httptest.NewRecorder(), httptest.NewRequest("GET", p, nil)
@@ -81,7 +81,7 @@ func TestSessionsByRepository(t *testing.T) {
 		return rw
 	}
 	var st statsReply
-	first := get("/api/sessions/stats?days=7", "", &st)
+	first := get("/api/usage/sessions/stats?days=7", "", &st)
 	const key = "github.com/Acme/App" // sorts first of the two spellings
 	if want := map[string]string{app: key, again: key, tree: key}; !maps.Equal(st.Repos, want) {
 		t.Fatalf("repositories %v, want %v", st.Repos, want)
@@ -94,7 +94,7 @@ func TestSessionsByRepository(t *testing.T) {
 		t.Helper()
 		var o sessions.Overview
 		q.Set("days", "7")
-		get("/api/sessions/overview?"+q.Encode(), "", &o)
+		get("/api/usage/sessions/overview?"+q.Encode(), "", &o)
 		for _, s := range o.Top["tokens"] {
 			folders = append(folders, filepath.Base(s.Cwd))
 		}
@@ -118,7 +118,7 @@ func TestSessionsByRepository(t *testing.T) {
 
 	// the same page asked again is told so, until another computer's day is in
 	tag := first.Header().Get("X-Magpie-Tag")
-	if rw := get("/api/sessions/stats?days=7", tag, nil); rw.Header().Get("X-Magpie-Same") != "1" {
+	if rw := get("/api/usage/sessions/stats?days=7", tag, nil); rw.Header().Get("X-Magpie-Same") != "1" {
 		t.Fatal("the same answer was sent again")
 	}
 	if err := usage.KeepShared(usage.SharedDay{Computer: "aaaaaaaaaaaaaaaa", Name: "studio", Day: at.Format(time.DateOnly), Calls: []usage.SharedCall{
@@ -129,7 +129,7 @@ func TestSessionsByRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = statsReply{}
-	if rw := get("/api/sessions/stats?days=7", tag, &st); rw.Header().Get("X-Magpie-Same") == "1" {
+	if rw := get("/api/usage/sessions/stats?days=7", tag, &st); rw.Header().Get("X-Magpie-Same") == "1" {
 		t.Fatal("another computer's day came in, and the page was told nothing changed")
 	}
 	got := map[string]int{}

@@ -80,7 +80,9 @@ func (r runSpec) key() string { b, _ := json.Marshal(r); return string(b) }
 // specOf is the command magpie runs s with, false for a server it doesn't
 // run: a remote one, or one with a variable magpie's environment hasn't.
 func specOf(s *Server) (runSpec, bool) {
-	if s.Remote() || s.Command == "" {
+	// A pooled process has the gateway's working directory. Workspace must
+	// receive the agent's actual folder from stdio or per-call hub metadata.
+	if s.Remote() || s.Command == "" || isWorkspace(s) {
 		return runSpec{}, false
 	}
 	cmd, args, own := launchCmd(s, "")

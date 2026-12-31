@@ -306,18 +306,6 @@ function gatewaySkewLine(list) {
   box.replaceChildren(card);
 }
 
-// openChatPage opens the gateway's chat page in the browser of whoever
-// looks at this page. On a page another computer opened (remotePage: the
-// app's Browser access, magpie web, the Docker image), 127.0.0.1 is that
-// computer's own, which has no magpie (GeorgeGogoC on X). Shared, the page
-// opens at the address this one was opened at (gwShown: pageAt), whose
-// port hands the chat page to the gateway, which asks a gateway key there.
-// Not shared, no address of magpie's answers that computer's browser, so
-// nothing opens and the line says to share it, on the switch below.
-function openChatPage(g) {
-  if (remotePage && !g.lan) return status(t("Another computer opens the chat page only while magpie is shared: choose Local network below"), "err");
-  return api("open", { url: gwShown(g) + "/deepseek-chat/" }).catch(statusErr);
-}
 
 // The status card: the gateway's mark, its state and what it does, and the
 // button that fixes what stands in its way.
@@ -357,18 +345,8 @@ function renderGateway() {
     : t("start it with magpie serve, or open magpie at login")));
   if (gatewayFix.err && gatewayFix.when === gatewayFixWhen(g)) who.append(el("div", "sub old err", gatewayFix.err));
   box.append(mark, who);
-  // DeepSeek's chat page, served by the gateway with its models, search
-  // and link reading (chatpage.go)
   const fix = gatewayFixButton(g, older);
-  if (g.running && !older && !g.paused) {
-    const chat = el("button", "text action gw-chat", t("Chat page"));
-    chat.onclick = () => openChatPage(g);
-    // the two together, so a narrow card wraps them as one
-    const acts = el("span", "gw-acts");
-    acts.append(chat);
-    if (fix) acts.append(fix);
-    box.append(acts);
-  } else if (fix) box.append(fix);
+  if (fix) box.append(fix);
 }
 
 // Share on local network, set on the page that hands out its keys (the
@@ -1335,47 +1313,6 @@ magpie.plugin("gateway", (ctx) => {
       connectFolded = false;
       if (view !== "gateway") show("gateway");
       if (providers && !$("#view-gateway").classList.contains("loading")) renderConnect();
-    },
-    guide(body, hasAgents) {
-      const raw = (state?.gateway || state?.settings?.gateway || "").replace(/\/+$/, "");
-      if (!raw) return;
-      const base = raw + "/v1";
-      const remote = !!state?.settings?.onNetwork;
-      const wrap = el("div", "guide-gw");
-      wrap.dataset.feature = "gateway";
-      wrap.append(el("span", "guide-say guide-gw-say",
-        t(hasAgents ? "Or point any app or SDK at this gateway:" : "Or use the gateway directly in any app or SDK:")));
-      const box = el("div", "guide-gw-box");
-      const urlRow = el("div", "guide-gw-row");
-      urlRow.append(
-        el("span", "guide-gw-k", t("Base URL")),
-        el("code", "guide-gw-v", base),
-        copyBtn(base, t("Base URL")),
-      );
-      box.append(urlRow);
-      const keyRow = el("div", "guide-gw-row");
-      keyRow.append(el("span", "guide-gw-k", t(remote ? "Gateway key" : "API key")));
-      if (remote) {
-        keyRow.append(el("span", "guide-gw-note", t("Create a gateway key on the Gateway page")));
-      } else {
-        keyRow.append(
-          el("code", "guide-gw-v guide-gw-key", "magpie"),
-          copyBtn("magpie", t("Key")),
-        );
-      }
-      box.append(keyRow);
-      wrap.append(box);
-      const acts = el("div", "guide-acts");
-      const open = el("button", "text guide-open guide-gw-open", t("Open Gateway"));
-      open.type = "button";
-      open.onclick = (e) => {
-        e.stopPropagation();
-        if (mode === "window") magpie.call("gateway", "openConnect");
-        else api("window/main?view=gateway&connect=1", {}).catch(statusErr);
-      };
-      acts.append(open);
-      wrap.append(acts);
-      body.append(wrap);
     },
   });
 });

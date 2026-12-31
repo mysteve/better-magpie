@@ -60,7 +60,7 @@ func lineOf(t *testing.T, m model, name string) string {
 // server. One with nothing to warn of says nothing, never that it is safe.
 func TestLibraryRowsSayTheirWarnings(t *testing.T) {
 	checkedHome(t)
-	m := press(t, model{w: 160, h: 40}, "6")
+	m := press(t, model{w: 160, h: 40}, "5")
 	if l := lineOf(t, m, "loader"); !strings.Contains(l, "downloads and runs code") {
 		t.Errorf("a found skill's warning isn't on its row: %q", l)
 	}
@@ -93,7 +93,7 @@ func TestLibraryRowsSayTheirWarnings(t *testing.T) {
 // folder: the library's findings aren't its, nor its the library's.
 func TestLibrarySameNameCheckedByItsFolder(t *testing.T) {
 	h := checkedHome(t)
-	m := press(t, model{w: 160, h: 40}, "6")
+	m := press(t, model{w: 160, h: 40}, "5")
 	m.lrow = libRowOf(t, m, "found-skill", "loader")
 	m = press(t, m, "i")
 	own := filepath.Join(h, ".codex", "skills", "loader")
@@ -119,7 +119,7 @@ func TestLibrarySameNameCheckedByItsFolder(t *testing.T) {
 // c lists where the check found what it did, and esc goes back to the row.
 func TestLibraryCheckListsFindings(t *testing.T) {
 	checkedHome(t)
-	m := press(t, model{w: 160, h: 40}, "6")
+	m := press(t, model{w: 160, h: 40}, "5")
 	m.lrow = libRowOf(t, m, "found-skill", "loader")
 	at := m.lrow
 	m = press(t, m, "c")
@@ -151,7 +151,7 @@ func TestLibraryCheckListsFindings(t *testing.T) {
 // off included, and c says it is off.
 func TestLibraryCheckOff(t *testing.T) {
 	checkedHome(t)
-	m := press(t, model{w: 160, h: 40}, "6")
+	m := press(t, model{w: 160, h: 40}, "5")
 	if m.warning(m.lib[libRowOf(t, m, "found-skill", "loader")]) == "" {
 		t.Fatal("no warning while it is on")
 	}

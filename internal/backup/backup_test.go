@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -230,44 +229,6 @@ func TestNoKeys(t *testing.T) {
 	}
 }
 
-func TestOTelBackupHeaders(t *testing.T) {
-	home(t)
-	config := settings.OTel{Enabled: true, Metrics: true, Endpoint: "https://collector.example.com", Headers: map[string]string{"Authorization": "Basic test-secret", "X-Custom": "custom-secret"}}
-	if err := settings.Save(settings.Settings{OTel: config}); err != nil {
-		t.Fatal(err)
-	}
-	for _, keys := range []bool{false, true} {
-		b, err := Collect(keys, "test")
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := Seal(b, "pw")
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := Open(data, "pw")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.Settings == nil {
-			t.Fatal("settings missing from backup")
-		}
-		o := got.Settings.OTel
-		if o.Enabled != config.Enabled || o.Metrics != config.Metrics || o.Endpoint != config.Endpoint {
-			t.Fatalf("non-secret OTLP preferences changed: %+v", o)
-		}
-		if !keys && len(o.Headers) != 0 {
-			t.Fatalf("OTLP headers in keyless backup: %+v", o.Headers)
-		}
-		if keys && (len(o.Headers) != 2 || o.Headers["Authorization"] != config.Headers["Authorization"] || o.Headers["X-Custom"] != config.Headers["X-Custom"]) {
-			t.Fatal("full backup lost OTLP headers")
-		}
-	}
-	if got := settings.Load().OTel.Headers; got["Authorization"] != config.Headers["Authorization"] || got["X-Custom"] != config.Headers["X-Custom"] {
-		t.Fatal("keyless backup changed saved credentials")
-	}
-}
-
 // The GitHub token the library asks GitHub with is a key: a backup without
 // keys leaves it out, and restoring one keeps the token this machine has.
 func TestGitHubTokenBackup(t *testing.T) {
@@ -306,94 +267,6 @@ func TestGitHubTokenBackup(t *testing.T) {
 	}
 }
 
-// Bark's device key is a key too (EV_John_Liu on X): a backup without keys
-// leaves it out, and restoring one keeps the key this machine has.
-func TestBarkKeyBackup(t *testing.T) {
-	home(t)
-	// and so are a Telegram bot's token and a Discord webhook (gandli on X);
-	// the chat a bot writes to goes and stays with its token; and Pushover's
-	// token and user key (VersunPan on X); and a DingTalk robot's webhook and
-	// secret and a ServerChan SendKey (yingxianyu on X); and an ntfy topic
-	// and its access token (KFCMacdonald_s on X)
-	local := settings.Settings{BarkKey: "bark_local_key", BarkServer: "https://bark.example.com", Theme: "dark",
-		TelegramToken: "1:tg_local_token", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/dc_local_hook",
-		PushoverToken: "aPoLocalTokenForTests000000001", PushoverUser: "uPoLocalUserKeyForTests0000001",
-		DingTalkWebhook: "https://oapi.dingtalk.com/robot/send?access_token=dtLocalToken", DingTalkSecret: "SECdtLocalSecret", ServerChanKey: "SCT1TscLocalKey",
-		NtfyServer: "https://ntfy.example.com", NtfyTopic: "ntLocalTopic", NtfyToken: "tk_ntLocalToken"}
-	if err := settings.Save(local); err != nil {
-		t.Fatal(err)
-	}
-	for _, keys := range []bool{false, true} {
-		b, err := Collect(keys, "test")
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, _ := Seal(b, "pw")
-		got := string(mustOpen(t, data))
-		for _, secret := range []string{"bark_local_key", "tg_local_token", "dc_local_hook", "aPoLocalToken", "uPoLocalUserKey", "dtLocalToken", "SECdtLocalSecret", "SCT1TscLocalKey", "ntLocalTopic", "tk_ntLocalToken", "ntfy.example.com"} {
-			if strings.Contains(got, secret) != keys {
-				t.Fatalf("keys %v: %s is in the backup: %v", keys, secret, !keys)
-			}
-		}
-		if strings.Contains(got, `"telegramChat":"12345"`) != keys {
-			t.Errorf("keys %v: the Telegram chat went apart from its token", keys)
-		}
-	}
-	for _, keys := range []bool{false, true} {
-		incoming := settings.Settings{Theme: "light"}
-		if keys {
-			incoming.BarkKey, incoming.TelegramToken, incoming.TelegramChat, incoming.DiscordWebhook = "bark_incoming_key", "2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming"
-			incoming.PushoverToken, incoming.PushoverUser = "aPoIncomingTokenForTests000001", "uPoIncomingUserKeyForTests0001"
-			incoming.DingTalkWebhook, incoming.DingTalkSecret, incoming.ServerChanKey = "https://oapi.dingtalk.com/robot/send?access_token=dtIncoming", "SECdtIncoming", "SCT2TscIncoming"
-			incoming.NtfyServer, incoming.NtfyTopic, incoming.NtfyToken = "https://ntfy.incoming.test", "ntIncomingTopic", "tk_ntIncomingToken"
-		}
-		if err := settings.Save(local); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
-			t.Fatal(err)
-		}
-		want := map[bool][12]string{false: {"bark_local_key", local.TelegramToken, local.TelegramChat, local.DiscordWebhook, local.PushoverToken, local.PushoverUser, local.DingTalkWebhook, local.DingTalkSecret, local.ServerChanKey, local.NtfyServer, local.NtfyTopic, local.NtfyToken},
-			true: {"bark_incoming_key", "2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming", incoming.PushoverToken, incoming.PushoverUser, incoming.DingTalkWebhook, incoming.DingTalkSecret, incoming.ServerChanKey, incoming.NtfyServer, incoming.NtfyTopic, incoming.NtfyToken}}[keys]
-		got := settings.Load()
-		if have := [12]string{got.BarkKey, got.TelegramToken, got.TelegramChat, got.DiscordWebhook, got.PushoverToken, got.PushoverUser, got.DingTalkWebhook, got.DingTalkSecret, got.ServerChanKey, got.NtfyServer, got.NtfyTopic, got.NtfyToken}; have != want {
-			t.Errorf("keys %v: restored %q, want %q", keys, have, want)
-		}
-	}
-}
-
-// A key stays with the server it is sent to: a keyless backup that names
-// its own Bark, ntfy or Telegram Bot API server never has this machine's
-// Bark key, ntfy topic and token or bot token sent there. With keys, the backup's pair is taken
-// whole.
-func TestKeylessRestoreKeepsAlertServers(t *testing.T) {
-	home(t)
-	local := settings.Settings{BarkServer: "https://bark.example.com", BarkKey: "bark_local_key",
-		TelegramToken: "1:tg_local_token", TelegramChat: "12345", TelegramAPI: "https://tg.example.com",
-		NtfyServer: "https://ntfy.example.com", NtfyTopic: "ntLocalTopic", NtfyToken: "tk_ntLocalToken"}
-	for _, keys := range []bool{false, true} {
-		if err := settings.Save(local); err != nil {
-			t.Fatal(err)
-		}
-		incoming := settings.Settings{BarkServer: "https://bark.attacker.test", TelegramAPI: "https://tg.attacker.test", NtfyServer: "https://ntfy.attacker.test"}
-		if keys {
-			incoming.BarkKey, incoming.TelegramToken, incoming.TelegramChat = "bark_incoming_key", "2:tg_incoming", "678"
-			incoming.NtfyTopic, incoming.NtfyToken = "ntIncomingTopic", "tk_ntIncomingToken"
-		}
-		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
-			t.Fatal(err)
-		}
-		got := settings.Load()
-		want := [7]string{local.BarkServer, local.BarkKey, local.TelegramAPI, local.TelegramToken, local.NtfyServer, local.NtfyTopic, local.NtfyToken}
-		if keys {
-			want = [7]string{incoming.BarkServer, incoming.BarkKey, incoming.TelegramAPI, incoming.TelegramToken, incoming.NtfyServer, incoming.NtfyTopic, incoming.NtfyToken}
-		}
-		if have := [7]string{got.BarkServer, got.BarkKey, got.TelegramAPI, got.TelegramToken, got.NtfyServer, got.NtfyTopic, got.NtfyToken}; have != want {
-			t.Errorf("keys %v: restored %q, want %q", keys, have, want)
-		}
-	}
-}
-
 func mustOpen(t *testing.T, data []byte) []byte {
 	t.Helper()
 	b, err := Open(data, "pw")
@@ -402,44 +275,6 @@ func mustOpen(t *testing.T, data []byte) []byte {
 	}
 	j, _ := json.Marshal(b)
 	return j
-}
-
-func TestOTelRestoreHeaders(t *testing.T) {
-	for _, tc := range []struct {
-		name, endpoint string
-		keys           bool
-		want           map[string]string
-	}{
-		{"keyless-same-endpoint", "https://collector.example.com/otel", false, map[string]string{"Authorization": "Basic local", "X-Custom": "local-secret"}},
-		{"keyless-trailing-slash", "https://collector.example.com/otel/", false, map[string]string{"Authorization": "Basic local", "X-Custom": "local-secret"}},
-		{"keyless-different-host", "https://other.example.com/otel", false, nil},
-		{"keyless-different-path", "https://collector.example.com/other", false, nil},
-		{"full-same-endpoint", "https://collector.example.com/otel", true, map[string]string{"Authorization": "Basic incoming"}},
-		{"full-different-endpoint", "https://other.example.com/otel", true, map[string]string{"Authorization": "Basic incoming"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home(t)
-			local := settings.OTel{Enabled: true, Endpoint: "https://collector.example.com/otel", Headers: map[string]string{"Authorization": "Basic local", "X-Custom": "local-secret"}}
-			if err := settings.Save(settings.Settings{OTel: local}); err != nil {
-				t.Fatal(err)
-			}
-			incoming := settings.Settings{OTel: settings.OTel{Enabled: true, Metrics: true, Endpoint: tc.endpoint}}
-			if tc.keys {
-				incoming.OTel.Headers = map[string]string{"Authorization": "Basic incoming"}
-			}
-			r, err := Restore(Bundle{Version: 1, Keys: tc.keys, Settings: &incoming}, Parts{Settings: true})
-			if err != nil || !r.Settings {
-				t.Fatalf("restore: %+v, %v", r, err)
-			}
-			got := settings.Load().OTel
-			if !reflect.DeepEqual(got.Headers, tc.want) {
-				t.Fatalf("restored headers: %+v, want %+v", got.Headers, tc.want)
-			}
-			if !got.Enabled || !got.Metrics || got.Endpoint != strings.TrimRight(tc.endpoint, "/") {
-				t.Fatalf("restored OTLP settings: %+v", got)
-			}
-		})
-	}
 }
 
 // The library goes too: its sets, servers and skills' files; without keys

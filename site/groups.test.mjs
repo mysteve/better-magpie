@@ -372,8 +372,8 @@ test("groups: an address shares or updates at most RATE times an hour", async ()
   // another address, and the next hour, are not held
   assert.equal((await api(req("POST", "/api/groups", { body: meta(), ip: "203.0.113.9" }), s.env, s.ctx, now)).status, 201);
   assert.equal((await api(req("POST", "/api/groups", { body: meta() }), s.env, s.ctx, now + 36e5)).status, 201);
-  // reports and likes are counted apart from shares
-  assert.equal((await api(req("POST", "/api/groups/report", { body: { id: DEV(1), groups: [first.id] } }), s.env, s.ctx, now)).status, 200);
+  // likes are counted apart from shares
+  assert.equal((await api(req("POST", "/api/groups/report", { body: { id: DEV(1), groups: [first.id] } }), s.env, s.ctx, now)).status, 404);
   // the address itself is kept only hashed
   assert.equal(JSON.stringify(s.env.SHARES_DB.raw.prepare("SELECT * FROM asks").all()).includes("198.51.100.7"), false);
 });
@@ -386,7 +386,7 @@ test("groups: the list has the listed groups alone, the most used or the newest 
   const hidden = await share(s, { title: "Hidden one", public: false });
   // b is used by two apps, a by one
   for (const [d, ids] of [[1, [b.id]], [2, [b.id, a.id, hidden.id]]])
-    assert.equal((await api(req("POST", "/api/groups/report", { body: { id: DEV(d), groups: ids } }), s.env, s.ctx, now)).status, 200);
+    for (const id of ids) seedUse(s, d, id, now);
   const list = async (q) => {
     const r = await api(req("GET", "/api/groups" + q), s.env, s.ctx, now);
     assert.equal(r.status, 200);
@@ -431,14 +431,13 @@ test("groups: Most popular is the most new users and likes this week, Most liked
   const rising = await share(s, { title: "Rising" });
   const loved = await share(s, { title: "Loved" });
   for (const gid of [old.id, rising.id, loved.id]) s.env.SHARES_DB.raw.prepare("UPDATE groups SET created = ? WHERE id = ?").run(now - 30 * DAY, gid);
-  const report = (d, groups, t) => api(req("POST", "/api/groups/report", { body: { id: DEV(d), groups } }), s.env, s.ctx, t);
   // Old: three users who began twenty days ago and still use it
   for (const d of [1, 2, 3]) {
-    assert.equal((await report(d, [old.id], now - 20 * DAY)).status, 200);
-    assert.equal((await report(d, [old.id], now)).status, 200);
+    seedUse(s, d, old.id, now - 20 * DAY);
+    seedUse(s, d, old.id, now);
   }
   // Rising: one user and one like this week; Loved: three older likes
-  assert.equal((await report(4, [rising.id], now)).status, 200);
+  seedUse(s, 4, rising.id, now);
   const like = (d, group, t, web = true) => api(req("POST", "/api/groups/like", { body: { id: DEV(d), group, on: true, web } }), s.env, s.ctx, t);
   assert.equal((await like(5, rising.id, now - DAY)).status, 200);
   for (const d of [6, 7, 8]) assert.equal((await like(d, loved.id, now - 10 * DAY)).status, 200);
@@ -495,24 +494,6 @@ test("groups: the list is kept at the edge; the version check never is", async (
   assert.equal(store.size, 1);
 });
 
-test("groups: a report replaces what an app had, and names no group that isn't shared", async () => {
-  const s = setup();
-  const now = Date.UTC(2026, 10, 26, 10);
-  const a = await share(s), b = await share(s);
-  const rep = (groups, id = DEV(7)) => api(req("POST", "/api/groups/report", { body: { id, groups } }), s.env, s.ctx, now);
-  assert.equal((await rep([a.id, b.id, "aaaaaaaaaaaa"])).status, 200);
-  const rows = () => s.env.SHARES_DB.raw.prepare("SELECT gid FROM group_uses WHERE device = ? ORDER BY gid").all(DEV(7)).map((r) => r.gid);
-  assert.deepEqual(rows(), [a.id, b.id].sort());
-  await rep([b.id]);
-  assert.deepEqual(rows(), [b.id]);
-  await rep([]);
-  assert.deepEqual(rows(), []);
-  assert.equal((await rep([a.id], "not-an-id")).status, 400);
-  assert.equal((await rep(["UPPER"])).status, 400);
-  assert.equal((await rep(Array.from({ length: 51 }, () => a.id))).status, 400);
-  assert.equal((await api(req("GET", "/api/groups/report"), s.env, s.ctx)).status, 405);
-});
-
 test("groups: a like is once an app, taken back, and counts the app as a user", async () => {
   const s = setup();
   const now = Date.UTC(2026, 10, 26, 10);
@@ -530,7 +511,7 @@ test("groups: a like is once an app, taken back, and counts the app as a user", 
   assert.equal(one.likes, 1);
   assert.equal(one.uses, 2);
   assert.equal((await api(req("POST", "/api/groups/like", { body: { id: DEV(1), group: "aaaaaaaaaaaa", on: true } }), s.env, s.ctx, now)).status, 404);
-  // reports and likes are held to ASK_RATE an hour
+  // likes are held to ASK_RATE an hour
   for (let i = 0; i < ASK_RATE; i++) await api(req("POST", "/api/groups/like", { body: { id: DEV(3), group: a.id, on: true }, ip: "192.0.2.1" }), s.env, s.ctx, now);
   assert.equal((await api(req("POST", "/api/groups/like", { body: { id: DEV(3), group: a.id, on: true }, ip: "192.0.2.1" }), s.env, s.ctx, now)).status, 429);
 });
@@ -552,7 +533,7 @@ test("groups: a use counts for a week, and is pruned after a month", async () =>
   const s = setup();
   const now = Date.UTC(2026, 10, 26, 10);
   const a = await share(s, {}, undefined, now);
-  await api(req("POST", "/api/groups/report", { body: { id: DEV(1), groups: [a.id] } }), s.env, s.ctx, now);
+  seedUse(s, 1, a.id, now);
   const uses = async (t) => (await (await api(req("GET", `/api/groups/${a.id}`), s.env, s.ctx, t)).json()).uses;
   assert.equal(await uses(now + 6 * 864e5), 1);
   assert.equal(await uses(now + 8 * 864e5), 0);
@@ -751,7 +732,7 @@ test("groups: the worker routes the pages and the API", async () => {
   assert.equal((await worker.fetch(req("GET", `/api/groups/${got.id}`), s.env, s.ctx)).status, 200);
   assert.equal((await worker.fetch(req("GET", "/api/groups"), s.env, s.ctx)).status, 200);
   assert.equal((await worker.fetch(req("POST", "/api/groups/like", { body: { id: DEV(1), group: got.id, on: true } }), s.env, s.ctx)).status, 200);
-  assert.equal((await worker.fetch(req("POST", "/api/groups/report", { body: { id: DEV(1), groups: [] } }), s.env, s.ctx)).status, 200);
+  assert.equal((await worker.fetch(req("POST", "/api/groups/report", { body: { id: DEV(1), groups: [] } }), s.env, s.ctx)).status, 404);
   assert.equal((await worker.fetch(req("GET", "/api/groups/nope"), s.env, s.ctx)).status, 404);
   // no database: sharing says so, and a group's page is gone
   assert.equal((await worker.fetch(req("GET", "/api/groups"), {}, s.ctx)).status, 503);
@@ -893,3 +874,9 @@ test("the privacy pages say a share names the models its patterns match", () => 
     assert.match(line, new RegExp(`\\b${MAX_MODELS}\\b`), `${lang}privacy.html: at most ${MAX_MODELS}`);
   }
 });
+
+// Historical use counts remain readable after retiring daily reports.
+function seedUse(s, device, id, at) {
+  s.env.SHARES_DB.raw.prepare("INSERT INTO group_uses (device, gid, day, first) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (device, gid) DO UPDATE SET day = excluded.day")
+    .run({ 1: DEV(device), 2: id, 3: new Date(at).toISOString().slice(0, 10) });
+}

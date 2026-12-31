@@ -313,10 +313,10 @@ func TestSessionsRowsAreWhatEachWasMadeOf(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	ask := func(had string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest("GET", "/api/sessions", nil)
+		r := httptest.NewRequest("GET", "/api/usage/sessions", nil)
 		if had != "" {
 			r.Header.Set("X-Magpie-Had", had)
 		}
@@ -348,7 +348,7 @@ func TestSessionsRowsAreWhatEachWasMadeOf(t *testing.T) {
 					j.Name, j.Icon = a.Shared, a.Icon
 				}
 			}
-			j.Path = tilde(j.Path)
+			j.Path, j.Resume, j.Carry, j.Transcript = "", "", nil, false
 			b, err := json.Marshal(j)
 			if err != nil {
 				t.Fatal(err)
@@ -407,9 +407,8 @@ func TestSessionsRowsAreWhatEachWasMadeOf(t *testing.T) {
 	}
 }
 
-// A claude session whose last turn went through the gateway is drawn on
-// claude-magpie's side, and the listing its row is read from isn't.
-func TestSessionsRowTurnsToClaudeMagpie(t *testing.T) {
+// Keep agent identity and usage without sending terminal commands to the page.
+func TestUsageRowsNeverOfferResumeOrCarry(t *testing.T) {
 	sandboxHome(t)
 	at := time.Now().Add(-time.Hour).Truncate(time.Second)
 	usage.Append(usage.Record{Time: at, Agent: "claude", Provider: "fake", Model: "m", Session: "through", Input: 10, Status: 200})
@@ -422,13 +421,10 @@ func TestSessionsRowTurnsToClaudeMagpie(t *testing.T) {
 	if rows.Len() != 2 {
 		t.Fatalf("%d rows, want 2", rows.Len())
 	}
-	for i, want := range []string{"claude-magpie --resume through", "claude --resume plain"} {
-		other := "claude --resume through"
-		if i == 1 {
-			other = "claude-magpie --resume plain"
-		}
-		if j := rows.Row(i).(*sessionJSON); j.Resume != want || len(j.Carry) != 1 || j.Carry[0].Command != other {
-			t.Errorf("row %d: resume %q, carry %+v", i, j.Resume, j.Carry)
+	for i, want := range []string{"claude", "claude"} {
+		j := rows.Row(i).(*sessionJSON)
+		if j.Agent != want || j.Resume != "" || len(j.Carry) != 0 || j.Path != "" || j.Transcript {
+			t.Errorf("row %d: agent %q, resume %q, carry %+v", i, j.Agent, j.Resume, j.Carry)
 		}
 	}
 	if s := list[0]; s.Resume != "claude --resume through" || s.Carry[0].Agent != sessions.ClaudeMagpie {

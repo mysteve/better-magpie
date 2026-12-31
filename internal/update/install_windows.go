@@ -9,20 +9,20 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/brand"
 )
 
-// installPath is %LOCALAPPDATA%\Programs\magpie\magpie.exe: the user's own
-// programs folder (FOLDERID_UserProgramFiles), where per-user installers
-// put their apps, which needs no administrator.
+// installPath is %LOCALAPPDATA%\Programs\better-workspace\better-workspace.exe,
+// kept separate from an existing magpie installation.
 func installPath() string {
 	local := appdir.Getenv("LOCALAPPDATA")
 	if local == "" {
 		if p, err := windows.KnownFolderPath(windows.FOLDERID_UserProgramFiles, 0); err == nil && p != "" {
-			return filepath.Join(p, "magpie", "magpie.exe")
+			return filepath.Join(p, brand.DirName, brand.ExeName)
 		}
 		return ""
 	}
-	return filepath.Join(local, "Programs", "magpie", "magpie.exe")
+	return filepath.Join(local, "Programs", brand.DirName, brand.ExeName)
 }
 
 // isDownloadFolder: Downloads and Desktop, where they are kept (the
@@ -105,7 +105,7 @@ func hide(p string) {
 // installKey holds InstallLocation, the folder the user chose to install
 // magpie in (Settle). Uninstall removes it. A var so the test writes a
 // key of its own.
-var installKey = `Software\magpie`
+var installKey = brand.InstallKey
 
 func readInstallDir() string {
 	k, err := registry.OpenKey(registry.CURRENT_USER, installKey, registry.QUERY_VALUE)

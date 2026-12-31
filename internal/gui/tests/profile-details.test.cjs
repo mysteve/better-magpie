@@ -101,6 +101,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const fresh = new Promise((resolve) => { deliver = resolve; });
         await page.route("**/*", server("en", calls, 0, fresh));
         await page.goto("http://magpie.test/");
+        await page.locator(".profile-more > summary").click();
         const chip = page.locator("#profiles .chip", { hasText: /^work/ });
         await chip.getByText("work", { exact: true }).hover();
         await page.mouse.down();
@@ -124,6 +125,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, calls, panel ? 30 : 3));
         await page.goto("http://magpie.test/" + (panel ? "?mode=panel" : ""));
+        if (!panel) await page.locator(".profile-more > summary").click();
         const chip = page.locator("#profiles .chip", { hasText: /^work/ });
         await chip.waitFor({ state: "attached" });
         if (panel) {
@@ -205,6 +207,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, [], 3));
         await page.goto("http://magpie.test/");
+        await page.locator(".profile-more > summary").click();
         const chip = page.locator("#profiles .chip", { hasText: /^work/ });
         await chip.waitFor({ state: "attached" });
         await chip.scrollIntoViewIfNeeded();

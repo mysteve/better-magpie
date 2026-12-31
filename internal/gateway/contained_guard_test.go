@@ -42,7 +42,7 @@ var uncontained = map[string]struct {
 	"codex_socket_keep.go codexKeepPut":           {1, "closes an idle socket"},
 	"gateway.go ListenAndServe":                   {5, "the gateway's own start and end: nothing of a request's"},
 	"idle_memory.go armRelease":                   {1, "gives memory back"},
-	"image_mcp.go imageMCPKeepFile":               {1, "removes an image at its hour"},
+	"image_mcp.go keepRecording":                  {1, "removes an image at its hour"},
 	"lan_reach.go lanUnreachable":                 {1, "dials an address"},
 	"loops.go end":                                {1, "waits"},
 	"loops.go endLoops":                           {1, "waits"},

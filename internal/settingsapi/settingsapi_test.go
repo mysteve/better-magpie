@@ -35,10 +35,8 @@ func sample(t reflect.Type, key string, was reflect.Value) reflect.Value {
 	case reflect.String:
 		s := "x"
 		switch key {
-		case "vision", "imageGen", "speechToText", "textToSpeech", "searcher", "searcherThen":
+		case "vision", "speechToText", "textToSpeech":
 			s = "off" // a model is checked against the catalog
-		case "videoGen":
-			s = "studio/clip-1" // a video model, videoModel's
 		case "fallback":
 			s = "studio/chat-1" // a model magpie routes to, videoModel's
 		}
@@ -146,44 +144,6 @@ func videoModel(t *testing.T) {
 	}
 }
 
-// Settings › Models › Images' video model: a model that makes videos is saved, one
-// that doesn't (a chat model, or none such) is refused, and a save from
-// another row, which doesn't send it, keeps it.
-func TestVideoGenCheckedAndKept(t *testing.T) {
-	home(t)
-	videoModel(t)
-	for _, bad := range []string{"studio/chat-1", "studio/nope", "clip-1"} {
-		if _, _, err := Apply([]byte(`{"videoGen":"`+bad+`"}`), false); err == nil {
-			t.Errorf("%s was taken as a video model", bad)
-		}
-	}
-	if _, _, err := Apply([]byte(`{"videoGen":"studio/clip-1"}`), false); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := Apply([]byte(`{"theme":"dark"}`), false); err != nil {
-		t.Fatal(err)
-	}
-	if got := settings.Load().VideoGen; got != "studio/clip-1" {
-		t.Fatalf("videoGen %q after another row's save", got)
-	}
-	if _, _, err := Apply([]byte(`{"videoGen":""}`), false); err != nil {
-		t.Fatal(err)
-	}
-	if got := settings.Load().VideoGen; got != "" {
-		t.Fatalf("Automatic left videoGen %q", got)
-	}
-	// Off, as Image generation has (amuwall on X), kept by another row's save
-	if _, _, err := Apply([]byte(`{"videoGen":"off"}`), false); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := Apply([]byte(`{"theme":"light"}`), false); err != nil {
-		t.Fatal(err)
-	}
-	if got := settings.Load().VideoGen; got != "off" {
-		t.Fatalf("videoGen %q after Off", got)
-	}
-}
-
 func minus(a, b []string) []string {
 	var out []string
 	for _, k := range a {
@@ -249,7 +209,6 @@ func TestRefusedValueWritesNothing(t *testing.T) {
 		"lang":           `"xx"`,
 		"trayUsageEvery": `4`,
 		"vision":         `"nobody/nothing"`,
-		"searcher":       `"nobody/nothing"`,
 		"usageAlert":     `101`,
 		"updateChannel":  `"nightly"`,
 		"updateSource":   `"cloudflare"`,
@@ -461,32 +420,6 @@ func TestShowRequestTextKeptUnlessSent(t *testing.T) {
 	}
 }
 
-// netube99 on X: Settings → Images refused minimax-cn/MiniMax-H3-Image with
-// "no model … to generate images" when the key serves no chat model.
-func TestImageGenAcceptsMiniMaxImageModel(t *testing.T) {
-	home(t)
-	for _, preset := range []string{"minimax-cn", "minimax"} {
-		p, err := provider.FromPreset(preset)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p.ID, p.Key, p.NoModels = preset, "key", true
-		if err := provider.Save(p); err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range []string{"MiniMax-H3-Image", "MiniMax-H3-Image-Highspeed", "image-01"} {
-			body, _ := json.Marshal(map[string]any{"imageGen": preset + "/" + m})
-			if _, err := Merge(body, settings.Settings{}, true); err != nil {
-				t.Errorf("%s/%s: %v", preset, m, err)
-			}
-		}
-	}
-	body, _ := json.Marshal(map[string]any{"imageGen": "minimax-cn/nothing"})
-	if _, err := Merge(body, settings.Settings{}, true); err == nil {
-		t.Error("a model it doesn't draw was taken")
-	}
-}
-
 // The models folder is set by Move… on the redaction page, never by a
 // settings save, whatever the body says.
 func TestRedactModelDirIsNotASettingsSave(t *testing.T) {
@@ -515,29 +448,6 @@ func TestRedactModelDeviceIsNotASettingsSave(t *testing.T) {
 		if in.RedactModelDevice != "Vulkan1" {
 			t.Errorf("%s changed the device: %q", body, in.RedactModelDevice)
 		}
-	}
-}
-
-// How long and how much recorded gateway conversations are kept
-// (wangdepan on X): a save that doesn't send them (another row of
-// Settings, the tray panel, a page from before them) keeps what the user
-// set, and one that sends them sets them, for ever (-1) too.
-func TestGatewayKeepKeptUnlessSent(t *testing.T) {
-	cur := settings.Defaults()
-	cur.GatewayKeepDays, cur.GatewayKeepMB = -1, 4096
-	in, err := Merge([]byte(`{"theme":"dark"}`), cur, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.GatewayKeepDays != -1 || in.GatewayKeepMB != 4096 {
-		t.Errorf("a save that didn't send them made them %d days, %d MiB", in.GatewayKeepDays, in.GatewayKeepMB)
-	}
-	in, err = Merge([]byte(`{"theme":"dark","gatewayKeepDays":30,"gatewayKeepMB":-1}`), cur, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.GatewayKeepDays != 30 || in.GatewayKeepMB != -1 {
-		t.Errorf("sent 30 days and no limit, got %d days, %d MiB", in.GatewayKeepDays, in.GatewayKeepMB)
 	}
 }
 
@@ -705,29 +615,6 @@ func TestWhatsNewAndTheOldSwitchFollowEachOther(t *testing.T) {
 		if (pair{got.WhatsNew, got.NoWhatsNew}) != c.want {
 			t.Errorf("set %s %s over %+v: whatsNew %q noWhatsNew %v, want %+v", c.key, c.value, c.cur, got.WhatsNew, got.NoWhatsNew, c.want)
 		}
-	}
-}
-
-// The check-in alert turned off (join_xin on X) stays off when a save
-// doesn't send it, and is on until turned off.
-func TestCheckinAlertOffKeptUnlessSent(t *testing.T) {
-	cur := settings.Defaults()
-	if cur.CheckinAlertOff {
-		t.Error("off by default")
-	}
-	cur.CheckinAlertOff = true
-	in, err := Merge([]byte(`{"theme":"dark"}`), cur, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !in.CheckinAlertOff {
-		t.Error("a save that didn't send checkinAlertOff turned the alert back on")
-	}
-	if in, err = Merge([]byte(`{"checkinAlertOff":false}`), cur, false); err != nil {
-		t.Fatal(err)
-	}
-	if in.CheckinAlertOff {
-		t.Error("checkinAlertOff sent false left the alert off")
 	}
 }
 

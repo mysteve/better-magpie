@@ -1,19 +1,4 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// A Codex account spending a reset by itself (StringKe on Discord: resets
-// gifted to the account, used once its week is out), a standing say of the
-// account's (#719, thedavidweng): every named Codex account's card has a
-// row that names both times it uses one — the week running out, a reset
-// about to expire — each with its own switch (#2078, alanwalk), off until
-// turned on, that posts settings/codex-auto-reset for that account and that
-// time alone, the other kept; an account holding no reset
-// has it too, so it can be set ahead of one. Holding resets, the row of
-// them says whether the one expiring first is auto-used, beside "Use a
-// reset" on the Usage page's card and "Use one…" on the menu bar panel's.
-// An account in brief says its say beside its name, with one switch for
-// both (#801: the account a week ran out on is the one in brief). A GLM team's resets,
-// spent on its own site, a plugin's, and an account with no name get none,
-// nor a button to use one. No click moves the page; no left-border accent.
-// Five languages, 1100 and 420 wide, Chromium and WebKit; no backend, the
 // API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -41,7 +26,6 @@ const quotas = [
 function serve(lang, posts) {
   // as the settings keep it: the accounts on, and the ones kept to one time
   let auto = [], only = {};
-  const when = (who) => auto.includes(who) ? { week: only[who] !== "expiring", expiring: only[who] !== "week" } : { week: false, expiring: false };
   const settings = () => ({ theme: "light", lang, tray: "panel", quotaLeft: false, currency: "usd", trayUsages: ["codex", "zhipu", "codex-plugin"], trayUsageEvery: 3, codexAutoReset: auto, codexAutoResetOnly: only });
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -54,14 +38,12 @@ function serve(lang, posts) {
       const body = req.postDataJSON();
       posts.push(body);
       const who = body.user.toLowerCase();
-      const w = body.when ? { ...when(who), [body.when]: body.on } : { week: body.on, expiring: body.on };
       auto = auto.filter((u) => u !== who);
       only = { ...only };
       delete only[who];
-      if (w.week || w.expiring) {
+      if (body.on) {
         auto = [...auto, who];
-        if (!w.expiring) only[who] = "week";
-        else if (!w.week) only[who] = "expiring";
+        only[who] = "week";
       }
       return json(settings());
     }
@@ -79,32 +61,26 @@ function serve(lang, posts) {
 // every one of which is checked to be there
 const words = {
   en: {
-    say: "Auto-use resets:", week: "when its week runs out", expiry: "before one expires",
-    keptOn: "· auto-used before it expires", keptOff: "· not auto-used", keptWeek: "· auto-used when the week runs out",
+    say: "Auto-use resets:", week: "when its week runs out",
+    keptOff: "· not auto-used", keptWeek: "· auto-used when the week runs out",
     brief: "Auto-use", label: "Auto-use resets", on: "On", off: "Off",
-    both: (who) => `${who} uses a reset by itself when its week runs out, or before one expires`,
     weekOnly: (who) => `${who} uses a reset by itself only when its week runs out`,
-    expiryOnly: (who) => `${who} uses a reset by itself only before one expires`,
     none: (who) => `${who} no longer uses a reset by itself`,
     use: "Use a reset", useOne: "Use one…",
   },
   zh: {
-    say: "自动使用重置卡：", week: "周额度用完时", expiry: "重置卡到期前",
-    keptOn: "· 到期前自动使用", keptOff: "· 不会自动使用", keptWeek: "· 周额度用完时自动使用",
+    say: "自动使用重置卡：", week: "周额度用完时",
+    keptOff: "· 不会自动使用", keptWeek: "· 周额度用完时自动使用",
     brief: "自动用卡", label: "自动使用重置卡", on: "开启", off: "关闭",
-    both: (who) => `${who} 会在周额度用完时、或重置卡到期前自动使用重置卡`,
     weekOnly: (who) => `${who} 仅在周额度用完时自动使用重置卡`,
-    expiryOnly: (who) => `${who} 仅在重置卡到期前自动使用`,
     none: (who) => `${who} 不再自动使用重置卡`,
     use: "用一张重置卡", useOne: "用一张…",
   },
 };
 const keys = {
-  say: "Auto-use resets:", week: "when its week runs out", expiry: "before one expires",
-  keptOn: "auto-used before it expires", keptOff: "not auto-used", keptWeek: "auto-used when the week runs out", brief: "Auto-use", label: "Auto-use resets", on: "On", off: "Off",
-  both: "{who} uses a reset by itself when its week runs out, or before one expires",
+  say: "Auto-use resets:", week: "when its week runs out",
+  keptOff: "not auto-used", keptWeek: "auto-used when the week runs out", brief: "Auto-use", label: "Auto-use resets", on: "On", off: "Off",
   weekOnly: "{who} uses a reset by itself only when its week runs out",
-  expiryOnly: "{who} uses a reset by itself only before one expires",
   none: "{who} no longer uses a reset by itself",
   use: "Use a reset", useOne: "Use one…",
 };
@@ -112,20 +88,14 @@ const strings = [
   ...Object.values(keys),
   "On: a reset is used by itself when this account's week is used up and no other account can answer, one a week at most. The five hours running out never uses one. Click to turn it off.",
   "Off: a used-up week is waited out, and the vendor may start it again sooner; requests go to your other accounts, or are refused with why. Click to turn it on.",
-  "On: the reset that runs out first is used {lead} before it does, if this account's windows have been used, or at once when the account is held up until after then. Click to turn it off.",
-  "Off: a reset that runs out unused is lost. Click to turn it on.",
-  "Auto-use is on: the reset that runs out first is used {lead} before it does, if this account's windows have been used, so what they have left can be used until then and it isn't lost; at once if the account is held up until after then.",
-  "Auto-use is off: the reset that runs out first is lost unless it's used by hand before then.",
   "Auto-use is on for a used-up week: a reset is used by itself when this account's week is used up, before its credits are spent. One about to run out is otherwise lost unless it's used by hand or the week runs out before then.",
-  "On: a reset is used by itself when this account's week is used up and no other account can answer, one a week at most, and the one about to run out is used {lead} before it does, if the account has been used, or at once when the account is held up until after then. Otherwise the five hours running out never uses one. Click to turn it off.",
-  "Off: this account's resets are used only by hand. Turned on, one is used by itself when its week is used up and no other account can answer, one a week at most, and the one about to run out {lead} before it does, if the account has been used, or at once when the account is held up until after then. Otherwise the five hours running out never uses one.",
 ];
 // wordsOf: a language's words, from its dictionary when not spelled out here
 async function wordsOf(page, lang) {
   if (words[lang]) return words[lang];
   const d = await page.evaluate(([lang, keys]) => Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, I18N[lang][v]])), [lang, keys]);
   const fill = (s) => (who) => s.replace("{who}", who);
-  return { ...d, keptOn: "· " + d.keptOn, keptOff: "· " + d.keptOff, keptWeek: "· " + d.keptWeek, both: fill(d.both), weekOnly: fill(d.weekOnly), expiryOnly: fill(d.expiryOnly), none: fill(d.none) };
+  return { ...d, keptOff: "· " + d.keptOff, keptWeek: "· " + d.keptWeek, weekOnly: fill(d.weekOnly), none: fill(d.none) };
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -183,15 +153,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const page = await open("http://magpie.test/?view=usage", { width, height: 800 }, posts);
       w = await wordsOf(page, lang);
       const me = '.quota-autoreset[data-user="Me@example.com"]', two = '.quota-autoreset[data-user="two@example.com"]';
-      const week = (row) => row + ' .ar-case[data-case="week"] .auto-reset', expiry = (row) => row + ' .ar-case[data-case="expiring"] .auto-reset';
+      const week = (row) => row + ' .ar-case[data-case="week"] .auto-reset';
       await page.locator(me).waitFor();
       assert.equal(await page.locator(".quota-autoreset").count(), 1, "only Codex's own named accounts in full have the say; the GLM team's and the plugin's don't");
       assert.equal(await page.locator(".quota-resets").count(), 3, "every account's resets in full are told");
       assert.equal(await page.locator(".quota-resets button").count(), 1, "only Codex's resets are used from here");
       // both times it uses one, each on its own line in words, with its own switch
       assert.equal(await text(page.locator(me + " .ar-say")), w.say);
-      assert.deepEqual(await page.locator(me + " .ar-case-say").allTextContents(), [w.week, w.expiry]);
-      for (const sel of [week(me), expiry(me)]) {
+      assert.deepEqual(await page.locator(me + " .ar-case-say").allTextContents(), [w.week]);
+      for (const sel of [week(me)]) {
         assert.equal(await page.locator(sel).getAttribute("role"), "switch");
         assert.equal(await checked(page, sel), "false", "off until turned on");
         assert(await page.locator(sel).getAttribute("title"));
@@ -203,15 +173,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal((await page.locator(kept).textContent()).trim(), w.keptOff);
       assert.equal((await page.locator(".quota-resets .text").textContent()).trim(), w.use);
       // #2078's case: before one expires alone, a used-up week waited out
-      await flip(page, expiry(me), posts, { user: "Me@example.com", on: true, when: "expiring" }, true, w.expiryOnly("Me@example.com"));
-      assert.equal(await checked(page, week(me)), "false", "the week's kept off");
-      assert.equal((await page.locator(kept).textContent()).trim(), w.keptOn);
-      assert.equal(await page.locator(kept).evaluate((e) => e.classList.contains("on")), true);
-      // then the week too, and off again: the one about to expire kept
-      await flip(page, week(me), posts, { user: "Me@example.com", on: true, when: "week" }, true, w.both("Me@example.com"));
-      await flip(page, week(me), posts, { user: "Me@example.com", on: false, when: "week" }, false, w.expiryOnly("Me@example.com"));
-      assert.equal(await checked(page, expiry(me)), "true");
-      assert.equal((await page.locator(kept).textContent()).trim(), w.keptOn);
+      await flip(page, week(me), posts, { user: "Me@example.com", on: true, when: "week" }, true, w.weekOnly("Me@example.com"));
 
       // the account in brief says its say beside its name, with one
       // switch for both: the account a week ran out on is the one in brief (#801)
@@ -219,24 +181,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal((await page.locator(brief + " .acct-auto").textContent()).trim(), w.brief);
       assert.equal(await page.locator(brief + " .auto-reset").getAttribute("role"), "switch");
       assert.equal(await page.locator(brief + " .auto-reset").getAttribute("aria-label"), w.label);
-      await flip(page, brief + " .auto-reset", posts, { user: "two@example.com", on: true }, true, w.both("two@example.com"));
+      await flip(page, brief + " .auto-reset", posts, { user: "two@example.com", on: true }, true, w.weekOnly("two@example.com"));
       assert.equal(await page.locator(brief + " .acct-auto").evaluate((e) => e.classList.contains("on")), true);
       // its title names each time and whether it's on
       const briefTitle = await page.locator(brief + " .acct-auto").getAttribute("title");
-      assert(briefTitle.includes(w.week + ": " + w.on) && briefTitle.includes(w.expiry + ": " + w.on), briefTitle);
+      assert(briefTitle.includes(w.week + ": " + w.on), briefTitle);
       // in full, holding no reset, it has the say and both switches, and no reset row
       await page.locator(brief + " .quota-acct-fold").click();
       await page.locator(two).waitFor();
       assert.equal(await text(page.locator(two + " .ar-say")), w.say);
       assert.equal(await checked(page, week(two)), "true");
-      assert.equal(await checked(page, expiry(two)), "true");
       assert.equal(await page.locator(".quota-resets .text").count(), 1, "nothing to use for the account holding none");
-      await flip(page, expiry(two), posts, { user: "two@example.com", on: false, when: "expiring" }, false, w.weekOnly("two@example.com"));
       // back in brief: on, as the week is
       await page.locator('.subscription-account[data-card="codex|two@example.com"] .quota-acct-fold').click();
       await page.locator(brief + ' .auto-reset[aria-checked="true"]').waitFor();
       const after = await page.locator(brief + " .acct-auto").getAttribute("title");
-      assert(after.includes(w.week + ": " + w.on) && after.includes(w.expiry + ": " + w.off), after);
+      assert(after.includes(w.week + ": " + w.on), after);
       await flip(page, brief + " .auto-reset", posts, { user: "two@example.com", on: false }, false, w.none("two@example.com"));
       assert.equal(await page.locator(brief + " .acct-auto").evaluate((e) => e.classList.contains("on")), false);
       // and Me in brief: the resets it holds, and on
@@ -261,7 +221,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // by the time it is scrolled to (#2360), as codex-credits found (#1622)
       await panel.waitForFunction(() => !quotasLoading);
       assert.equal(await text(panel.locator(psel + " .ar-say")), w.say);
-      assert.deepEqual(await panel.locator(psel + " .ar-case-say").allTextContents(), [w.week, w.expiry]);
+      assert.deepEqual(await panel.locator(psel + " .ar-case-say").allTextContents(), [w.week]);
       assert.equal(await checked(panel, week(psel)), "false");
       assert.equal(await panel.locator(".pq-resets").count(), 3);
       assert.equal(await panel.locator(".pq-resets button").count(), 1, "only Codex's resets are used from the panel");
@@ -272,16 +232,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // the week runs out, not "not auto-used" beside that switch on
       assert.equal((await panel.locator(".pq-resets .resets-kept").textContent()).trim(), w.keptWeek, "the week alone says the reset is used when the week runs out");
       assert.equal(await panel.locator(".pq-resets .resets-kept").evaluate((e) => e.classList.contains("on")), true);
-      await flip(panel, expiry(psel), panelPosts, { user: "Me@example.com", on: true, when: "expiring" }, true, w.both("Me@example.com"));
-      assert.equal((await panel.locator(".pq-resets .resets-kept").textContent()).trim(), w.keptOn);
       // the switches and their words fit the card: none of it cut off or wider
-      for (const sel of [psel, week(psel), expiry(psel), psel + ' .ar-case[data-case="week"] .ar-case-say', psel + ' .ar-case[data-case="expiring"] .ar-case-say']) assert(await fits(panel, sel, ".pq-card"), `${sel} fits the panel's card`);
+      for (const sel of [psel, week(psel), psel + ' .ar-case[data-case="week"] .ar-case-say']) assert(await fits(panel, sel, ".pq-card"), `${sel} fits the panel's card`);
       // the account holding none, shown: its say too
       // its group's Show more, not the tab's Arrange (490d2ea3), which is a .pq-more too
       await panel.locator(".pq-group .pq-more").click();
       const ptwo = '.pq-autoreset[data-user="two@example.com"]';
       await panel.locator(ptwo).waitFor();
-      await flip(panel, expiry(ptwo), panelPosts, { user: "two@example.com", on: true, when: "expiring" }, true, w.expiryOnly("two@example.com"));
+      await flip(panel, week(ptwo), panelPosts, { user: "two@example.com", on: true, when: "week" }, true, w.weekOnly("two@example.com"));
 
       const missing = await page.evaluate((strings) => ["zh", "zh-TW", "ja", "de"].flatMap((l) => strings.filter((k) => !I18N[l][k]).map((k) => l + ": " + k)), strings);
       assert.deepEqual(missing, [], "every string has its translations");

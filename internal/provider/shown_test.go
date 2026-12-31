@@ -266,12 +266,6 @@ func TestNamedCards(t *testing.T) {
 	if m["dee@example.com"].Alias != "work" {
 		t.Fatalf("LoginUsage's card %+v", m["dee@example.com"])
 	}
-	if got := checkinName("codex", "dee@example.com"); got != "work" {
-		t.Fatalf("check-in name %q", got)
-	}
-	if got := checkinName("codex", "other@example.com"); got != "" {
-		t.Fatalf("an unnamed account's check-in name %q", got)
-	}
 	if got := AccountAlias("codex", "other@example.com", "seat"); got != "seat" {
 		t.Fatalf("a seat's alias %q", got)
 	}

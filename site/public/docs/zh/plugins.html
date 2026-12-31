@@ -140,7 +140,6 @@
     <a href="#requests">请求</a>
     <a href="#signin-state">登录状态</a>
     <a href="#usage">用量</a>
-    <a href="#checkin">签到</a>
     <a href="#card-actions">卡片操作</a>
     <a href="#load">模型负载</a>
     <a href="#input">插件能拿到什么</a>
@@ -170,7 +169,6 @@
         <li><code>provider.models</code> 列出某个账号有哪些模型。</li>
         <li><code>auth.usage</code> 说明套餐用了多少。这是 magpie 自己的钩子，OpenCode 会忽略它。</li>
         <li><code>auth.refresh</code> 在账号的 token 过期前续期，同一时间只续一次。它也是 magpie 自己的钩子。</li>
-        <li><code>auth.checkin</code> 替账号按下供应商的每日签到。它也是 magpie 自己的 hook。</li>
         <li><code>auth.action</code> 在用户点击时，运行账号用量卡片上列出的按钮。它也是 magpie 自己的 hook。</li>
       </ul>
       agent 用什么 API 发来都可以。网关把请求转成模型使用的 API（chat completions、Responses、Anthropic Messages 或 Gemini），交给插件的 <code>fetch</code>，再把回答流式传回去。</div>
@@ -368,7 +366,6 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>如果供应商的 <code>api</code> 是 magpie 有预设的厂商 API（<code>https://api.mistral.ai/v1</code>、<code>https://api.deepseek.com/v1</code>、<code>https://openrouter.ai/api/v1</code> 等），magpie 会像对待该厂商一样处理发给你的供应商的请求，再交给你的 <code>fetch</code>：Mistral 的 thinking 片段代替 <code>reasoning_content</code>、DeepSeek 和 xAI 的 schema 规则、OpenRouter 的免费池等。无需额外配置，读的就是你已经给出的 base URL，即使 loader 的 <code>baseURL</code> 指向别处。不在任何预设主机上、在 <code>localhost</code> 或局域网上的地址不会套用任何厂商的处理。</p>
 
         <h3 id="searches">自己能联网搜索的上游</h3>
-    <p>如果插件转发的是 Anthropic 或 OpenAI 官方 API（它们自己执行托管的联网搜索工具），在 <code>config</code> 钩子里给供应商设 <code>searches: true</code>。之后客户端的联网搜索（Claude Code 的 WebSearch、Codex 的 <code>web_search</code>）会原样发到你的 <code>fetch</code>，只作用于该供应商走 Anthropic 或 Responses 的模型，不再经过 magpie 自己的代搜；Chat 模型不受影响。magpie 不会自动用它替其他模型搜索，但可以在设置里手动指定它为搜索模型。</p>
     <p>如果只有部分模型能执行联网搜索工具，就只标这些模型：在模型上设 <code>searchTool: true</code>（写在 <code>config</code> 钩子里或 <code>models</code> 钩子的列表上都行）。发给标记模型的联网搜索会原样发到你的 <code>fetch</code>，走该模型的 Anthropic 或 Responses API（它的 <code>npm</code> 或 <code>also</code>）；其他模型以及 Chat 接口仍由 magpie 代搜。magpie 也可以用标记的模型替其他模型搜索。</p>
 
         <h3 id="passthrough">要求按 agent 原样发送的上游</h3>
@@ -456,7 +453,7 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>如果失败的原因是登录失效，就抛出带 <code>signIn: "expired"</code> 的错误，这个账号会被标记为需要重新登录（见<a href="#signin-state">登录状态</a>）。</p>
 
     <h2 id="signin"><a class="anchor" href="#signin">登录</a></h2>
-    <p><code>auth</code> 钩子的形式是 <code>{ provider, methods, loader, usage?, refresh?, refreshLead?, checkin?, action?, icon?, keysUrl?, maxConcurrency? }</code>。每个 method 是用户可选的一种登录方式。在应用里它们是按钮；在终端里，<code>magpie plugin login &lt;id&gt; [&lt;method&gt;]</code> 会询问选哪个。</p>
+    <p><code>auth</code> 钩子的形式是 <code>{ provider, methods, loader, usage?, refresh?, refreshLead?, action?, icon?, keysUrl?, maxConcurrency? }</code>。每个 method 是用户可选的一种登录方式。在应用里它们是按钮；在终端里，<code>magpie plugin login &lt;id&gt; [&lt;method&gt;]</code> 会询问选哪个。</p>
     <h3>API key</h3>
     <div class="code">
       <span class="lang">api 方式</span>
@@ -676,33 +673,6 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>带 <code>balance</code> 的窗口是预付钱包：magpie 显示「剩余 6,291 积分」，路由按这个数走，剩得多的账号先用，为 0 的算用完。如果窗口名本身已经说明是剩余的（比如「积分」），就同时传 <code>balanceText</code>，写成想显示的样子（「6,291」）；magpie 会显示这句话，代替自己的说法，路由仍按 <code>balance</code> 走。不要为此只把数字放进 <code>display</code>：没有 <code>used</code>、计数或 <code>balance</code> 的窗口只是文字，路由不读。</p>
     <p>窗口可以传 <code>marker</code>，一个 0 到 100 的已用比例，额度条会在那里画一条细线，和表示时间已过的刻度分开：供应商在额度上标出的某个位置，比如套餐超额前给的积分。它只用于显示，路由不读。没有比例的窗口（只有 <code>display</code>）带了它，会显示一条空的额度条，上面画着这条线。</p>
 
-    <h2 id="checkin"><a class="anchor" href="#checkin">签到</a></h2>
-    <p>每日签到送额度的供应商，可以让插件用 <code>auth.checkin</code> 去签，这是 magpie 自己的 hook（OpenCode 会忽略）。用户为这个供应商开着签到时，magpie 每个北京日为每个已登录账号调用一次，结果显示在账号的用量卡片和设置里。</p>
-    <div class="code">
-      <span class="lang">auth hook</span>
-      <pre>auth: {
-  provider: <span class="s">"acme"</span>,
-  <span class="k">async</span> checkin(getAuth, provider) {
-    <span class="k">const</span> auth = <span class="k">await</span> getAuth()
-    <span class="k">const</span> r = <span class="k">await</span> claim(auth.access)
-    <span class="k">if</span> (r.already) <span class="k">return</span> { outcome: <span class="s">"done"</span> }
-    <span class="k">return</span> { outcome: <span class="s">"claimed"</span>, credit: r.points, streak: r.days, message: r.text }
-  },
-}</pre>
-    </div>
-    <p>它返回 <code>{ outcome, credit?, streak?, message? }</code>：</p>
-    <div class="table-wrap"><table>
-      <tr><th><code>outcome</code></th><th>含义</th></tr>
-      <tr><td><code>claimed</code></td><td>刚签到成功。<code>credit</code> 是这次给的额度。</td></tr>
-      <tr><td><code>done</code></td><td>今天已经签过。供应商返回 2xx 但没有可领的，是 <code>done</code>，不是 <code>failed</code>。</td></tr>
-      <tr><td><code>ineligible</code></td><td>这个账号不能参加。</td></tr>
-      <tr><td><code>inactive</code></td><td>当前没有签到活动。</td></tr>
-      <tr><td><code>captcha</code></td><td>供应商要求验证码。不要去解：由用户自己完成。在 <code>message</code> 里写明去哪里完成（哪个应用或网页、截止时间），magpie 会用它代替「请在它自己的 App 里签到」。</td></tr>
-      <tr><td><code>action_required</code></td><td>有可领取的东西，但只能由用户在供应商的网页上完成，比如选择结算账号并同意条款。不要替用户去做。在 <code>message</code> 里写明要做什么、去哪里做；magpie 显示「需用户操作」和这段话，不算已签到也不算失败，用户点<em>立即签到</em>时再问一次。只在 <code>magpie?.checkinActionRequired</code> 为 <code>true</code> 时返回它；更早的 magpie 会把它当成 <code>failed</code>，那时请返回 <code>inactive</code>，附上同样的 <code>message</code>。</td></tr>
-      <tr><td><code>failed</code></td><td>没成功。magpie 当天稍后会再试。</td></tr>
-    </table></div>
-    <p><code>streak</code> 是连续天数，<code>message</code> 以纯文本原样显示，最多 300 个字符。抛出异常，或返回的 outcome 不在上表里，都算 <code>failed</code>。它在账号的作用域里运行，所以用 <code>client.auth.set</code> 续期的 token 会存到这个账号。</p>
-
     <h2 id="card-actions"><a class="anchor" href="#card-actions">卡片操作</a></h2>
     <p>账号的用量卡片可以带上插件自己的按钮：比如用掉供应商的一次储备重置，或者打开供应商的充值页面。<code>auth.usage</code> 在 <code>actions</code> 里列出它们，<code>auth.action</code> 在用户点击时运行其中一个，这是 magpie 自己的 hook（OpenCode 会忽略）。magpie 把它们显示在自己卡片的按钮所在的位置：用量页、菜单栏面板、终端的用量页（<kbd>a</kbd>），以及 <code>magpie quota action &lt;provider&gt;[/&lt;account&gt;] [&lt;id&gt;]</code>。操作只在用户点击时运行，不会因为定时、读取用量或请求而运行。</p>
     <div class="code">
@@ -793,9 +763,8 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
       <tr><td><code>magpie.option</code>、<code>.options</code>、<code>.load</code>、<code>.tag</code></td><td>magpie 自己的：用户设置的插件选项，以及<a href="#load">模型负载和 tag</a>。</td></tr>
       <tr><td><code>magpie.proxy(url)</code></td><td>返回（Promise）此时此处 <code>fetch</code> 这个 <code>url</code> 会走的代理：先是账号自己的，再是 magpie 的，不走代理时为 <code>""</code>。你的 <code>fetch</code>、<code>http2.connect</code> 和启动的程序本来就会走它；WebSocket、<code>node:https</code>、SDK 自带的连接池、CLI 的 <code>--proxy</code> 则要你把它传进去。它因账号而异，所以在每个 hook 里现问，不要跨账号留用同一个客户端。它总是 <code>http://</code> 或 <code>https://</code> 地址（SOCKS 代理会以本机上的一个 HTTP 代理给出），可能带有登录信息：写日志请用 <code>magpie.proxy(url, { redact: true })</code>，它会隐去这部分。</td></tr>
       <tr><td><code>magpie.cardActions</code></td><td>magpie 显示卡片<a href="#card-actions">操作</a>时为 <code>true</code>。</td></tr>
-      <tr><td><code>magpie.checkinActionRequired</code></td><td>magpie 接受 <code>action_required</code> 这个<a href="#checkin">签到</a>结果时为 <code>true</code>。</td></tr>
     </table></div>
-    <p>magpie 调用的钩子是 <code>config</code>、<code>auth</code>（它的 methods、<code>loader</code>、<code>usage</code>、<code>refresh</code>、<code>checkin</code> 和 <code>action</code>）、<code>provider.models</code> 和 <code>chat.headers</code>。插件的其他钩子（<code>tool</code>、<code>event</code>、<code>chat.params</code> 等）不会被调用，工具由 agent 自己运行。</p>
+    <p>magpie 调用的钩子是 <code>config</code>、<code>auth</code>（它的 methods、<code>loader</code>、<code>usage</code>、<code>refresh</code>、和 <code>action</code>）、<code>provider.models</code> 和 <code>chat.headers</code>。插件的其他钩子（<code>tool</code>、<code>event</code>、<code>chat.params</code> 等）不会被调用，工具由 agent 自己运行。</p>
 
     <h2 id="ids"><a class="anchor" href="#ids">供应商 id</a></h2>
     <ul>

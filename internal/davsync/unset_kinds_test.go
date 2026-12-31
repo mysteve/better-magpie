@@ -1,9 +1,7 @@
 package davsync
 
 import (
-	"context"
 	"encoding/json"
-	"net/http/httptest"
 	"reflect"
 	"testing"
 
@@ -50,7 +48,6 @@ func TestLibraryUnsetCountsEveryField(t *testing.T) {
 		"Rules":     func(l *library.Bundle) { l.Rules = &[]*library.Rule{{Name: "go"}} },
 		"Hooks":     func(l *library.Bundle) { l.Hooks = &[]*library.Hook{{Name: "fmt"}} },
 		"Env":       func(l *library.Bundle) { l.Env = &[]*library.EnvVar{{Name: "MY_CUSTOM_TOKEN", Value: "keep-me-123"}} },
-		"Bili":      func(l *library.Bundle) { b := `{"recipes":[]}`; l.Bili = &b },
 		"ClaudePlugins": func(l *library.Bundle) {
 			l.ClaudePlugins = &library.ClaudePlugins{Marketplaces: map[string]json.RawMessage{"m": json.RawMessage(`{}`)}}
 		},
@@ -120,7 +117,6 @@ func TestPartsUnsetCountEveryField(t *testing.T) {
 	counted := map[string]sample{
 		"Providers":     {"providers", func(b *backup.Bundle) { b.Providers = []provider.Provider{{ID: "relay", Name: "Relay"}} }},
 		"Groups":        {"providers", func(b *backup.Bundle) { b.Groups = []provider.Group{{ID: "fast", Name: "Fast"}} }},
-		"Searches":      {"providers", func(b *backup.Bundle) { b.Searches = &[]provider.SearchAPI{{Vendor: "tavily", Key: "tvly-1"}} }},
 		"Plugins":       {"providers", func(b *backup.Bundle) { b.Plugins = &[]plugin.Entry{{Spec: "opencode-x-auth"}} }},
 		"Proxies":       {"providers", func(b *backup.Bundle) { b.Proxies = &[]settings.NamedProxy{{ID: "home", Name: "Home"}} }},
 		"Settings":      {"settings", func(b *backup.Bundle) { b.Settings = &changed }},
@@ -152,7 +148,7 @@ func TestPartsUnsetCountEveryField(t *testing.T) {
 	empty := func() backup.Bundle {
 		d := settings.Defaults()
 		return backup.Bundle{Settings: &d, GatewayKeys: &[]access.Key{}, AccountGroups: &[]access.AccountGroup{},
-			Searches: &[]provider.SearchAPI{}, Plugins: &[]plugin.Entry{}, Library: emptyLibrary(), AgentFiles: &[]library.AgentFile{}}
+			Plugins: &[]plugin.Entry{}, Library: emptyLibrary(), AgentFiles: &[]library.AgentFile{}}
 	}
 	for _, p := range []string{"providers", "settings", "profiles", "library", agentFilesPart} {
 		if !unset(empty(), p) {
@@ -180,53 +176,5 @@ func TestPartsUnsetCountEveryField(t *testing.T) {
 	b.GatewayKeys = &[]access.Key{{ID: "lan", Name: "LAN", Secret: "sk-lan", LAN: true}}
 	if !unset(b, "settings") {
 		t.Error("the LAN key alone made the settings set")
-	}
-}
-
-// A computer with only a web search API's key joining a folder an empty
-// computer wrote first keeps it and sends it up: the providers part
-// brought down mirrors the search APIs, and an empty list took the key
-// away (the class of #8931 in the providers part).
-func TestSyncEmptyFirstKeepsSearchAPIs(t *testing.T) {
-	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
-	srv := httptest.NewServer(fake)
-	defer srv.Close()
-	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
-	searches := func(t *testing.T) []string {
-		t.Helper()
-		var out []string
-		for _, a := range provider.StoredSearchAPIs() {
-			out = append(out, a.Vendor+"="+a.Key)
-		}
-		return out
-	}
-
-	a := newComputer(t)
-	a.use(t)
-	Configure(cfg)
-	if err := Now(ctx); err != nil {
-		t.Fatal(err)
-	}
-
-	b := newComputer(t)
-	b.use(t)
-	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-keep-me"}); err != nil {
-		t.Fatal(err)
-	}
-	Configure(cfg)
-	if err := Now(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := searches(t); len(got) != 1 || got[0] != "tavily=tvly-keep-me" {
-		t.Fatalf("the joining computer's search APIs = %v, want [tavily=tvly-keep-me]", got)
-	}
-
-	a.use(t)
-	if err := Now(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := searches(t); len(got) != 1 || got[0] != "tavily=tvly-keep-me" {
-		t.Fatalf("the first computer's search APIs after syncing = %v, want [tavily=tvly-keep-me]", got)
 	}
 }

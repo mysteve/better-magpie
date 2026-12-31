@@ -28,8 +28,6 @@ func TestFreeNamesAreFoundInOneWalk(t *testing.T) {
 		what, name, sep string
 		of              func([]Tool) Tool
 	}{
-		{"the search tool", "web_search", "_", searchTool},
-		{"the fetch tool", fetchMCPTool, "_", bridgeFetchTool},
 		{"the answer tool", answerToolName, "", func(ts []Tool) Tool { return answerTool(ts, []byte(`{"type":"object"}`)) }},
 	} {
 		t.Run(c.what, func(t *testing.T) {

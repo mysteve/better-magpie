@@ -29,7 +29,7 @@ function serve(lang, store, posts) {
     if (url.pathname === "/api/groups") return json({ groups: [], pools: [], models: [] });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true, calls: [], groups: [] } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
-    if (url.pathname === "/api/sessions/reads") {
+    if (url.pathname === "/api/usage/history") {
       if (req.method() === "POST") {
         const b = req.postDataJSON();
         posts.push(b);
@@ -52,8 +52,8 @@ function serve(lang, store, posts) {
     if (url.pathname === "/api/usage/requests") return json({ ...empty, rows: [], offset: 0, total: 0, by: { provider: [], agent: [], model: [] } });
     if (url.pathname === "/api/usage") return json(empty);
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
-    if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/usage/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname.startsWith("/api/window/")) return route.fulfill({ status: 204 });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);

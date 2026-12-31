@@ -854,14 +854,7 @@ function routingPage(part) {
   const quota = (w, used, left, vars, model = "") => w.balance != null ? t(left, { n: balText(w), ...vars }) + lapses(w)
     : (w.usedWindow ? usedShort(w, model) + " " : "") + (w.limit > 0 ? quotaCount(w) + " · " : "") + t(quotaLeft ? left : used, { n: pct(share(w)), ...vars });
   const fill = (w) => Math.max(0, Math.min(100, share(w))) + "%";
-  const FAIL = { rate: "rate limited", credit: "out of credit", quota: "quota used up", other: "failed", auth: "sign-in required", canceled: "canceled", foreign: "another account's reasoning", floor: "reply too short", verify: "needs verification", refused: "refused (safety filter)", shape: "request not understood", sight: "images not taken", proxy: "proxy not reachable", unreached: "no reply from its host", offline: "network down", overloaded: "servers overloaded", local_capacity: "local plugin capacity", plugin_runtime: "Bun not ready", plugin_unsafe: "plugin update needed", effort: "reasoning effort not in its plan", overflow: "too long for its model", room: "reply limit didn't fit", slow: "slow to start", prompt: "agent's prompt turned away", restricted: "account restricted by the vendor", suspended: "suspended by the vendor" };
-  // a refusal the vendor called a rate limit, resting as out of quota
-  // until the time it named (Rest.Rate), says rate limited: WorkBuddy's
-  // per-model "频率限制" read as the account's quota used up, its credits
-  // left (taoxiaoxin on Discord)
-  // and a rest the vendor's overload set (Rest.By "overloaded") says
-  // servers overloaded, not "529 · failed" (DongMou85990 on X)
-  const failWord = (why, rest) => t(why === "quota" && rest?.rate ? FAIL.rate : why === "other" && rest?.by === "overloaded" ? FAIL.overloaded : FAIL[why] || "failed");
+  const FAIL = ROUTE_FAILURES, failWord = routeFailure;
   // a resting row: a failure that names no kind says the status it
   // answered, and the vendor's own words are over it (restTip), as
   // "failed · back in 16s" alone said nothing of why (GanHei37443 on X)
@@ -1368,7 +1361,6 @@ function routingPage(part) {
     const w = who(f);
     if (r.sealedTask && r.leadAccount === f.id) return t("{who} goes first: it answered the parent agent and may be needed to read this encrypted task.", { who: w });
     if (r.compaction && r.order.length === 1) return t("{who} compacted this conversation natively, and only it can read that compaction, so the conversation stays on it: other accounts aren't asked. Start a new conversation to use them.", { who: w });
-    if (r.skydive && r.order.length > 1) return t("{who} goes first: a Skydive session asks the accounts whose plan has Skydive first, Pro before Business and Enterprise, then by routing.", { who: w });
     if (r.order.length === 1) {
       if (f.rest) return t("{who} is the only one, so it's tried though it is resting.", { who: w });
       return f.kind === "account" ? t("{who} is the only account on for {model} — nothing to choose between.", { who: w, model: wentOn(r) })
@@ -1563,7 +1555,7 @@ function routingPage(part) {
     // the row's own seat: two members on one account (a model each) are
     // two rows of one id
     const f = r.order[0], x = r.order.find((y) => seat(y) === seat(w)) || r.order.find((y) => y.id === w.id);
-    if (!f || !x || x === f || f.rest || f.fallback || x.fallback || r.skydive) return null;
+    if (!f || !x || x === f || f.rest || f.fallback || x.fallback) return null;
     const kept = ["session", "turn", "cache"].includes(r.affinity?.why) ? "kept" : null;
     if (r.group && x.routing && x.routing !== placeRouting(r, x) && oneMember(r, x, f)) return r.sealedTask ? kept : kept || "own";
     if (x.routing || !x.known || group(x) !== "fine") return null;
@@ -6124,26 +6116,6 @@ function routingPage(part) {
     // the searcher asked first failed or found nothing, and this one
     // searched in its place: say which and why, not just who searched
     // (Gearclickist on Discord: Grok picked, Codex's model searched)
-    if (r.kind === "web_search" && r.for?.instead) {
-      const f = r.for;
-      const whom = f.mcp ? t("{agent}'s call to magpie's web_search MCP tool", { agent: agentName(f.agent) })
-        : f.model ? t("{agent}'s {model}", { agent: agentName(f.agent), model: f.model })
-        : t("a model that can't search the web by itself");
-      const why = f.notSearched ? t("it answered without searching the web, so its account or plan may not offer web search") : f.nothingFound ? t("its reply named no page it found") : f.why || t("it failed");
-      return f.picked
-        ? t("{failed}, the searcher picked in Settings › Models › Web search, didn't search for {whom}: {why}. So magpie had {searcher}, the next searcher it can use, search in its place. Not a turn of the conversation.", { failed: f.instead, whom, why, searcher: r.model })
-        : t("{failed}, the searcher magpie picked, didn't search for {whom}: {why}. So magpie had {searcher}, the next searcher it can use, search in its place. Not a turn of the conversation.", { failed: f.instead, whom, why, searcher: r.model });
-    }
-    // the reader picked in Settings read a page for web_fetch or the chat
-    // page's read_url (iwinux on Discord), in magpie's own fetch's place
-    if (r.kind === "web_fetch") return r.for?.mcp
-      ? t("{agent} called magpie's web_fetch MCP tool: {reader}, picked under Read pages with in Settings › Models › Web search, read the page for it. Not a turn of the conversation.", { agent: agentName(r.for.agent), reader: r.model })
-      : t("{reader}, picked under Read pages with in Settings › Models › Web search, read a page for magpie. Not a turn of the conversation.", { reader: r.model });
-    // the agent called magpie's web search MCP server itself, for no model
-    if (r.kind === "web_search" && r.for?.mcp) return t("{agent} called magpie's web_search MCP tool: {searcher} searched for it. Not a turn of the conversation.", { agent: agentName(r.for.agent), searcher: r.model });
-    if (r.kind === "web_search") return r.for
-      ? t("magpie ran this web search for {agent}'s {model}, which can't search the web by itself: {searcher} searched, and {model} goes on answering once it has what was found. Not a turn of the conversation.", { agent: agentName(r.for.agent), model: r.for.model, searcher: r.model })
-      : t("magpie ran this web search for a model that can't search the web by itself: {searcher} searched, and that model goes on answering once it has what was found. Not a turn of the conversation.", { searcher: r.model });
     // why the model was counted as unable to see, and where the user says
     // otherwise or picks the describer (#1287: a DeepSeek model's images
     // went to Codex's GPT, and nothing said why or where to change it)
@@ -9103,9 +9075,9 @@ function routingPage(part) {
   // on Routing then (groupsHome), under its requests, named as before 11-06
   gOff.append(el("div", "row-head", el("span", "label", t("Routing groups"))), gOffBox);
   // the settings that hold for every group, under the list (11-06)
-  const sHead = el("div", "row-head rt-gset-head");
+  const sHead = el("details", "adv-fold prefs-more rt-global-settings");
   sHead.dataset.feature = "groups";
-  sHead.append(el("span", "label", t("Settings")));
+  sHead.append(el("summary", "", t("Settings")));
   const gSet = el("div", "list rt-gset");
   gSet.dataset.feature = "groups";
   gSet.append(gFound, gNames, ...gDefs);
@@ -9116,6 +9088,7 @@ function routingPage(part) {
   const [gMore, gMoreList] = advFold({ cls: "rt-gmore", inner: "list rt-gset" });
   gMore.dataset.feature = "groups";
   gMoreList.append(gOne);
+  sHead.append(gSet, gMore);
   // the page shown is marked for its width at once. The observer's mark
   // (byWidth, below) comes a frame later, and that frame was drawn in the
   // layout the page had when last seen, or the wide one if never seen: a
@@ -9126,7 +9099,7 @@ function routingPage(part) {
   if (gView()) new MutationObserver(() => { if (!gView().hidden && gHome()) markNow(gHome(), gMarks); }).observe(gView(), { attributes: true, attributeFilter: ["hidden"] });
   // what the groups saved, over them in large type (saved.js)
   const savedHero = window.routingSavedHero?.();
-  gsec.append(gHead, ...(savedHero ? [savedHero] : []), gList, gOff, sHead, gSet, gMore, pHead, pList);
+  gsec.append(gHead, ...(savedHero ? [savedHero] : []), gList, gOff, sHead, pHead, pList);
   // on the Routing groups page, a page of their own; Try again on it puts
   // them back in its markup made anew. With the groups off, that page's
   // tab leaves the sidebar (yyddbds on Discord: it stayed), and what is
@@ -10876,7 +10849,7 @@ function routingPage(part) {
     const shown = words.length ? all.filter((g) => gEdit?.id === g.id || gSmart?.of?.id === g.id || groupMatches(g, words)) : all;
     if (gSel) gSel = new Set([...gSel].filter((id) => shown.some((g) => g.id === id)));
     if (gSel && !all.length) gSel = null;
-    const own = all.some((g) => !g.auto), tpls = groups.templates || [];
+    const tpls = groups.templates || [];
     if (!filterOnly) {
       // the page's toolbar (11-06): the filter and how many there are on the
       // left, what makes or picks groups on the right, New group the one
@@ -10903,11 +10876,8 @@ function routingPage(part) {
       // up in the title bar, the filter goes first among them (gQTo)
       if (withQ && gDocked) acts.push(gQ);
       if (!gSel) acts.push(plansButton());
-      // templates: a group for a common need made of the user's own models
-      // in a click (provider.Templates). Cards while the user has no group of
-      // their own, a menu by New group after
       if (!gSel) {
-        if (own && tpls.length) acts.push(templateButton(tpls));
+        if (tpls.length) acts.push(templateButton(tpls));
         // the groups others shared, on their own page (galSec), beside
         // Import (a globe alone where the toolbar is tight: max720)
         const gal = el("button", "text rt-togallery", "");
@@ -10957,7 +10927,6 @@ function routingPage(part) {
       drawDefaults();
     }
     const rows = [];
-    if (!gSel && !own && !words.length && tpls.length) rows.push(templateCards(tpls));
     if (gSel) rows.push(selectBar(shown));
     if (gImport && !gSel) { groupImportRow ||= importBox(); rows.push(groupImportRow); }
     if (gSmart && !gSmart.of && !gSel) rows.push(smartBox());
@@ -13848,11 +13817,6 @@ function routingPage(part) {
     : tp.need === "plan" ? t("Needs a subscription or token plan")
     : tp.need ? t("Add a provider first") : "";
   const tplMembers = (tp) => tp.group.members.map((id) => memberName(id)).join(" → ");
-  async function addTemplate(tp) {
-    if (groupDirty() && !(await confirmDiscard())) return;
-    const name = tplName(tp);
-    groupAction("template", { kind: tp.kind, name }, t("Added {name}", { name }));
-  }
   // editTemplate: the template in the editor, filled in, to change before
   // it is saved, brought into view: the groups can sit well below the
   // click that asked for it. Its top, name first: the editor is taller
@@ -13867,40 +13831,7 @@ function routingPage(part) {
     if (ed && window.scrollOnPurpose?.(ev)) ed.scrollIntoView({ block: "start", behavior: "smooth" });
     ed?.querySelector("input")?.focus({ preventScroll: true });
   }
-  function templateCards(tpls) {
-    const box = el("div", "rt-gtpl");
-    box.append(el("div", "rt-gtpl-head", t("Start from a template: made of your own models, added in a click")));
-    const cards = el("div", "rt-gtpl-cards");
-    for (const tp of tpls) {
-      const c = el("div", "rt-gtpl-card" + (tp.need ? " off" : ""));
-      c.dataset.kind = tp.kind;
-      const hd = el("div", "hd");
-      hd.append(el("b", "", tplName(tp)));
-      if (!tp.need) hd.append(stackIcon([...new Set(tp.group.members.map((id) => modelOf(id)?.icon).filter(Boolean))]));
-      c.append(hd, el("div", "desc", t(TPL[tp.kind]?.[1] || "")));
-      if (tp.need) c.append(el("div", "mem why", tplNeed(tp)));
-      else {
-        const mem = el("div", "mem", tplMembers(tp));
-        mem.title = tp.group.members.map((id) => memberLabel(tp.group, id)).join("\n");
-        const acts = el("div", "acts");
-        const add = el("button", "text primary rt-gtpl-add", t("Add"));
-        add.type = "button";
-        add.onclick = () => addTemplate(tp);
-        const edit = el("button", "text rt-gtpl-edit", t("Edit first"));
-        edit.type = "button";
-        edit.onclick = (e) => editTemplate(tp, e);
-        acts.append(add, edit);
-        c.append(mem, acts);
-      }
-      cards.append(c);
-    }
-    box.append(cards);
-    return box;
-  }
-  // templateButton: the templates as a menu by New group, once the user
-  // has groups of their own. A pick opens the template filled in, in the
-  // editor and in view, rather than adding a group out of sight (owner,
-  // 10-14: a group added somewhere below left the user lost)
+  // Always preview a template in the editor before saving a group.
   function templateButton(tpls) {
     const b = el("button", "text rt-gtplbtn");
     b.type = "button";
@@ -15660,7 +15591,7 @@ function routingPage(part) {
     // owner: the form was too much at once). Open when one of them is set,
     // or as it was left while this group is being edited
     const advOf = gEdit;
-    const [adv, advIn] = advFold({ cls: "advanced rt-gadv", editor: true, keep: (open) => { advOf.adv = open; }, open: gEdit.adv ?? !!(listedOf() || d.match.length || d.unlists || d.routing || d.sink === "sink" || d.sink === "" || d.waitFull || d.firstToken || d.patience || Object.keys(d.caps).length || d.context || d.compact || d.output || d.affinity || d.review || d.effort || d.speed || d.classifyPrompt || d.classifyImage || d.intentSure != null || d.levels?.length || d.keys.length || (g ? d.redact : gEdit.masked)) });
+    const [adv, advIn] = advFold({ cls: "advanced rt-gadv", editor: true, keep: (open) => { advOf.adv = open; }, open: gEdit.adv ?? !!(listedOf() || d.match.length || d.unlists || (d.routing && d.routing !== "order") || d.sink === "sink" || d.sink === "" || d.waitFull || d.firstToken || d.patience || Object.keys(d.caps).length || d.context || d.compact || d.output || d.affinity || d.review || d.effort || d.speed || d.classifyPrompt || d.classifyImage || d.intentSure != null || d.levels?.length || d.keys.length || (g ? d.redact : gEdit.masked)) });
     // the id agents are given for it in a case of the user's own
     // (煮酒 on Discord: GLM-5.3-Flash for glm-5.3-flash), as a model's
     // Listed as is in its settings; a group magpie found is listed by
@@ -17015,7 +16946,11 @@ function routingPage(part) {
     rbox.append(rlist, rAdds);
     const rw2 = el("div");
     rw2.append(rHint2, rbox);
-    ed.append(el("label", "", t("Rules")), rw2);
+    // Existing rules stay visible. A new fallback chain only needs its
+    // name and the order of the models. Rules are optional.
+    const ruleFields = [el("label", "", t("Rules")), rw2];
+    if (d.rules.length) ed.append(...ruleFields);
+    else advIn.prepend(...ruleFields);
     // the effort: the agent's, or the classifier's pick for each turn
     const eHint = infoTip("");
     const ew = el("div", "rt-pickrow");
@@ -17344,7 +17279,7 @@ function routingPage(part) {
     if (groupDirty() && !(await confirmDiscard())) return;
     gSel = null;
     if (gSmart) { gSmartAbort?.abort(); gSmartAbort = null; gSmart = null; gSmartFlow = null; gMorph = [SMART_SLOT, ""]; }
-    gEdit = { id: "", draft: { name: "", members: [], match: [], matched: [], fast: [], ultra: [], off: [], routing: "", affinity: "", rules: [] } };
+    gEdit = { id: "", adv: false, draft: { name: "", members: [], match: [], matched: [], fast: [], ultra: [], off: [], routing: "order", affinity: "", rules: [] } };
     renderGroups();
     if (!ev) return;
     const ed = gList.querySelector(".rt-gedit");

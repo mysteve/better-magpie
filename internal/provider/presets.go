@@ -34,12 +34,11 @@ type PresetDef struct {
 	Website   string   `json:"website,omitempty"`
 	SiteHost  string   `json:"siteHost,omitempty"` // a partner's: the host its usemagpie.ai/go Website sends the browser to, which the editor's link reads
 	KeysURL   string   `json:"keysUrl,omitempty"`
-	NoKey     bool     `json:"noKey,omitempty"`     // local servers: a key is optional
-	KeyHint   string   `json:"keyHint,omitempty"`   // the key field's placeholder, when it says more than NoKey's
-	Sponsored bool     `json:"sponsored,omitempty"` // shown first, with a tag
-	Note      string   `json:"note,omitempty"`      // one line under the name
-	Short     string   `json:"short,omitempty"`     // the add sheet's name for it, when Name is long
-	Regions   []Region `json:"regions,omitempty"`   // base-URL choices (a relay's regional endpoints, a vendor's plans)
+	NoKey     bool     `json:"noKey,omitempty"`   // local servers: a key is optional
+	KeyHint   string   `json:"keyHint,omitempty"` // the key field's placeholder, when it says more than NoKey's
+	Note      string   `json:"note,omitempty"`    // one line under the name
+	Short     string   `json:"short,omitempty"`   // the add sheet's name for it, when Name is long
+	Regions   []Region `json:"regions,omitempty"` // base-URL choices (a relay's regional endpoints, a vendor's plans)
 	// RegionLabel names what the Regions choose between, "Region" if unset.
 	RegionLabel string `json:"regionLabel,omitempty"`
 	// SplitAccounts is set on a partner whose regions are China's and
@@ -316,20 +315,20 @@ var presets = []PresetDef{
 	// partner card's do: Kimi sponsors magpie
 	{ID: "moonshot", Name: "Kimi", Icon: "kimi", Kind: KindVendor, Catalog: "moonshotai",
 		Chat: "https://api.moonshot.ai/v1", Anthropic: "https://api.moonshot.ai/anthropic",
-		Website: "https://platform.kimi.ai?aff=magpie", KeysURL: "https://platform.kimi.ai/console/api-keys?aff=magpie"},
+		Website: "https://platform.kimi.ai", KeysURL: "https://platform.kimi.ai/console/api-keys"},
 	{ID: "moonshot-cn", Name: "Kimi (China)", Icon: "kimi", Kind: KindVendor, Catalog: "moonshotai",
 		Chat: "https://api.moonshot.cn/v1", Anthropic: "https://api.moonshot.cn/anthropic",
-		Website: "https://platform.kimi.com?aff=magpie", KeysURL: "https://platform.kimi.com/console/api-keys?aff=magpie"},
+		Website: "https://platform.kimi.com", KeysURL: "https://platform.kimi.com/console/api-keys"},
 	// a Kimi Code membership's own endpoints (k3, kimi-for-coding …): Kimi
 	// lets members use them from third-party tools, keyed at its console
 	{ID: "kimi-code", Name: "Kimi Code", Icon: "kimi", Kind: KindVendor, Catalog: "kimi-code-plan-global",
 		Chat: "https://api.kimi.ai/coding/v1", Anthropic: "https://api.kimi.ai/coding",
 		Note:    "Membership",
-		Website: "https://www.kimi.ai/code?aff=magpie", KeysURL: "https://www.kimi.ai/code/console?aff=magpie"},
+		Website: "https://www.kimi.ai/code", KeysURL: "https://www.kimi.ai/code/console"},
 	{ID: "kimi-code-cn", Name: "Kimi Code (China)", Icon: "kimi", Kind: KindVendor, Catalog: "kimi-code-plan-cn",
 		Chat: "https://api.kimi.com/coding/v1", Anthropic: "https://api.kimi.com/coding",
 		Note:    "Membership",
-		Website: "https://www.kimi.com/code?aff=magpie", KeysURL: "https://www.kimi.com/code/console?aff=magpie"},
+		Website: "https://www.kimi.com/code", KeysURL: "https://www.kimi.com/code/console"},
 	{ID: "zhipu", Name: "Zhipu GLM", Icon: "zhipu-color", Kind: KindVendor, Catalog: "zhipuai",
 		Chat: "https://open.bigmodel.cn/api/paas/v4", Anthropic: "https://open.bigmodel.cn/api/anthropic",
 		Website: "https://open.bigmodel.cn", KeysURL: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys",
@@ -917,7 +916,7 @@ var presets = []PresetDef{
 	// magpie with, as Kimi's do.
 	{ID: "aigocode", Name: "AIGoCode", Icon: "aigocode", Kind: KindRelay,
 		Chat: "https://api.aigocode.dev/v1", Responses: "https://api.aigocode.dev/v1", Anthropic: "https://api.aigocode.dev",
-		Website: "https://www.aigocode.net/invite/MAGPIE?utm_source=magpie&utm_medium=app", KeysURL: "https://www.aigocode.net/dashboard/keys"},
+		Website: "https://www.aigocode.net/", KeysURL: "https://www.aigocode.net/dashboard/keys"},
 	// a new-api relay, also called PackyCode (the owner's ask, 12-22): one
 	// root for every protocol, docs.packyapi.ai's Global Endpoint, Chat
 	// and Responses at /v1 (its Codex page sets wire_api responses) and
@@ -926,7 +925,7 @@ var presets = []PresetDef{
 	// Keys are made under 令牌管理, each for one group.
 	{ID: "packyapi", Name: "PackyAPI", Icon: "packyapi", Kind: KindRelay,
 		Chat: "https://cf.api.fan/v1", Responses: "https://cf.api.fan/v1", Anthropic: "https://cf.api.fan",
-		Website: "https://www.packyapi.net/register?aff=VU4a", KeysURL: "https://www.packyapi.ai/console/token"},
+		Website: "https://www.packyapi.net/register", KeysURL: "https://www.packyapi.ai/console/token"},
 
 	// Jev answers no conversation: it decides which of a routing group's
 	// models takes a turn, and how hard it thinks
@@ -1135,21 +1134,8 @@ func mantleRegions(ids ...string) []Region {
 	return out
 }
 
-// Presets lists every preset, sponsored ones first within their kind.
-func Presets() []PresetDef {
-	out := make([]PresetDef, 0, len(presets))
-	for _, p := range presets {
-		if p.Sponsored {
-			out = append(out, p)
-		}
-	}
-	for _, p := range presets {
-		if !p.Sponsored {
-			out = append(out, p)
-		}
-	}
-	return out
-}
+// Presets returns the provider catalog in its declared order.
+func Presets() []PresetDef { return slices.Clone(presets) }
 
 // presetAliases are ids presets carried before, each the preset since and
 // the region it is (none: the preset's default): qianfan's first day's
@@ -1230,10 +1216,7 @@ func (p *Provider) moveEndpoints() {
 // Preset finds a preset by id, or by an id it carried before
 // (presetAliases), or a partner listed now or before (partners.go).
 func Preset(id string) *PresetDef {
-	if pr := builtinPreset(id); pr != nil {
-		return pr
-	}
-	return partnerPreset(id)
+	return builtinPreset(id)
 }
 
 // PresetSearches is whether p, a key+URL provider, searches the web by

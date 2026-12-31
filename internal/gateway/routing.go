@@ -1030,7 +1030,7 @@ func failureWords(status int, raw, body []byte) string {
 	if why := pluginHostFail(status, raw); why != "" {
 		return why
 	}
-	if status == http.StatusBadGateway && (proxyDown.Match(raw) || recordWords.Match(raw) || bodyHas(raw, closedUnsentWords) || bodyHas(raw, stalledWords) || bodyHas(raw, egress.HeldWords) || bodyHas(raw, visitorHeldWords)) {
+	if status == http.StatusBadGateway && (proxyDown.Match(raw) || recordWords.Match(raw) || bodyHas(raw, closedUnsentWords) || bodyHas(raw, stalledWords) || bodyHas(raw, egress.HeldWords)) {
 		// the proxy didn't take the connection, the network closed each new
 		// one before the request was sent (errClosedUnsent), or a box
 		// between mangled the TLS stream under it (recordWords): nothing
@@ -4410,12 +4410,7 @@ type left struct {
 	lapse     time.Time // when the soonest of what is left is lost (Allowance.Lapse)
 	pace      float64   // weekly pace: share of its week left per hour until it renews
 	due       time.Time // when the window that pace went by renews; zero when not known
-	// restarts: when an auto-used reset starts its windows again
-	// (Allowance.Restarts), zero when none will; dueRestart: due is that,
-	// sooner than the window renews by itself; dueExpiry: due is when
-	// credits in it expire, sooner than it renews (Allowance.Pace)
-	restarts              time.Time
-	dueRestart, dueExpiry bool
+	dueExpiry bool
 	// dueShort: pace went by a short window beside the week, due is when
 	// it renews and dueLeft its own share left then (Allowance.PaceShort)
 	dueShort bool
@@ -4559,10 +4554,9 @@ func weighRouted(p *provider.Provider, cs []candidate, model string, from provid
 			u, r := a.For(m, now)
 			pc, due := a.Pace(m, now)
 			amt, of, unit := a.Count(m, now)
-			rs := a.Restarts(now)
 			l := left{used: u, renews: r, fullest: a.Fullest(m, now), fullestName: a.FullestName(m, now), soon: a.Renewal(m, now), lost: a.LostAt(m, now), unreached: a.Unreached(m, now), lapse: a.Lapse(m, now), lapsing: a.Lapsing(m, now), pace: pc, due: due, amount: amt, of: of, unit: unit,
-				restarts: rs, dueRestart: !rs.IsZero() && due.Equal(rs), credits: spendsCredits(&c.p, a)} // one not known counts as unused
-			l.dueExpiry = !l.dueRestart && !l.lapse.IsZero() && due.Equal(l.lapse)
+				credits: spendsCredits(&c.p, a)} // one not known counts as unused
+			l.dueExpiry = !l.lapse.IsZero() && due.Equal(l.lapse)
 			l.dueLeft, l.dueShort = a.PaceShort(m, now)
 			l.weekLow = u >= lowShare && u < usedShare && a.CapUsed(m, now) < lowShare
 			l.first = l.credits && c.p.Account.UsageAgent() == "codex" && provider.CodexCreditsFirst(c.p.Account.User)

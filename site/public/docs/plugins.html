@@ -140,7 +140,6 @@
     <a href="#requests">Requests</a>
     <a href="#signin-state">Sign-in state</a>
     <a href="#usage">Usage</a>
-    <a href="#checkin">Check-in</a>
     <a href="#card-actions">Card actions</a>
     <a href="#load">Model load</a>
     <a href="#input">What a plugin is given</a>
@@ -170,7 +169,6 @@
         <li><code>provider.models</code> lists the models one account has.</li>
         <li><code>auth.usage</code> says how much of the plan is used. It is magpie’s own hook, and OpenCode ignores it.</li>
         <li><code>auth.refresh</code> renews an account’s token before it runs out, once at a time. It is magpie’s own hook too.</li>
-        <li><code>auth.checkin</code> presses the vendor’s daily check-in for an account. It is magpie’s own hook too.</li>
         <li><code>auth.action</code> runs a button the account’s usage card names, when the user clicks it. It is magpie’s own hook too.</li>
       </ul>
       An agent can send in any API. The gateway translates the request into the API the model speaks (chat completions, Responses, Anthropic Messages or Gemini), hands it to the plugin’s <code>fetch</code>, and streams the answer back.</div>
@@ -368,7 +366,6 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>When the provider’s <code>api</code> is the API of a vendor magpie has a preset for (<code>https://api.mistral.ai/v1</code>, <code>https://api.deepseek.com/v1</code>, <code>https://openrouter.ai/api/v1</code>, …), magpie shapes requests to your provider as it does for that vendor before they reach your <code>fetch</code>: Mistral’s thinking parts in place of <code>reasoning_content</code>, DeepSeek’s and xAI’s schema rules, OpenRouter’s free pool, and the rest. There is nothing to add; the base URL you already give is what it reads, even when your loader’s <code>baseURL</code> sends elsewhere. A base on no preset’s host, on <code>localhost</code> or on your network gets no vendor’s handling.</p>
 
         <h3 id="searches">An upstream that searches the web</h3>
-    <p>When your plugin sits in front of Anthropic’s or OpenAI’s own API, which runs the hosted web search tool itself, set <code>searches: true</code> on the provider in the <code>config</code> hook. A client’s web search (Claude Code’s WebSearch, Codex’s <code>web_search</code>) then reaches your <code>fetch</code> as it was sent, on the provider’s Anthropic or Responses models, rather than going through magpie’s own search. Its Chat models are unaffected. magpie doesn’t search with it for other models by itself, but it can be named as the searcher in Settings.</p>
     <p>When only some of your provider’s models run the web search tool, mark those models instead: <code>searchTool: true</code> on the model, in the <code>config</code> hook or on the <code>models</code> hook’s list. A client’s web search to a marked model reaches your <code>fetch</code> as it was sent on the model’s Anthropic or Responses API (its <code>npm</code> or <code>also</code>); the other models, and chat completions, keep magpie’s search. magpie can also search with a marked model for other models.</p>
 
         <h3 id="passthrough">An upstream that wants the agent’s request as sent</h3>
@@ -456,7 +453,7 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>If what failed was the sign-in, throw an error with <code>signIn: "expired"</code> on it. The account is then marked as needing a new sign-in (see <a href="#signin-state">Sign-in state</a>).</p>
 
     <h2 id="signin"><a class="anchor" href="#signin">Signing in</a></h2>
-    <p>The <code>auth</code> hook is <code>{ provider, methods, loader, usage?, refresh?, refreshLead?, checkin?, action?, icon?, keysUrl?, maxConcurrency? }</code>. Each method is a way to sign in that the user can pick. In the app the methods are buttons; in a terminal, <code>magpie plugin login &lt;id&gt; [&lt;method&gt;]</code> asks which one.</p>
+    <p>The <code>auth</code> hook is <code>{ provider, methods, loader, usage?, refresh?, refreshLead?, action?, icon?, keysUrl?, maxConcurrency? }</code>. Each method is a way to sign in that the user can pick. In the app the methods are buttons; in a terminal, <code>magpie plugin login &lt;id&gt; [&lt;method&gt;]</code> asks which one.</p>
     <h3>An API key</h3>
     <div class="code">
       <span class="lang">api method</span>
@@ -676,33 +673,6 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
     <p>A window with <code>balance</code> is a prepaid wallet: magpie shows “6,291 points left” and routing goes by the figure, the account with more left first, and one at 0 used up. When the window’s name already says it is what is left, send <code>balanceText</code> with the figure as it should read (“6,291”); magpie shows those words in place of its own and still routes by <code>balance</code>. Don’t put a figure only in <code>display</code> for this: a window with no <code>used</code>, count or <code>balance</code> is text that routing doesn’t read.</p>
     <p>A window may send <code>marker</code>, a share used from 0 to 100, and its meter draws a thin line there, apart from the tick for the time gone by: a point the vendor names on the allowance, such as the credits a plan grants before overage. It is drawn only: routing doesn’t read it. A window with no share that sends one (its <code>display</code> alone) gets an empty meter with the line on it.</p>
 
-    <h2 id="checkin"><a class="anchor" href="#checkin">Check-in</a></h2>
-    <p>A vendor that gives credits for a daily check-in can have the plugin press it with <code>auth.checkin</code>, magpie’s own hook (OpenCode ignores it). magpie runs it for each signed-in account once a Beijing day while the user has check-in on for the provider, and shows what came of it on the account’s Usage card and in Settings.</p>
-    <div class="code">
-      <span class="lang">auth hook</span>
-      <pre>auth: {
-  provider: <span class="s">"acme"</span>,
-  <span class="k">async</span> checkin(getAuth, provider) {
-    <span class="k">const</span> auth = <span class="k">await</span> getAuth()
-    <span class="k">const</span> r = <span class="k">await</span> claim(auth.access)
-    <span class="k">if</span> (r.already) <span class="k">return</span> { outcome: <span class="s">"done"</span> }
-    <span class="k">return</span> { outcome: <span class="s">"claimed"</span>, credit: r.points, streak: r.days, message: r.text }
-  },
-}</pre>
-    </div>
-    <p>It answers <code>{ outcome, credit?, streak?, message? }</code>:</p>
-    <div class="table-wrap"><table>
-      <tr><th><code>outcome</code></th><th>Meaning</th></tr>
-      <tr><td><code>claimed</code></td><td>Checked in now. <code>credit</code> is what it gave.</td></tr>
-      <tr><td><code>done</code></td><td>Checked in already today. A vendor that answers 2xx with nothing left to claim is <code>done</code>, not <code>failed</code>.</td></tr>
-      <tr><td><code>ineligible</code></td><td>The account can’t take part.</td></tr>
-      <tr><td><code>inactive</code></td><td>No check-in is running.</td></tr>
-      <tr><td><code>captcha</code></td><td>The vendor asks for a captcha. Never solve it: the user answers it. Say where in <code>message</code> (the app or page, and by when); magpie shows it in place of “check in in its own app”.</td></tr>
-      <tr><td><code>action_required</code></td><td>There is something to claim that only the user can finish on the vendor’s page, such as picking a billing account and accepting its terms. Never do it for them. Say what and where in <code>message</code>; magpie shows “Needs your action” with it, doesn’t count it as checked in or failed, and asks again when the user presses <em>Check in now</em>. Answer it only where <code>magpie?.checkinActionRequired</code> is <code>true</code>; an older magpie reads it as <code>failed</code>, so answer <code>inactive</code> with the same <code>message</code> there.</td></tr>
-      <tr><td><code>failed</code></td><td>It didn’t work. magpie asks again later that day.</td></tr>
-    </table></div>
-    <p><code>streak</code> is the days in a row, and <code>message</code> is shown as it is, as plain text, up to 300 characters. A hook that throws, or answers no outcome above, is <code>failed</code>. It runs in the account’s scope, so a token it renews with <code>client.auth.set</code> is saved to that account.</p>
-
     <h2 id="card-actions"><a class="anchor" href="#card-actions">Card actions</a></h2>
     <p>An account’s usage card can carry buttons of the plugin’s own: use one of the vendor’s banked resets, say, or open the vendor’s top-up page. <code>auth.usage</code> names them in <code>actions</code>, and <code>auth.action</code>, magpie’s own hook (OpenCode ignores it), runs one when the user clicks it. magpie shows them where its own cards’ buttons are: on the Usage page, in the menu bar panel, on the terminal’s Usage page (<kbd>a</kbd>) and in <code>magpie quota action &lt;provider&gt;[/&lt;account&gt;] [&lt;id&gt;]</code>. An action runs only on the user’s click, never on a timer, a reading or a request.</p>
     <div class="code">
@@ -793,9 +763,8 @@ magpie quota                             <span class="c"># acme · Pro · 5h 37%
       <tr><td><code>magpie.option</code>, <code>.options</code>, <code>.load</code>, <code>.tag</code></td><td>magpie’s own: the plugin’s options as the user set them, and <a href="#load">its models’ load and tags</a>.</td></tr>
       <tr><td><code>magpie.proxy(url)</code></td><td>Resolves to the proxy a <code>fetch</code> of <code>url</code> would take here and now: the account’s own, else magpie’s, or <code>""</code> for none. Your fetches, <code>http2.connect</code> and the programs you start take it already; hand it to a WebSocket, <code>node:https</code>, an SDK’s connection pool or a CLI’s <code>--proxy</code>. Ask in each hook, as it differs by account, and don’t keep a client across accounts. It is always an <code>http://</code> or <code>https://</code> address, a SOCKS proxy being given as an HTTP one on this computer, and may hold a login: <code>magpie.proxy(url, { redact: true })</code> hides that, for a log.</td></tr>
       <tr><td><code>magpie.cardActions</code></td><td><code>true</code> where magpie shows a card’s <a href="#card-actions">actions</a>.</td></tr>
-      <tr><td><code>magpie.checkinActionRequired</code></td><td><code>true</code> where magpie takes the <code>action_required</code> <a href="#checkin">check-in</a> outcome.</td></tr>
     </table></div>
-    <p>The hooks magpie calls are <code>config</code>, <code>auth</code> (its methods, <code>loader</code>, <code>usage</code>, <code>refresh</code>, <code>checkin</code> and <code>action</code>), <code>provider.models</code> and <code>chat.headers</code>. A plugin’s other hooks (<code>tool</code>, <code>event</code>, <code>chat.params</code>, …) are not called. The agent runs its own tools.</p>
+    <p>The hooks magpie calls are <code>config</code>, <code>auth</code> (its methods, <code>loader</code>, <code>usage</code>, <code>refresh</code>, and <code>action</code>), <code>provider.models</code> and <code>chat.headers</code>. A plugin’s other hooks (<code>tool</code>, <code>event</code>, <code>chat.params</code>, …) are not called. The agent runs its own tools.</p>
 
     <h2 id="ids"><a class="anchor" href="#ids">Provider ids</a></h2>
     <ul>

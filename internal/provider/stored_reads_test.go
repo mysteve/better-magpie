@@ -20,8 +20,6 @@ func TestPollReadsParseProvidersOncePerFile(t *testing.T) {
 	reads := map[string]func(){
 		"kiroKey":        func() { kiroKey() },
 		"MoveCandidates": func() { MoveCandidates() },
-		"SearchAPIs":     func() { SearchAPIs() },
-		"SearchKeyOf":    func() { _, _ = SearchKeyOf("tavily", "x") },
 		"visibleQuotas":  func() { visibleQuotas(nil) },
 		"missingIn":      func() { missingIn("auto-x") },
 	}

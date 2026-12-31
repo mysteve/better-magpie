@@ -22,6 +22,12 @@ func fake(t *testing.T) (*fakeSystem, string) {
 	os.MkdirAll(filepath.Dir(f.lnk), 0o755)
 	oldMenu, oldWrite, oldReg, oldRegd := startMenu, writeLink, register, registered
 	t.Cleanup(func() { startMenu, writeLink, register, registered = oldMenu, oldWrite, oldReg, oldRegd })
+	oldOwns := ownsLink
+	t.Cleanup(func() { ownsLink = oldOwns })
+	ownsLink = func(lnk, name, exe string) bool {
+		data, err := os.ReadFile(lnk)
+		return err == nil && string(data) == exe
+	}
 	startMenu = func() (string, error) { return f.lnk, nil }
 	writeLink = func(lnk, exe string) (bool, error) {
 		f.writes++
@@ -46,12 +52,16 @@ func TestEnsureOnce(t *testing.T) {
 	if f.writes != 1 || !exists(f.lnk) || !exists(state) {
 		t.Fatalf("first start: %d writes, shortcut %v, state %v", f.writes, exists(f.lnk), exists(state))
 	}
-	// still there: kept pointed at this magpie (write leaves a good one be)
+	// still there: an unchanged link needs no second write
 	if err := ensure(exe, "", state); err != nil {
 		t.Fatal(err)
 	}
-	if f.writes != 2 {
-		t.Fatalf("second start with the shortcut there: %d writes, want 2", f.writes)
+	if f.writes != 1 {
+		t.Fatalf("second start with the shortcut there: %d writes, want 1", f.writes)
+	}
+	exe = `C:\Moved\magpie.exe`
+	if err := ensure(exe, "", state); err != nil || f.writes != 2 || !ownsLink(f.lnk, Name, exe) {
+		t.Fatalf("moved exe: %d writes, want 2, err %v", f.writes, err)
 	}
 	// the user deletes it
 	os.Remove(f.lnk)
@@ -63,8 +73,8 @@ func TestEnsureOnce(t *testing.T) {
 	if exists(f.lnk) || f.writes != 2 {
 		t.Fatalf("deleted shortcut came back: shortcut %v, %d writes", exists(f.lnk), f.writes)
 	}
-	if len(f.paths) != 5 {
-		t.Errorf("App Paths written %d times, want at each installed start (5)", len(f.paths))
+	if len(f.paths) != 6 {
+		t.Errorf("App Paths written %d times, want at each installed start (6)", len(f.paths))
 	}
 }
 
@@ -83,11 +93,12 @@ func TestEnsureAfterOlderMagpie(t *testing.T) {
 
 	f, state = fake(t)
 	f.before = true
-	os.WriteFile(f.lnk, []byte("old"), 0o644)
+	old := filepath.Join(filepath.Dir(f.lnk), legacyName+".lnk")
+	os.WriteFile(old, []byte(`C:\Tools\magpie.exe`), 0o644)
 	if err := ensure(`C:\Tools\magpie.exe`, "", state); err != nil {
 		t.Fatal(err)
 	}
-	if f.writes != 1 || !exists(state) {
+	if f.writes != 1 || exists(old) || !exists(state) {
 		t.Fatalf("kept before the update: %d writes, state %v", f.writes, exists(state))
 	}
 }
@@ -109,14 +120,13 @@ func TestEnsurePortable(t *testing.T) {
 // magpie uninstall takes the Start menu shortcut and the App Paths entry
 // out, for the exe in place of one an update moved aside.
 func TestRemove(t *testing.T) {
-	dir := t.TempDir()
-	lnk := filepath.Join(dir, "Magpie.lnk")
-	if err := os.WriteFile(lnk, []byte("x"), 0o644); err != nil {
+	f, _ := fake(t)
+	lnk := f.lnk
+	if err := os.WriteFile(lnk, []byte(`C:\Tools\magpie.exe`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	oldMenu, oldUn := startMenu, unregister
-	t.Cleanup(func() { startMenu, unregister = oldMenu, oldUn })
-	startMenu = func() (string, error) { return lnk, nil }
+	oldUn := unregister
+	t.Cleanup(func() { unregister = oldUn })
 	var asked string
 	unregister = func(exe string) error { asked = exe; return nil }
 	if err := Remove(`C:\Tools\magpie.exe.old`); err != nil {

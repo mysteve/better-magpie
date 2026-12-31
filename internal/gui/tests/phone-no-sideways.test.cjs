@@ -91,7 +91,7 @@ function serve(lang) {
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json(USAGE);
     if (url.pathname === "/api/providers") return json({ providers: [PROVIDER()], presets: [], excluded: [], models: [], gateway: { running: true, window: true, url: "http://127.0.0.1:3999" } });
-    if (url.pathname === "/api/sessions") return json({ sessions: SESSIONS, dirs: [] });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: SESSIONS, dirs: [] });
     if (url.pathname === "/api/groups") return json({ groups: [GROUP], models: [], pools: [] });
     if (url.pathname === "/api/gateway/trace") {
       if (url.searchParams.get("wait")) return new Promise(() => {});

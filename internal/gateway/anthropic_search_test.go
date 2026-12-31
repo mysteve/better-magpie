@@ -1,12 +1,7 @@
 package gateway
 
 import (
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
@@ -108,96 +103,6 @@ func TestAnthropicSearchNotInvented(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-			}
-		})
-	}
-}
-
-func TestAnthropicSearchReachesResponses(t *testing.T) {
-	for _, stream := range []bool{false, true} {
-		t.Run(map[bool]string{false: "JSON", true: "SSE"}[stream], func(t *testing.T) {
-			fresh(t)
-			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if strings.HasSuffix(r.URL.Path, "/models") {
-					w.Header().Set("Content-Type", "application/json")
-					io.WriteString(w, `{"data":[{"id":"m1"}]}`)
-					return
-				}
-				io.Copy(io.Discard, r.Body)
-				if r.URL.Path != "/v1/messages" {
-					t.Errorf("upstream request: %s", r.URL.Path)
-				}
-				w.Header().Set("Content-Type", "text/event-stream")
-				for _, chunk := range anthropicSearchChunks {
-					io.WriteString(w, "data: "+chunk+"\n\n")
-				}
-			}))
-			t.Cleanup(up.Close)
-			searchesOn(t, provider.Anthropic, up.URL)
-			save(t, provider.Provider{ID: "fixture", Name: "Fixture", Key: "local-fixture", Anthropic: up.URL, Models: []string{"m1"}})
-			body, err := json.Marshal(map[string]any{
-				"model": "fixture/m1", "input": "Search Go releases", "stream": stream,
-				"tools":   []any{map[string]any{"type": "web_search"}, map[string]any{"type": "function", "name": "read_file", "parameters": map[string]any{"type": "object"}}},
-				"include": []string{"web_search_call.action.sources"},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(string(body)))
-			req.Header.Set("Content-Type", "application/json")
-			New().Handler().ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("Responses reply: %d %s", rec.Code, rec.Body.String())
-			}
-			var response struct {
-				Output []map[string]any `json:"output"`
-			}
-			if stream {
-				for _, line := range strings.Split(rec.Body.String(), "\n") {
-					data, ok := strings.CutPrefix(line, "data: ")
-					if !ok {
-						continue
-					}
-					var event struct {
-						Type     string          `json:"type"`
-						Response json.RawMessage `json:"response"`
-					}
-					if err := json.Unmarshal([]byte(data), &event); err != nil {
-						t.Fatal(err)
-					}
-					if event.Type == "response.completed" {
-						if err := json.Unmarshal(event.Response, &response); err != nil {
-							t.Fatal(err)
-						}
-					}
-				}
-			} else if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
-				t.Fatal(err)
-			}
-			var kinds []string
-			for _, item := range response.Output {
-				kinds = append(kinds, item["type"].(string))
-			}
-			if !reflect.DeepEqual(kinds, []string{"message", "web_search_call", "web_search_call", "message", "function_call"}) {
-				t.Fatalf("Anthropic search missing or reordered in Responses: %v\n%s", kinds, rec.Body.String())
-			}
-			for i, query := range []string{"Go releases", "Go security"} {
-				action := response.Output[i+1]["action"].(map[string]any)
-				want := []any{}
-				if i == 0 {
-					want = []any{map[string]any{"type": "url", "url": "https://go.dev/dl/"}}
-				}
-				if action["query"] != query || !reflect.DeepEqual(action["sources"], want) {
-					t.Errorf("search %d: %v", i, action)
-				}
-			}
-			call := response.Output[4]
-			if call["name"] != "read_file" || call["call_id"] != "call_read" || call["arguments"] != `{"path":"README.md"}` {
-				t.Errorf("server search changed the client's tool call: %v", call)
-			}
-			if strings.Contains(rec.Body.String(), "UPSTREAM-SEALED") {
-				t.Error("the upstream's sealed search content reached another protocol")
 			}
 		})
 	}

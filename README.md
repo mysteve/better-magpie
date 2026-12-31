@@ -1,37 +1,19 @@
 <div align="center">
 
-<a href="https://usemagpie.ai"><img src="site/public/img/icon-256.png" width="112" alt="magpie"></a>
+<img src="build/icon/workspace.svg" width="96" alt="better-workspace">
 
-# magpie
+# better-workspace
 
-### Your plans. Your data. Any agent.
+A personal development workspace for tracking tasks, verification and delivery across coding assistants.
 
-**Claude Code on your ChatGPT Pro. Codex on your Claude Max. Claude Desktop on your GLM Coding Plan.**<br>
-Add every plan you pay for once, and every agent can use all of them. When one runs out, the next takes over.<br>
-Memory, skills and MCP servers aren't tied to one agent either: switch agents and carry on.
-
-[![Release](https://img.shields.io/github/v/release/yetone/magpie-releases?label=release&color=111111)](https://github.com/yetone/magpie-releases/releases/latest) [![Stars](https://img.shields.io/github/stars/yetone/magpie?style=flat&color=111111)](https://github.com/yetone/magpie/stargazers) [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/vGSnD3ZKQF) [![License](https://img.shields.io/badge/license-MIT-111111)](LICENSE)<br>
-![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Termux](https://img.shields.io/badge/Termux-000000?logo=android&logoColor=white)
-
-Thanks to [Kimi](https://usemagpie.ai/go/kimi/readme) for supporting magpie and the open source community.
-
-<sub>Sponsors</sub>
-
-<a href="https://usemagpie.ai/go/aigocode/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/sponsor-aigocode-readme-dark.png"><img src="site/public/img/sponsor-aigocode-readme.png" width="200" height="50" alt="AIGoCode"></picture></a>&emsp;&emsp;<a href="https://usemagpie.ai/go/modelgo/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/sponsor-modelgo-dark.svg"><img src="site/public/img/sponsor-modelgo.svg" width="200" height="50" alt="ModelGo"></picture></a><br>
-<a href="https://usemagpie.ai/go/packyapi/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/sponsor-packyapi-dark.svg"><img src="site/public/img/sponsor-packyapi.svg" width="200" height="50" alt="PackyCode"></picture></a>
-
-**[Website](https://usemagpie.ai)** &nbsp;·&nbsp; **[Download](https://usemagpie.ai/#get)** &nbsp;·&nbsp; **[Docs](https://usemagpie.ai/docs/start)** &nbsp;·&nbsp; **[Reference](docs/reference.md)** &nbsp;·&nbsp; **[Plugins](https://github.com/magpie-community/plugins)** &nbsp;·&nbsp; **[Discord](https://discord.gg/vGSnD3ZKQF)** &nbsp;·&nbsp; **English** · [简体中文](README.zh-CN.md)
-
-<br>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/public/img/agents-dark.png">
-  <img src="site/public/img/agents-light.png" width="900" alt="magpie's Agents page: Claude Code on Kimi K3, Codex on DeepSeek V4 Pro, Gemini CLI on GLM-5.3, each picked from one list">
-</picture>
+[Product plan](docs/personal-work-manager.md) · [Design](docs/workspace-visual-design.md) · [简体中文](README.zh-CN.md) · [MIT](LICENSE)
 
 </div>
 
-<br>
+Based on [magpie](https://github.com/yetone/magpie). The existing `magpie` command, configuration directory and gateway protocol remain compatible. The reference below describes upstream magpie. Its downloads and installation scripts install the upstream application.
+
+<details>
+<summary>Original magpie reference and installation instructions</summary>
 
 ## Is magpie for you?
 
@@ -171,8 +153,6 @@ An agent you're signed in to is a subscription with models behind it, so magpie 
 - **GitHub Copilot**, **Gemini (Code Assist)**, **Antigravity** (through your own agy CLI), **Grok (SuperGrok)** and more
 - **Any OpenCode auth plugin or pi package** from npm
 
-**Daily warm-up** starts each Claude and ChatGPT account's 5-hour window at the times you choose, or the moment the last one resets.
-
 ### Routing groups
 
 A **routing group** is several models an agent picks as one, such as `group/daily-coding`. The gateway spreads requests over every member's keys and accounts:
@@ -262,9 +242,8 @@ Find them under Plugins › Discover › Gateway middleware. See [Gateway middle
 | :-- | :-- |
 | **Tokens and cost** | Tokens, cache reads and writes, reasoning and calls, with cost at list price in dollars or yuan; set your own price for any model |
 | **Quota** | Balances and quota windows for every key, plan and account (`magpie quota`), and a reminder before a window renews with much of it unused |
-| **Sessions** | Every agent conversation with its cost and title, reopened in your terminal with one click |
 | **Context** | How full each request's context window is, how much came from the cache, and what fills it |
-| **Bills** | By account and by upstream key, and OTLP export to your own observability stack |
+| **Bills** | Costs by account and upstream key |
 
 ### Sharing
 
@@ -278,7 +257,6 @@ Find them under Plugins › Discover › Gateway middleware. See [Gateway middle
 ### Also
 
 - **Library**: write instructions, MCP servers, skills and subagents once; magpie writes them into each agent's files in its format, and removes only what it wrote.
-- **Web search for any model**: a model that can't search gets magpie's search: a provider that can, or search APIs (Tavily, Brave, Exa, Firecrawl, You.com, DeepSeek, Ollama, Doubao Search on Volcengine, Yuanbao Search on Tencent Cloud, TinyFish, Jina, Context.dev, Keenable, SearXNG), asked in the order you drag them into, each one able to be switched off without losing its key. An API can hold several keys: searches take turns over them (or use them in order with `pick=order`), a key refused lately is asked last, and Tavily keys show what each has used of its limit, in Settings and in `magpie search`. Any agent can mount the same search as an MCP server, with a `web_search` tool and a `web_fetch` tool that reads a page by its URL.
 - **Images and video**: an image tool for any agent over MCP, with the model you choose, and videos with a Grok subscription or a MiniMax API key (MiniMax H3).
 - **Agents kept current**: the Agents page shows each CLI's version, updates it the way it was installed, and gives the commands for the ones you don't have.
 - **WSL**: on Windows, agents inside WSL distros are wired too, and their sessions counted.
@@ -298,7 +276,7 @@ Find them under Plugins › Discover › Gateway middleware. See [Gateway middle
 
 ## Privacy
 
-Your prompts, replies, keys and accounts go only to the providers you use, and with [privacy masking](#privacy-masking) on, the secrets in them don't go even there. If you say yes when magpie asks, the descriptions in the markets, and those of your installed skills (asked about apart, and again before they would go to another provider), are translated by a model of yours: only the descriptions go to its provider, and Off in **Settings → Models → Advanced → Translation** stops both. A page `web_fetch` reads is read by magpie itself, unless you pick a plugin's search API under **Settings → Models → Web search → Read pages with**: then the page's URL goes to that API's vendor (only a URL at a public address; one on this computer or your network never does). Once a day a released magpie tells us it is in use: a random id, its version and system, and which agents, providers and models it is used with, by magpie's own ids (a provider you added yourself is only `custom`), which of the plugins Discover lists are installed and which of the Library market’s MCP servers you use, by their market ids, and which routing groups, rules and instructions shared on usemagpie.ai you imported, by their share ids, so they can show how many use each one, and for each partner listed first in the add sheet (the end of the Providers page has it too) or the Plugins page, how many times a day it was shown, opened and added, and how many times the Plugins page was opened (counts only). No names, URLs, accounts, keys, prompts or usage. Turn part or all of it off in **Settings → Privacy & Security**, or with `DO_NOT_TRACK=1`. The MCP servers magpie starts, or writes into an agent's config, are asked not to send telemetry of their own: `DO_NOT_TRACK=1`, and the variable a known server reads (chrome-devtools-mcp, codegraph and others); a value you set on a server is kept, and **Library → MCP → Advanced** turns this off. A partner's website and key links go through `usemagpie.ai/go/…`, which counts the click, and usemagpie.ai counts fetches of the partner list; the server sees these whatever the settings, and keeps no id or address. Icons named by a plugin, an import link or the library are fetched through `usemagpie.ai/api/icon`, so their hosts see Cloudflare's address, not yours; the server only passes the picture on, and counts and keeps nothing. An artifact, routing group, rule or set of instructions you share goes to usemagpie.ai, with each version after, until you stop sharing it (an artifact shared on the local network goes to no site); a shared group names a provider you added yourself only `custom`, and carries no key. A visitor who signs in on a shared page by email gets a code through Cloudflare Email Service; the site keeps a hash of the address, never the address. The [Privacy page](https://usemagpie.ai/docs/privacy) lists everything magpie sends by itself, with an example and every switch; the [reference](docs/reference.md#counting-users) has the rules.
+Model requests go to the selected provider. Usage and cost calculations stay local. If you enable market translation, your chosen model receives the descriptions. Sharing a routing group, rule or instruction sends its contents to usemagpie.ai. Market lookups and icon downloads also contact external services.
 
 ## Community
 
@@ -320,3 +298,5 @@ If magpie saved you from editing one more config file, **a ⭐ helps others find
 [MIT](LICENSE)
 
 magpie is not affiliated with [Apache Magpie](https://magpie.apache.org) or the [Apache Software Foundation](https://apache.org).
+
+</details>

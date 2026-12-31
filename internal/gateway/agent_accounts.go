@@ -231,7 +231,7 @@ func ownBarred(ctx context.Context) []string {
 // serves an agent's request, which reach serve past the Handler's chain.
 func ownAsked(r *http.Request) bool {
 	switch r.UserAgent() {
-	case RouterAgent, SearchAgent, VisionAgent:
+	case RouterAgent, VisionAgent:
 		return true
 	}
 	return false

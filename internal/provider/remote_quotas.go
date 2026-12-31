@@ -404,7 +404,6 @@ func namedRemoteCardsIn(p Provider, scope cardScope, cards []SubscriptionQuota) 
 		if q.Provider != p.ID+"/codex" || q.Resets != nil && q.Resets.ByWindow {
 			q.Resets = nil
 		}
-		q.Checkins, q.CheckinBy, q.Checkin, q.CheckinOff = false, "", nil, false
 		// a plugin's card actions run on the other magpie's plugin
 		q.Actions = nil
 		if q.Windows == nil {

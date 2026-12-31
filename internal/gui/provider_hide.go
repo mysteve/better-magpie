@@ -19,7 +19,6 @@ import (
 // sign-in's name, and a preset's own addresses (api.deepseek.com).
 
 type vendorTables struct {
-	gen   uint64
 	hosts map[string]bool
 	words map[string]bool
 }
@@ -68,19 +67,15 @@ func addPresetVendor(pr provider.PresetDef, hosts, words map[string]bool) {
 // sponsored partners such as WandAPI were masked because sync.OnceValue
 // read only static built-in presets).
 func vendors() *vendorTables {
-	gen := provider.PartnerGen()
 	vendorMu.RLock()
-	if c := vendorCache; c != nil && c.gen == gen {
+	if c := vendorCache; c != nil {
 		vendorMu.RUnlock()
 		return c
 	}
 	vendorMu.RUnlock()
 	vendorMu.Lock()
 	defer vendorMu.Unlock()
-	// PartnerPresets may trigger initial loadPartners() and bump PartnerGen.
-	partners := provider.PartnerPresets()
-	gen = provider.PartnerGen()
-	if c := vendorCache; c != nil && c.gen == gen {
+	if c := vendorCache; c != nil {
 		return c
 	}
 	hosts := map[string]bool{}
@@ -88,10 +83,7 @@ func vendors() *vendorTables {
 	for _, pr := range provider.Presets() {
 		addPresetVendor(pr, hosts, words)
 	}
-	for _, pr := range partners {
-		addPresetVendor(pr, hosts, words)
-	}
-	c := &vendorTables{gen: gen, hosts: hosts, words: words}
+	c := &vendorTables{hosts: hosts, words: words}
 	vendorCache = c
 	return c
 }

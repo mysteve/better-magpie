@@ -257,9 +257,6 @@ func itemsOf(b backup.Bundle, p string) map[string]item {
 	case "providers":
 		flatten(out, "provider", syncedProviders(b.Providers))
 		flatten(out, "group", syncedGroups(b.Groups))
-		if b.Searches != nil {
-			flatten(out, "search", *b.Searches)
-		}
 		if b.Plugins != nil {
 			flatten(out, "plugin", *b.Plugins)
 		}
@@ -316,11 +313,6 @@ func itemsOf(b backup.Bundle, p string) map[string]item {
 			json.Unmarshal(v, &x)
 			if k == "instructions" {
 				out["instructions\x00"] = item{Kind: "instructions", Raw: string(v)}
-				continue
-			}
-			// billion-context's own config is one file, shown by its name
-			if k == "bili" {
-				out["bili\x00"] = item{Kind: "file", Name: "billion-context.json", Raw: string(v)}
 				continue
 			}
 			// Claude Code's own plugins: each marketplace by its name, each

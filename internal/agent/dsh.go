@@ -173,9 +173,6 @@ func dshAt(at place) *Agent {
 			// dsh-desktop-next and dsh-desktop the community shells'
 			notes = append(notes, noticeDsh2.String())
 		}
-		if dshSearchesHere(dir) && !gateway.CanSearch() {
-			notes = append(notes, noticeDsh3.String())
-		}
 		// only before 0.1.5 does magpie go through llm-deepseek
 		if !dshModern(dir, fresh) && dshSettingsEndpoint(filepath.Join(dir, "settings.yaml")) {
 			notes = append(notes, noticeDsh4.String())
@@ -1721,7 +1718,7 @@ func dshUnstart(at place, dir, gw string) error {
 			}
 			// its web search asked the start's model, as with dsh's own
 			// model picked here (dshPutModel)
-			return dshPutSearch(at, items, f, "", gw), true, nil
+			return items, true, nil
 		}); err != nil {
 			return err
 		}
@@ -2201,9 +2198,6 @@ func dshPutModel(at place, path string, items []dshItem, v string, modern bool, 
 		if items, err = dshPutRoute(items, false, nil, gw, names); err != nil {
 			return nil, err
 		}
-		if modern {
-			items = dshPutSearch(at, items, path, "", gw)
-		}
 	case modern && viaGateway:
 		drop("llm-deepseek") // magpie's before it was a provider of its own
 		if items, err = dshPutRoute(items, true, models, gw, names); err != nil {
@@ -2220,13 +2214,11 @@ func dshPutModel(at place, path string, items []dshItem, v string, modern bool, 
 		}
 		put("agent-default-model", dshDefaultLines(route, ref, effort))
 		dshEffortWrote(at, path, effort)
-		items = dshPutSearch(at, items, path, dshSearchModel(ref), gw)
 	case modern:
 		drop("llm-deepseek")
 		if items, err = dshPutRoute(items, false, nil, gw, names); err != nil {
 			return nil, err
 		}
-		items = dshPutSearch(at, items, path, "", gw)
 		if !contains(dshEfforts, effort) {
 			effort = ""
 		}
@@ -3870,12 +3862,6 @@ func dshRouteAgainSaid(at place, f string, models []catalog.Model, gw string) (w
 		if items = dshStartYields(at, f, items); what == "" && dshJoin(items) != moved {
 			what = "level"
 		}
-		if dshProfileList(f) {
-			moved = dshJoin(items)
-			if items = dshSearchAgain(at, items, f, gw); what == "" && dshJoin(items) != moved {
-				what = "search"
-			}
-		}
 		return items, what != "", nil
 	})
 	return what, err
@@ -4827,7 +4813,6 @@ func dshSettingsEndpoint(path string) bool {
 var (
 	noticeDsh1 = newNotice("New dsh sessions start on this. A session made before keeps its model, open now or reopened later, until you pick another in it with /model or the model button by its message box. A dsh started with -p or in a terminal reads it at start-up.")
 	noticeDsh2 = newNotice("dsh reads its config at start-up — restart open dsh sessions to use this.")
-	noticeDsh3 = newNotice("dsh's web search goes through magpie, which has nothing to search with yet: set up a provider that searches by itself (DeepSeek, Claude, Codex, …) or a search API under Settings › Models › Web search.")
 	noticeDsh4 = newNotice("~/.dsh/settings.yaml sets its own DeepSeek endpoint or key, which dsh puts over magpie's; clear it in dsh's Models page to go through magpie.")
 	noticeDsh5 = newNotice("DeepSeek Harness Desktop hasn't been opened yet: it starts on this the first time it opens.")
 )

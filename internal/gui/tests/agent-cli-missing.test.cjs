@@ -226,7 +226,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.deepEqual(posts, [], "the menu disconnected without asking");
             await ask.getByRole("button", { name: await said(page, lang, "Disconnect and restore"), exact: true }).click();
             await ask.waitFor({ state: "detached" });
-            await page.locator(`.agent-fold ${row(id)}`).waitFor();
+            // With no configured assistants left the sole row stays visible.
+            await page.locator(`#agents > ${row(id)} .ag-missing`).waitFor();
             assert.deepEqual(posts, [{ path: "/api/agents/disconnect/" + id, body: {} }]);
             assert.equal(await sw.count(), 0, "a disconnected missing CLI offers a connect switch");
             assert.equal(await page.locator(`${row(id)} .field`).count(), 0);

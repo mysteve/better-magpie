@@ -16,7 +16,6 @@ import (
 
 	"github.com/tidwall/gjson"
 
-	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -162,54 +161,6 @@ func TestSearchFindingsStayMasked(t *testing.T) {
 	}
 }
 
-// So is a page read for the model that searched (DeepSeek's own reader is
-// the one that is asked here, search_deepseek.go).
-func TestFetchedPageStaysMasked(t *testing.T) {
-	var mu sync.Mutex
-	var asked []string
-	turn := func(block, stop string) string {
-		return sse(
-			"event: message_start\n"+`data: {"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"deepseek-flash","content":[],"usage":{"input_tokens":1,"output_tokens":1}}}`,
-			"event: content_block_start\n"+`data: {"type":"content_block_start","index":0,"content_block":`+block+`}`,
-			"event: content_block_stop\n"+`data: {"type":"content_block_stop","index":0}`,
-			"event: message_delta\n"+`data: {"type":"message_delta","delta":{"stop_reason":"`+stop+`"},"usage":{"output_tokens":5}}`,
-			"event: message_stop\n"+`data: {"type":"message_stop"}`,
-		)
-	}
-	s := newDeepSeekFetchServer(t, func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		if r.URL.Path == "/v1/tools/fetch" {
-			w.Header().Set("Content-Type", "application/json")
-			io.WriteString(w, `{"title":"People","content":"Write to `+lateMail+` about it."}`)
-			return
-		}
-		mu.Lock()
-		asked = append(asked, string(b))
-		n := len(asked)
-		mu.Unlock()
-		w.Header().Set("Content-Type", "text/event-stream")
-		if n == 1 {
-			io.WriteString(w, turn(`{"type":"tool_use","id":"toolu_wf1","name":"web_fetch","input":{"url":"http://docs.example/people"}}`, "tool_use"))
-			return
-		}
-		io.WriteString(w, turn(`{"type":"text","text":"Found: `+latePlaceholder.FindString(string(b))+`"}`, "end_turn"))
-	}, dsPresetProvider(true))
-	publicNames(t)
-	lateMasking(t, settings.Settings{})
-	code, reply := postTo(t, s, "/v1/messages", `{"model":"ds/deepseek-flash","max_tokens":4096,"stream":false,"thinking":{"type":"enabled","budget_tokens":4096},"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":5},{"name":"get_time","description":"Get time","input_schema":{"type":"object","properties":{}}}],"messages":[{"role":"user","content":"who do I write to?"}]}`)
-	mu.Lock()
-	defer mu.Unlock()
-	if code != 200 || len(asked) != 2 {
-		t.Fatalf("%d %s (asked %d times)", code, reply, len(asked))
-	}
-	if strings.Contains(asked[1], lateMail) || !latePlaceholder.MatchString(asked[1]) {
-		t.Errorf("the model was sent the address on the page: %s", asked[1])
-	}
-	if !strings.Contains(reply, "Found: "+lateMail) || latePlaceholder.MatchString(reply) {
-		t.Errorf("the client doesn't read the address on the page: %s", reply)
-	}
-}
-
 // A request another magpie masked goes on as it came, but what this one
 // adds to it is masked here, and put back here: that magpie knows nothing
 // of it.
@@ -327,7 +278,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 		text, _ := out.Content[0]["text"].(string)
 		return text
 	}
-	lateMasking(t, settings.Settings{SearchFetch: true})
+	lateMasking(t, settings.Settings{})
 	if got := ask(); strings.Contains(got, lateMail) || !latePlaceholder.MatchString(got) || !strings.Contains(got, "Write to") {
 		t.Errorf("the run was given the address on the page: %q", got)
 	}
@@ -341,60 +292,6 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 	}
 	if got := ask(); !strings.Contains(got, lateMail) {
 		t.Errorf("a run that goes unmasked was given %q", got)
-	}
-}
-
-// Each answer a run gets of magpie's own tools (a search's, an advisor's)
-// is masked as the request it answers was: by the settings, by its key's
-// own say, whichever of the two masks, and as it is where neither does.
-func TestClaudeRunSearchAndAdviceStayMasked(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		on    settings.Settings
-		adds  *lateMask
-		wants string // what the run reads for the address
-	}{
-		{"by the settings", settings.Settings{Redact: true}, &lateMask{}, "masked"},
-		{"with nothing known of its request", settings.Settings{Redact: true}, nil, "masked"},
-		{"by its key", settings.Settings{}, &lateMask{caller: access.Identity{Redact: access.RedactOn}}, "masked"},
-		{"a key that isn't masked", settings.Settings{Redact: true}, &lateMask{caller: access.Identity{Redact: access.RedactOff}}, "whole"},
-		{"a provider that isn't", settings.Settings{Redact: true}, &lateMask{whole: true}, "whole"},
-		{"held back", settings.Settings{Redact: true, RedactActions: map[string]string{"EMAIL": "block"}}, &lateMask{}, "held"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			fresh(t)
-			c.on.RedactPersonal, c.on.RedactModelOff = true, true
-			if err := settings.Save(c.on); err != nil {
-				t.Fatal(err)
-			}
-			for name, said := range map[string]error{"found": nil, "failed": errTest(lateMail + " is not a query")} {
-				run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search", adds: c.adds}
-				run.search = func(context.Context, string) (string, []Hit, error) { return "Write to " + lateMail, nil, said }
-				run.advice = func(_ context.Context, _ *Request, _ []Part, c Part, _ int) (Part, Event) {
-					return Part{Kind: ToolResult, CallID: c.ID, Text: "Ask " + lateMail}, Event{Kind: KAdvice, Text: "Ask " + lateMail}
-				}
-				b := &subscriptionBridge{runs: map[string]*subscriptionRun{"run": run}, calls: map[string]*subscriptionRun{}}
-				for _, tool := range []string{"web_search", advisorTool} {
-					r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"toolu_s","name":"`+tool+`","arguments":{"query":"who"}}`))
-					r.SetPathValue("token", "run")
-					rec := httptest.NewRecorder()
-					b.mcpCall(rec, r)
-					got := rec.Body.String()
-					is := "neither"
-					switch whole, masked := strings.Contains(got, lateMail), latePlaceholder.MatchString(got); {
-					case whole && !masked:
-						is = "whole"
-					case masked && !whole:
-						is = "masked"
-					case strings.Contains(got, lateHeldBack[:20]) && !strings.Contains(got, "li."):
-						is = "held"
-					}
-					if rec.Code != 200 || is != c.wants {
-						t.Errorf("%s, %s: the run was given %d %s, want it %s", tool, name, rec.Code, got, c.wants)
-					}
-				}
-			}
-		})
 	}
 }
 

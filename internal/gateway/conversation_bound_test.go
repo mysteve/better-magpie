@@ -334,26 +334,6 @@ func TestTrimGoesByLastUse(t *testing.T) {
 	}
 }
 
-// The account's turn at Skydive isn't a conversation, and is one an
-// account: no number of conversations after it takes it out of the round.
-func TestTrimLeavesSkydiveTurns(t *testing.T) {
-	boundFresh(t)
-	a := candidate{p: provider.Provider{ID: "a", Key: "k1"}, model: "m", rest: "a"}
-	sticks.Lock()
-	skydiveTook(a)
-	sticks.Unlock()
-	m := boundMaps()[0]
-	for i := range sticksMost + 1 {
-		m.add(i)
-	}
-	sticks.Lock()
-	_, ok := sticks.m[skydiveTurnKey(&a)]
-	sticks.Unlock()
-	if !ok || m.has(0) {
-		t.Fatalf("Skydive's turn kept %v, the oldest conversation %v", ok, m.has(0))
-	}
-}
-
 // A file another magpie wrote is read into a full map without going past
 // its bound, and what the request asked for is given though it is the
 // oldest of them all.

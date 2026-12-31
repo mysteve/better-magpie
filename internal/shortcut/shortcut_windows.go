@@ -13,11 +13,12 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/brand"
 )
 
-// appPath is where Win+R and `start magpie` look magpie.exe up: the user's
-// own, no administrator needed. A var so the test writes a key of its own.
-var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\magpie.exe`
+// appPath is where Win+R and `start better-workspace` look better-workspace.exe up,
+// isolated from magpie.exe. A var so the test writes a key of its own.
+var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\` + brand.ExeName
 
 func registerAppPath(exe string) {
 	if k, _, err := registry.CreateKey(registry.CURRENT_USER, appPath, registry.SET_VALUE); err == nil {
@@ -67,13 +68,7 @@ func registerUninstall(exe string) {
 	// Uninstall is the one button: there is nothing to modify or repair
 	_ = k.SetDWordValue("NoModify", 1)
 	_ = k.SetDWordValue("NoRepair", 1)
-	// The entry under the old name goes while it is magpie's. A
-	// newdee.Magpie installed by winget writes over that key, and magpie
-	// wrote over it again at its next start, so its version stayed beside
-	// magpie's uninstall: it goes too, since its uninstall is magpie's.
-	if own(legacyUninstallKey) {
-		_ = registry.DeleteKey(registry.CURRENT_USER, legacyUninstallKey)
-	}
+	// Never touch magpie's legacy uninstall key so an installed magpie stays intact.
 }
 
 // own reports whether the entry at key is magpie's (OwnUninstall).
@@ -91,14 +86,7 @@ func own(key string) bool {
 // is gone; another magpie's stays. One under the old name goes the same
 // way while it is magpie's, and another app's under it stays.
 func unregisterUninstall(exe string) error {
-	var errs []error
-	for _, key := range []string{uninstallKey, legacyUninstallKey} {
-		if key == legacyUninstallKey && !own(key) {
-			continue
-		}
-		errs = append(errs, unregisterEntry(key, exe))
-	}
-	return errors.Join(errs...)
+	return unregisterEntry(uninstallKey, exe)
 }
 
 // unregisterEntry deletes the entry at key unless it names another exe
@@ -151,10 +139,9 @@ func programs() (string, error) {
 	return p, os.MkdirAll(p, 0o755)
 }
 
-// write has the shortcut at lnk open exe, in exe's folder, with its icon,
-// and reports whether it had to: one already opening exe is left as it is.
-// It is Windows' own shell link, made by the shell's WScript.Shell.
-func write(lnk, exe string) (bool, error) {
+// withShortcut opens a shell link for inspection or writing. WScript.Shell
+// only writes to disk on Save.
+func withShortcut(lnk string, visit func(*ole.IDispatch) (bool, error)) (bool, error) {
 	// COM is set up per thread; this one keeps the goroutine
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -188,31 +175,69 @@ func write(lnk, exe string) (bool, error) {
 	}
 	sc := v.ToIDispatch()
 	defer sc.Release()
-	prop := func(name string) string {
-		p, err := oleutil.GetProperty(sc, name)
-		if err != nil {
-			return ""
-		}
-		defer p.Clear()
-		return p.ToString()
+	return visit(sc)
+}
+
+func linkProperty(sc *ole.IDispatch, name string) (string, error) {
+	p, err := oleutil.GetProperty(sc, name)
+	if err != nil {
+		return "", err
 	}
-	if !Stale(long(prop("TargetPath")), long(prop("WorkingDirectory")), long(exe)) {
-		return false, nil
+	defer p.Clear()
+	return p.ToString(), nil
+}
+
+// Other applications also use Magpie.lnk. Leave ambiguous links, including
+// ones the user added arguments to, alone even during uninstall.
+func ownsShortcut(lnk, name, exe string) bool {
+	info, err := os.Lstat(lnk)
+	if err != nil || !info.Mode().IsRegular() || !filepath.IsAbs(exe) {
+		return false
 	}
-	for name, val := range map[string]any{
-		"TargetPath":       exe,
-		"WorkingDirectory": filepath.Dir(exe),
-		"IconLocation":     exe + ",0",
-		"Description":      Name,
-	} {
-		if _, err := oleutil.PutProperty(sc, name, val); err != nil {
+	ok, err := withShortcut(lnk, func(sc *ole.IDispatch) (bool, error) {
+		desc, err := linkProperty(sc, "Description")
+		if err != nil || desc != name {
 			return false, err
 		}
-	}
-	if _, err := oleutil.CallMethod(sc, "Save"); err != nil {
-		return false, err
-	}
-	return true, nil
+		args, err := linkProperty(sc, "Arguments")
+		if err != nil || args != "" {
+			return false, err
+		}
+		target, err := linkProperty(sc, "TargetPath")
+		if err != nil {
+			return false, err
+		}
+		dir, err := linkProperty(sc, "WorkingDirectory")
+		return !Stale(long(target), long(dir), long(exe)), err
+	})
+	return err == nil && ok
+}
+
+// write has the shortcut at lnk open exe, in exe's folder, with its icon,
+// and reports whether it had to: one already opening exe is left as it is.
+func write(lnk, exe string) (bool, error) {
+	return withShortcut(lnk, func(sc *ole.IDispatch) (bool, error) {
+		target, err := linkProperty(sc, "TargetPath")
+		if err != nil {
+			return false, err
+		}
+		dir, err := linkProperty(sc, "WorkingDirectory")
+		if err != nil || !Stale(long(target), long(dir), long(exe)) {
+			return false, err
+		}
+		for name, val := range map[string]any{
+			"TargetPath":       exe,
+			"WorkingDirectory": filepath.Dir(exe),
+			"IconLocation":     exe + ",0",
+			"Description":      Name,
+		} {
+			if _, err := oleutil.PutProperty(sc, name, val); err != nil {
+				return false, err
+			}
+		}
+		_, err = oleutil.CallMethod(sc, "Save")
+		return err == nil, err
+	})
 }
 
 // unregisterAppPath takes magpie's App Paths entry out while it opens exe,

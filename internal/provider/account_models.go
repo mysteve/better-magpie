@@ -213,7 +213,7 @@ func (p *Provider) decisionUnlisted(model string) bool {
 // unlistedInLive): the provider's own list leaves it out, never the
 // vendor's serving.
 func (p *Provider) servesUnlisted(model string) bool {
-	return codexOwnHidden(*p, model) || p.decisionUnlisted(model) || p.TranscribesCodex() && p.OwnModelID(model) == CodexTranscriber || p.skydives(model)
+	return codexOwnHidden(*p, model) || p.decisionUnlisted(model) || p.TranscribesCodex() && p.OwnModelID(model) == CodexTranscriber
 }
 
 // codexOwnHidden says model is one a Codex account serves that its list

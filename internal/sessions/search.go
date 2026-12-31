@@ -22,8 +22,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // Hit is where a session said what was searched for: a few words either
@@ -483,7 +481,7 @@ func SearchGateway(ctx context.Context, agent, id, needle string) (Hit, bool, er
 }
 
 func gatewaySessionPaths(agent, id string) ([]string, error) {
-	cutoff := gatewayCutoff(settings.Shared(), time.Now())
+	cutoff := gatewayCutoff(time.Now())
 	root := gatewayDir()
 	gatewayMu.Lock()
 	defer gatewayMu.Unlock()
@@ -542,7 +540,7 @@ func GatewayTitler() func(agent, id string) string {
 	// which days each session was recorded on, read once a listing, when
 	// its first title is asked: kept for ever (wangdepan on X), there may be
 	// years of day folders, more than each session can look in
-	cutoff := gatewayCutoff(settings.Shared(), time.Now())
+	cutoff := gatewayCutoff(time.Now())
 	var once sync.Once
 	var where map[string][]string
 	return func(agent, id string) string {

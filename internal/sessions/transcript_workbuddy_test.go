@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // listedAgents are the agent ids a Session's Agent names, from its doc
@@ -155,38 +154,5 @@ func TestWorkBuddyOneBlockTurnsAreSaid(t *testing.T) {
 	}
 	if got := wbPrompt(l.Content); got != "你好" {
 		t.Fatalf("first prompt %q", got)
-	}
-}
-
-// A turn the gateway recorded from WorkBuddy holds the same block: its
-// words are what was said, and the session's title.
-func TestGatewayOneBlockTurnSaid(t *testing.T) {
-	setup(t)
-	if err := SetGatewayRecording(true, false); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { SetGatewayRecording(false, true) })
-	block := "<system-reminder data-role=\"user-context\">\n<user_info>\nOS Version: darwin\n</user_info>\n</system-reminder>\n<user_query>你是啥模型</user_query>"
-	turn := GatewayTurn{Agent: "workbuddy", Session: "wb", Time: time.Now().Add(-time.Hour), Status: 200,
-		Input:  []Part{{Role: "system", Kind: "context", Text: "You are WorkBuddy."}, {Role: "user", Kind: "text", Text: block}},
-		Output: []Part{{Role: "assistant", Kind: "text", Text: "我是 WorkBuddy 里的 AI 助手。"}}}
-	if err := SaveGatewayTurn(turn); err != nil {
-		t.Fatal(err)
-	}
-	tr, err := GatewayTranscript("workbuddy", "wb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var said []string
-	for _, p := range tr.Parts {
-		if p.Role == "user" && p.Kind == "text" {
-			said = append(said, p.Text)
-		}
-	}
-	if !slices.Equal(said, []string{"你是啥模型"}) {
-		t.Fatalf("said %q: %+v", said, tr.Parts)
-	}
-	if got := GatewayTitle("workbuddy", "wb"); got != "你是啥模型" {
-		t.Fatalf("title %q", got)
 	}
 }

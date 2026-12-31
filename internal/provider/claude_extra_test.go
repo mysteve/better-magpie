@@ -1,8 +1,6 @@
 package provider
 
 import (
-	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -126,84 +124,5 @@ func TestAsideWindowAmountCapHolds(t *testing.T) {
 	}
 	if h := al.CapHeld("m", WindowCaps{Amounts: map[string]float64{"credits": 300}}, now); h != nil {
 		t.Fatalf("250 of a 300 cap: %+v", h)
-	}
-}
-
-// The warm-up sends a held account nothing while it is used up: a
-// request then would be billed as extra usage (Claude) or spend credits
-// (Codex) the user set it not to spend. Its windows stay due, and go out
-// once it has room again.
-func TestWarmUpSendsAHeldAccountNothing(t *testing.T) {
-	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
-	weekEnd := now.Add(2 * 24 * time.Hour)
-	q := SubscriptionQuota{Windows: []QuotaWindow{
-		{Name: "5 hours", Span: fiveHours}, // not started
-		win("7 days", week, 100, weekEnd),
-	}}
-	q.Windows = append(q.Windows, claudeOveragesWindow(q.Windows))
-	held, sent := true, 0
-	w := codexWarmer{path: filepath.Join(t.TempDir(), "w.json"), now: func() time.Time { return now },
-		usage:  func(context.Context) map[string]SubscriptionQuota { return map[string]SubscriptionQuota{"a@x": q} },
-		send:   func(context.Context, string) error { sent++; return nil },
-		held:   func(string, SubscriptionQuota, time.Time) bool { return held },
-		expect: claudeWindowsExpected}
-	if rs := w.warmNow(context.Background(), "all", nil); sent != 0 || len(rs) != 0 {
-		t.Fatalf("held and used up: sent %d %+v", sent, rs)
-	}
-	held = false
-	if w.warmNow(context.Background(), "all", nil); sent != 1 {
-		t.Fatalf("not held: sent %d", sent)
-	}
-}
-
-// claudeHeldFull, the Claude warm-up's hold: Extra usage off, or the
-// account's extra usage at the cap set on it.
-func TestClaudeHeldFull(t *testing.T) {
-	home := claudeHome(t)
-	claudeSignIn(t, home, time.Now().Add(time.Hour))
-	now := time.Now()
-	q := SubscriptionQuota{Windows: claudeRead(100, 30, 30, now)}
-	if claudeHeldFull("c@example.com", q, now) {
-		t.Fatal("held with Extra usage on and no cap")
-	}
-	// saved as SetWindowAmount saves it, which wants the account's email
-	// from a /usage read this test has none of
-	if err := Save(Provider{ID: "claude", AccountWindowAmounts: map[string]map[string]float64{"c@example.com": {WindowCapID("Usage credits"): 25}}}); err != nil {
-		t.Fatal(err)
-	}
-	if !claudeHeldFull("c@example.com", q, now) {
-		t.Fatalf("30 USD past a 25 USD cap, not held: %+v", AccountCapsOf("claude", "c@example.com"))
-	}
-	if claudeHeldFull("d@example.com", q, now) {
-		t.Fatal("another account held by its cap")
-	}
-	noExtraUsage(t, true)
-	if !claudeHeldFull("d@example.com", q, now) {
-		t.Fatal("Extra usage off, not held")
-	}
-}
-
-// The account Claude Code is on counts near out, read every minute, as
-// near its usage cap as codexNearShare is to 100: capped at 90%, it was
-// read every five to fifteen minutes until it was already there, as
-// Codex's was (yalifesign on X, TestCodexLookEveryNearCap).
-func TestClaudeNearOutNearCap(t *testing.T) {
-	home := claudeHome(t)
-	claudeSignIn(t, home, time.Now().Add(time.Hour))
-	now := time.Now()
-	if claudeNearOut("c@example.com", claudeRead(81, 10, 0, now), now) {
-		t.Fatal("81% with no cap counts near out")
-	}
-	if err := Save(Provider{ID: "claude", AccountCaps: map[string]int{"c@example.com": 90}}); err != nil {
-		t.Fatal(err)
-	}
-	if claudeNearOut("c@example.com", claudeRead(79, 10, 0, now), now) {
-		t.Fatal("79% of a 90% cap counts near out")
-	}
-	if !claudeNearOut("c@example.com", claudeRead(81, 10, 0, now), now) {
-		t.Fatalf("81%% of a 90%% cap is not near out: %+v", AccountCapsOf("claude", "c@example.com"))
-	}
-	if claudeNearOut("d@example.com", claudeRead(81, 10, 0, now), now) {
-		t.Fatal("another account near out by this one's cap")
 	}
 }

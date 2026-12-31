@@ -11,7 +11,7 @@ const { chromium, webkit } = require("playwright");
 const { fixture } = require("./fixtures/caller-keys.cjs");
 
 const LAN = "http://192.168.1.10:3999";
-const ROWS = { visionMcpRow: "/mcp/magpie/vision", imageMcpRow: "/mcp/magpie/image", searchMcpRow: "/mcp/magpie/web-search" };
+const ROWS = { visionMcpRow: "/mcp/magpie/vision" };
 const LANGS = ["en", "zh", "zh-TW", "ja", "de"];
 
 async function setup(t, engine, lang, width, options) {
@@ -46,10 +46,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth + 1), "no sideways scroll");
         // kept across a reload
         await open();
-        await page.locator("#searchMcpRow .segs").waitFor();
-        assert.equal(await code("searchMcpRow").textContent(), LAN + ROWS.searchMcpRow);
-        await page.locator("#searchMcpRow .segs [data-seg=this]").click();
-        await page.waitForFunction(() => /127\.0\.0\.1/.test(document.querySelector("#searchMcpRow code")?.textContent));
+        await page.locator("#visionMcpRow .segs").waitFor();
+        assert.equal(await code("visionMcpRow").textContent(), LAN + ROWS.visionMcpRow);
+        await page.locator("#visionMcpRow .segs [data-seg=this]").click();
+        await page.waitForFunction(() => /127\.0\.0\.1/.test(document.querySelector("#visionMcpRow code")?.textContent));
         assert.deepEqual(errors, []);
       });
     }
@@ -57,13 +57,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   test(`${engine}: a page other machines opened starts at the address it was opened at; sharing off has no switch`, async (t) => {
     let h = await setup(t, engine, "en", 1100, { lan: true, web: true });
     await h.open();
-    await h.page.waitForFunction((a) => document.querySelector("#imageMcpRow code")?.textContent === a, "http://magpie.test" + ROWS.imageMcpRow);
-    assert.equal(await h.page.locator("#imageMcpRow .segs").count(), 1);
+    await h.page.waitForFunction((a) => document.querySelector("#visionMcpRow code")?.textContent === a, "http://magpie.test" + ROWS.visionMcpRow);
+    assert.equal(await h.page.locator("#visionMcpRow .segs").count(), 1);
     assert.deepEqual(h.errors, []);
     h = await setup(t, engine, "en", 1100, { lan: false });
     await h.open();
     await h.page.locator("#visionMcpRow code").waitFor();
     assert.match(await h.code("visionMcpRow").textContent(), /127\.0\.0\.1/);
-    assert.equal(await h.page.locator("#visionMcpRow .segs, #searchMcpRow .segs").count(), 0);
+    assert.equal(await h.page.locator("#visionMcpRow .segs, #visionMcpRow .segs").count(), 0);
   });
 }

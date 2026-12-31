@@ -25,15 +25,6 @@ func TestForgetCodexDropsWhatWasSetForIt(t *testing.T) {
 		if err := SetCodexAutoResetCase(u, ResetCaseWeek, true); err != nil {
 			t.Fatal(err)
 		}
-		if err := SetCodexAutoResetCase(u, ResetCaseExpiring, false); err != nil {
-			t.Fatal(err)
-		}
-		if err := SetCodexWarmAt(u, "09:00", zone); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if s := settings.Load(); len(s.CodexAutoReset) != 2 || len(s.CodexAutoResetOnly) != 2 || len(s.CodexWarmAtOf) != 2 || s.ClockZones[settings.ClockCodexWarmOf("me@example.com")] != zone {
-		t.Fatalf("set up: %v %v %v %v", s.CodexAutoReset, s.CodexAutoResetOnly, s.CodexWarmAtOf, s.ClockZones)
 	}
 
 	// removed in another case than it was saved in
@@ -46,12 +37,6 @@ func TestForgetCodexDropsWhatWasSetForIt(t *testing.T) {
 	}
 	if len(s.CodexAutoResetOnly) != 1 || s.CodexAutoResetOnly["work@example.com"] != ResetCaseWeek {
 		t.Errorf("auto-use resets kept to one time: %v", s.CodexAutoResetOnly)
-	}
-	if len(s.CodexWarmAtOf) != 1 || s.CodexWarmAtOf["work@example.com"] != "09:00" {
-		t.Errorf("own warm-up times: %v", s.CodexWarmAtOf)
-	}
-	if _, ok := s.ClockZones[settings.ClockCodexWarmOf("me@example.com")]; ok || s.ClockZones[settings.ClockCodexWarmOf("work@example.com")] != zone {
-		t.Errorf("zones: %v", s.ClockZones)
 	}
 
 	// settings that can't be read: the last account still goes (Codex

@@ -81,17 +81,6 @@ func TestTightGCOverlappingReads(t *testing.T) {
 	}
 }
 
-// The warm-up's usage read is the one under it, and the warm-up's other
-// reads are not.
-func TestWarmUpTightensOnlyTheUsageRead(t *testing.T) {
-	defer debug.SetGCPercent(debug.SetGCPercent(100))
-	var during int
-	warmUp(func() { during = gcPercent() })
-	if during != 100 {
-		t.Fatalf("a warm-up step read under GOGC=%d, want 100", during)
-	}
-}
-
 // TestTightPercentLeavesRoom: a tight GC on a small heap lets it grow by
 // tightGCRoom, not a tenth, which on a first start collected ~28 times a
 // second (#2278); a large heap is held to a tenth, and a lower or off
@@ -311,7 +300,7 @@ func pageReadKeepsTheCores(t *testing.T, set string) {
 			runtime.GOMAXPROCS(cores)
 		}
 	}
-	for _, path := range []string{"/api/usage/quotas", "/api/usage", "/api/usage/requests", "/api/sessions", "/api/sessions/manage", "/api/state"} {
+	for _, path := range []string{"/api/usage/quotas", "/api/usage", "/api/usage/requests", "/api/usage/sessions", "/api/state"} {
 		asked := false
 		held(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			asked = true

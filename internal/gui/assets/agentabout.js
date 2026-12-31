@@ -3,7 +3,7 @@
 // the Agents page. app.js imports this lazily on window Agents renders and on
 // Details open, so it weighs nothing on the core script budget.
 
-let installsOpen = null; // null: as the list has it (open with no agents)
+let installsOpen = false;
 let installExpanded = null;
 let installExpandReq = 0;
 let catalogOpen = false;
@@ -180,6 +180,7 @@ function pluginAgentsRow() {
 // openPluginAgents: the Plugins tab, at its Agents
 async function openPluginAgents(e) {
   if (mode !== "window") { api("window/main?view=plugins", {}).catch(() => {}); return; }
+  jumpFrom("plugins");
   if (!await show("plugins")) return;
   window.pluginAgentsTo?.(e);
 }
@@ -301,6 +302,9 @@ window.paintAgentInstalls = function () {
   const items = installInfo.filter((x) => x.missing || !here.has(x.id));
   const instIDs = new Set(items.map((x) => x.id));
   const catalog = (installCatalog || []).filter((x) => !here.has(x.id) && !instIDs.has(x.id));
+  // Only consult the market when the installation choices are requested.
+  // With no local commands, the plugin row itself is the only choice.
+  if (installsReady && (installsOpen || !items.length)) suggestedAgents();
   if (!items.length && !pluginAgents.length) {
     box?.remove();
     box = null;
@@ -310,7 +314,7 @@ window.paintAgentInstalls = function () {
       box.id = "agentsInstall";
       list.after(box);
     }
-    const open = installsOpen ?? !(state?.agents || []).length;
+    const open = installsOpen;
     const head = el("button", "ag-install-head");
     head.type = "button";
     head.setAttribute("aria-expanded", String(open));
@@ -356,9 +360,7 @@ window.paintAgentInstalls = function () {
         parts.push(r);
       }
     }
-    // the agents plugins add, installed from Plugins as every plugin is: in
-    // sight with the commands folded (the owner: not folded away with them)
-    if (pluginAgents.length) parts.push(pluginAgentsRow());
+    if ((open || !items.length) && pluginAgents.length) parts.push(pluginAgentsRow());
     box.replaceChildren(...parts);
   }
   paintCatalog(box || list, catalog);

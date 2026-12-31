@@ -151,7 +151,7 @@ func readVideoRun(r *http.Request, a readVideoArgs) (map[string]any, error) {
 	// before anything is said of the path: whether a file is there is not
 	// a refused caller's to know
 	if why := videoRefusal(r); why != "" {
-		return nil, searchMCPError(why)
+		return nil, mcpError(why)
 	}
 	path, err := videoPath(a.Path)
 	if err != nil {
@@ -159,7 +159,7 @@ func readVideoRun(r *http.Request, a readVideoArgs) (map[string]any, error) {
 	}
 	c, err := videoread.Read(r.Context(), path, videoread.Ask{Start: a.Start, End: a.End, FPS: a.FPS})
 	if err != nil {
-		return nil, searchMCPError("read_video couldn't read the video: " + err.Error())
+		return nil, mcpError("read_video couldn't read the video: " + err.Error())
 	}
 	return map[string]any{"content": videoContent(c), "isError": false}, nil
 }
@@ -168,9 +168,9 @@ func readVideoRun(r *http.Request, a readVideoArgs) (map[string]any, error) {
 func videoPath(path string) (string, error) {
 	switch {
 	case strings.TrimSpace(path) == "":
-		return "", searchMCPError("read_video needs path: the absolute path to a video file on this computer")
+		return "", mcpError("read_video needs path: the absolute path to a video file on this computer")
 	case strings.Contains(path, "://"), strings.HasPrefix(strings.ToLower(path), "data:"):
-		return "", searchMCPError("read_video takes the absolute path to a video file on this computer, not a URL")
+		return "", mcpError("read_video takes the absolute path to a video file on this computer, not a URL")
 	}
 	if strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -178,13 +178,13 @@ func videoPath(path string) (string, error) {
 		}
 	}
 	if foreignPath(runtime.GOOS, path) {
-		return "", searchMCPError("read_video reads files only of the computer magpie runs on, and " + path + " is a path of another system than that computer's")
+		return "", mcpError("read_video reads files only of the computer magpie runs on, and " + path + " is a path of another system than that computer's")
 	}
 	if !filepath.IsAbs(path) {
-		return "", searchMCPError("read_video takes an absolute path (magpie doesn't know your working folder): " + path + " isn't one")
+		return "", mcpError("read_video takes an absolute path (magpie doesn't know your working folder): " + path + " isn't one")
 	}
 	if why := uncpath.Refusal(path); why != "" {
-		return "", searchMCPError("read_video " + why)
+		return "", mcpError("read_video " + why)
 	}
 	return path, nil
 }

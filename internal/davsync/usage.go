@@ -148,7 +148,7 @@ func (s sub) dir() string {
 // repository can hold others.
 func (s sub) has(name string) bool {
 	if s != "" {
-		return pageFile(name)
+		return false
 	}
 	return strings.HasSuffix(name, usageExt) || strings.HasSuffix(name, quotasExt) || strings.HasSuffix(name, labelsExt) || strings.HasSuffix(name, titlesExt) || strings.HasSuffix(name, agentsExt) || pluginFile(name)
 }

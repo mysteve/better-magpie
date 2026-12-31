@@ -222,8 +222,15 @@ test("ordinary Linux still selects its CLI or desktop build", (t) => {
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.requests, desktop ? /magpie-linux-arm64/ : /magpie-cli-linux-arm64/);
     assert.equal(existsSync(join(r.share, "applications/magpie.desktop")), desktop);
-    // the dock binds the window (app_id/WM_CLASS "magpie") to the entry (#2626)
-    if (desktop) assert.match(readFileSync(join(r.share, "applications/magpie.desktop"), "utf8"), /^StartupWMClass=magpie$/m);
+    if (desktop) {
+      const entry = readFileSync(join(r.share, "applications/magpie.desktop"), "utf8");
+      assert.match(entry, /^Name=better-workspace$/m);
+      // the dock binds the window (app_id/WM_CLASS "magpie") to the entry (#2626)
+      assert.match(entry, /^StartupWMClass=magpie$/m);
+      assert.match(entry, /^Icon=magpie$/m);
+      assert.match(entry, /^MimeType=x-scheme-handler\/magpie;$/m);
+      assert.match(r.stdout, /installed the better-workspace desktop app/);
+    }
   }
 });
 
@@ -235,7 +242,12 @@ test("the menu entry quotes a path with a space in it, and --uninstall takes it 
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.bin, / /);
   const entry = join(r.share, "applications/magpie.desktop");
-  assert.ok(readFileSync(entry, "utf8").includes(`\nExec="${join(r.bin, "magpie")}" %u\n`));
+  const installed = readFileSync(entry, "utf8");
+  assert.ok(installed.includes(`\nExec="${join(r.bin, "magpie")}" %u\n`));
+  writeFileSync(entry, installed.replace("Name=better-workspace", "Name=magpie"));
+  const upgrade = r.run([]);
+  assert.equal(upgrade.status, 0, upgrade.stderr);
+  assert.equal(readFileSync(entry, "utf8"), installed);
   const un = r.run(["--uninstall"]);
   assert.equal(un.status, 0, un.stderr);
   assert.equal(existsSync(entry), false);
@@ -343,7 +355,7 @@ test("--uninstall takes off the command, menu entry, icon and magpie:// default,
   // again: nothing there, nothing wrong
   const again = r.run(["--uninstall"]);
   assert.equal(again.status, 0, again.stderr);
-  assert.match(again.stdout, /no magpie installed by this script/);
+  assert.match(again.stdout, /no better-workspace installed by this script/);
 });
 
 // magpie deleted by hand (or the app dragged to the Trash) left the agents

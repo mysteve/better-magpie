@@ -1151,26 +1151,6 @@ type Provider struct {
 type file struct {
 	Providers []Provider `json:"providers"`
 	Groups    []Group    `json:"groups,omitempty"`
-	// Searches are the web search APIs a model's search goes to when no
-	// provider can search (see search_api.go).
-	Searches []SearchAPI `json:"searches,omitempty"`
-	// SearchesSet: Searches has held a search API, so an empty one is the
-	// user's (they removed the last); magpie adds none of its own then
-	// (AdoptSignedInSearch). Kept from the read on, whatever is stored.
-	SearchesSet bool `json:"searchesSet,omitempty"`
-	// SearchesCarried are the withdrawn plugins' search APIs whose
-	// successor's API magpie put beside them once (carrySearch), so one
-	// the user removes after that stays removed.
-	SearchesCarried []string `json:"searchesCarried,omitempty"`
-	// QuietSearchesDropped: the search APIs of a provider that acts only
-	// when asked that magpie had put on the list itself were taken off,
-	// once (dropQuietSearches); one the user adds after stays.
-	QuietSearchesDropped bool `json:"quietSearchesDropped,omitempty"`
-	// NativeFetchCarried: Settings' search fetch (settings.SearchFetch)
-	// was carried onto DeepSeek's NativeFetch, or had nothing to carry
-	// (CarryNativeFetch). Every write sets it, so a NativeFetch the user
-	// sets, or a provider added, after this magpie is never carried over.
-	NativeFetchCarried bool `json:"nativeFetchCarried,omitempty"`
 	// NoAutoGroups: the user turned off the groups magpie finds on its
 	// own (SetAutoGroups); the groups they made or changed stay.
 	NoAutoGroups bool `json:"noAutoGroups,omitempty"`
@@ -1321,7 +1301,6 @@ func read() (file, error) {
 			return file{}, &unreadableError{Path(), err}
 		}
 	}
-	f.SearchesSet = f.SearchesSet || len(f.Searches) > 0
 	return f, nil
 }
 
@@ -1381,9 +1360,6 @@ func store(f file) error {
 	for i := range f.Groups {
 		f.Groups[i] = f.Groups[i].stored()
 	}
-	f.SearchesSet = f.SearchesSet || len(f.Searches) > 0
-	// whatever this magpie writes is from after the carry (CarryNativeFetch)
-	f.NativeFetchCarried = true
 	// a file edited by hand that doesn't parse is the user's, left as it
 	// is: read gave its last good generation, and writing that with this
 	// change over it lost the edit (sarosaka1023 on X)
@@ -1980,7 +1956,10 @@ func SavePicks(p Provider) error { return save(p, true, stampEdits) }
 // the user last edited the provider (edited.go).
 func saveKept(p Provider) error { return save(p, false, stampKept) }
 
-func save(p Provider, picked bool, stamps stampMode) error {
+// prepareSave validates and normalizes an edit without writing it. An import
+// can check a whole batch before replacing the catalog once.
+func prepareSave(input *Provider, endpointOnly bool) error {
+	p := *input
 	// a key given a Vertex AI provider is refused here, before normalize
 	// drops it: it would never be sent
 	if p.IsVertex() && len(p.Keys) > 0 {
@@ -2027,7 +2006,13 @@ func save(p Provider, picked bool, stamps stampMode) error {
 	if p.Name == "" {
 		p.Name = p.ID
 	}
-	if _, ok := find(Accounts(), p.ID); ok || p.ID == "kiro" && (p.Key != "" || stored(p.ID)) {
+	// Endpoint imports already reserve subscription IDs. Looking for live
+	// sign-ins would touch the keychain and remember logins during preview.
+	var signedIn bool
+	if !endpointOnly {
+		_, signedIn = find(Accounts(), p.ID)
+	}
+	if signedIn || p.ID == "kiro" && (p.Key != "" || stored(p.ID)) {
 		// an account keeps only the user's model picks; the rest is the
 		// agent's own sign-in. One the user removed stays removed: only
 		// ShowAccount brings it back. Kiro's alone also keeps a key, which
@@ -2108,6 +2093,14 @@ func save(p Provider, picked bool, stamps stampMode) error {
 		if p.Key == "" && !keyOptional(p) && !p.IsVertex() {
 			return fmt.Errorf("%s needs an API key", p.Name)
 		}
+	}
+	*input = p
+	return nil
+}
+
+func save(p Provider, picked bool, stamps stampMode) error {
+	if err := prepareSave(&p, false); err != nil {
+		return err
 	}
 	f, err := read()
 	if err != nil {
@@ -2368,10 +2361,6 @@ func add(p Provider, once bool) (string, error) {
 	p.ID, p.Name = freeID(p.ID), freeName(p.Name)
 	if err := Save(p); err != nil {
 		return p.ID, err
-	}
-	if p.Preset != "" {
-		// a provider added from a partner counts for it (partner_events.go)
-		CountPartner(PartnerAdded, p.Preset)
 	}
 	return p.ID, nil
 }

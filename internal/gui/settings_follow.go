@@ -115,7 +115,6 @@ func settingsChanged(now, was *settings.Settings) {
 	if onFonts != nil && (!sameFont(now.UIFont, was.UIFont) || !sameFont(now.CodeFont, was.CodeFont) || now.FallbackFont != was.FallbackFont) {
 		onFonts()
 	}
-	theSkydive.looked(*now, *was)
 	if onDock != nil && (now.Dock != was.Dock || now.DockWindow != was.DockWindow || now.DockNever != was.DockNever) {
 		onDock(*now)
 	}
@@ -128,7 +127,7 @@ func settingsChanged(now, was *settings.Settings) {
 	}
 	// an alert turned on or moved is looked at now, the Mac asked for its
 	// leave to notify as it is turned on (#368)
-	if onAlerts != nil && (alertsMoved(now, was) || was.CheckinAlertOff && !now.CheckinAlertOff) {
+	if onAlerts != nil && (alertsMoved(now, was)) {
 		onAlerts()
 	}
 	// the tray menu follows the page's language (#301)

@@ -4,21 +4,23 @@ import (
 	"os"
 
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/yetone/magpie/internal/brand"
 )
 
-// registerScheme makes magpie:// links open this executable. There is no
-// installer to do it, so every start points the per-user handler here.
+// registerScheme makes better-workspace:// links open this executable without
+// touching an existing magpie:// handler on the same machine.
 func registerScheme() error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\magpie`, registry.SET_VALUE)
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\`+brand.Scheme, registry.SET_VALUE)
 	if err != nil {
 		return err
 	}
 	defer k.Close()
-	_ = k.SetStringValue("", "URL:magpie")
+	_ = k.SetStringValue("", "URL:"+brand.Scheme)
 	_ = k.SetStringValue("URL Protocol", "")
 	icon, _, err := registry.CreateKey(k, `DefaultIcon`, registry.SET_VALUE)
 	if err == nil {

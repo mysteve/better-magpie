@@ -69,7 +69,7 @@ func (s *site) serve(w http.ResponseWriter, r *http.Request) {
 		return s.URL + "/i/" + id
 	}
 	switch {
-	case r.Method == http.MethodPost && (kind == "report" || kind == "like"):
+	case r.Method == http.MethodPost && kind == "like":
 		send(200, map[string]any{"ok": true, "likes": 3})
 	case r.Method == http.MethodPost && id == "":
 		var in map[string]any
@@ -368,11 +368,10 @@ func TestRenameAndRemove(t *testing.T) {
 	}
 }
 
-// What is imported is marked in the market, and reported while it is
-// still here; one removed is said to be gone.
-func TestImportedListedAndReported(t *testing.T) {
+// Imported items and explicit likes are visible in the market.
+func TestImportedListedAndLiked(t *testing.T) {
 	fresh(t)
-	s := newSite(t)
+	newSite(t)
 	ctx := context.Background()
 	addRule(t, library.Rule{Name: "shared", Body: "Write tests."})
 	m, err := Publish(ctx, Rules, "shared", Meta{Title: "Tests", Public: true})
@@ -406,32 +405,6 @@ func TestImportedListedAndReported(t *testing.T) {
 	}
 	if len(g.Items) != 1 || g.Items[0].Imported != Key(Rules, name) || !g.Items[0].Liked || !g.Items[0].Mine {
 		t.Fatalf("listed %+v", g)
-	}
-	if err := Report(ctx, strings.Repeat("a", 32)); err != nil {
-		t.Fatal(err)
-	}
-	if ids := s.body(t, "POST /api/library/report")["items"].([]any); len(ids) != 1 || ids[0] != m.ID {
-		t.Fatalf("reported %v", ids)
-	}
-	if _, err := library.RemoveRules([]string{name}); err != nil {
-		t.Fatal(err)
-	}
-	if err := Report(ctx, strings.Repeat("a", 32)); err != nil {
-		t.Fatal(err)
-	}
-	if ids := s.body(t, "POST /api/library/report")["items"].([]any); len(ids) != 0 {
-		t.Fatalf("a removed rule reported: %v", ids)
-	}
-}
-
-func TestReportQuietWithNothingImported(t *testing.T) {
-	fresh(t)
-	s := newSite(t)
-	if err := Report(context.Background(), strings.Repeat("a", 32)); err != nil {
-		t.Fatal(err)
-	}
-	if len(s.asked) != 0 {
-		t.Fatalf("asked %v", s.asked)
 	}
 }
 

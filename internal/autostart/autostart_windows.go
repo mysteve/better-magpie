@@ -7,10 +7,11 @@ import (
 
 	"golang.org/x/sys/windows/registry"
 
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/update"
 )
 
-const name = "magpie"
+const name = brand.DirName
 
 // Where the Run value and Task Manager's switch for it are kept, under
 // HKCU. Vars so the tests keep to keys of their own.

@@ -84,8 +84,8 @@ function server(lang, saved, log, data) {
       return json(data.periods[p] || data.periods.today);
     }
     if (url.pathname === "/api/providers") return json({ providers: PROVIDERS, presets: [], excluded: [], models: [], gateway: { running: true } });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
-    if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/usage/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname.startsWith("/api/")) return json({});

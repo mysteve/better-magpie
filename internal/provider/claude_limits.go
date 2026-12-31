@@ -317,3 +317,13 @@ func ClaudeAllowanceForTest(ls []ClaudeLimit, now time.Time) Allowance {
 	}
 	return allowanceOf(ws, now)
 }
+
+func withExpected(ws, expect []QuotaWindow) []QuotaWindow {
+	out := ws
+	for _, e := range expect {
+		if !slices.ContainsFunc(ws, func(w QuotaWindow) bool { return w.Name == e.Name }) {
+			out = append(slices.Clip(out), QuotaWindow{Name: e.Name, Span: e.Span})
+		}
+	}
+	return out
+}

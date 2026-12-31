@@ -33,9 +33,6 @@ func TestFileIDConversationStillShows(t *testing.T) {
 	for _, api := range []string{"chat", "responses", "anthropic"} {
 		t.Run(api, func(t *testing.T) {
 			s, u := dsSetup(t)
-			if err := sessions.SetGatewayRecording(true, false); err != nil {
-				t.Fatal(err)
-			}
 			// three pictures, the body over promptBodyMax: within what
 			// DeepSeek takes by file id, not inline
 			imgs := []string{dsBigPNG(12<<20, "a"), dsBigPNG(12<<20, "b"), dsBigPNG(12<<20, "c")}

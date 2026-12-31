@@ -2,20 +2,15 @@ package gui
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/pluginrt"
-	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/skydive"
 	_ "github.com/yetone/magpie/plugins/all"
 )
 
@@ -59,10 +54,7 @@ func TestBuiltinSwitch(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
-		all := 14
-		if skydive.Available { // a build without its engine doesn't list it
-			all++
-		}
+		all := 10
 		if len(out) != all {
 			t.Fatalf("the built-ins: %+v", out)
 		}
@@ -70,7 +62,7 @@ func TestBuiltinSwitch(t *testing.T) {
 			// the Gateway, Routing and Usage pages, the routing strategies,
 			// the gateway middleware, privacy masking, web search, key
 			// limits and plugin tools are essential: on in every preset
-			if b.On != (b.ID == "budget" || b.ID == "library" || b.ID == "gateway" || b.ID == "middleware" || b.ID == "redact" || b.ID == "rotation" || b.ID == "routing" || b.ID == "search" || b.ID == "tools" || b.ID == "usage") || b.On != (b.State == pluginrt.Active) {
+			if b.On != (b.ID == "budget" || b.ID == "library" || b.ID == "gateway" || b.ID == "middleware" || b.ID == "redact" || b.ID == "rotation" || b.ID == "routing" || b.ID == "tools" || b.ID == "usage") || b.On != (b.State == pluginrt.Active) {
 				t.Fatalf("after library on: %+v", out)
 			}
 		}
@@ -81,93 +73,6 @@ func TestBuiltinSwitch(t *testing.T) {
 	if rec := postBuiltin(h, `{"id":"nope","on":true}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown plugin: %d", rec.Code)
 	}
-	// Observability in use: sending to a collector
-	s := settings.Load()
-	s.OTel.Enabled = true
-	s.OTel.Endpoint = "http://127.0.0.1:4318"
-	if err := settings.Save(s); err != nil {
-		t.Fatal(err)
-	}
-	if rec := postBuiltin(h, `{"id":"otel","on":false}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "in use") {
-		t.Fatalf("otel off while in use: %d %s", rec.Code, rec.Body)
-	}
-	for _, b := range builtinsState() {
-		if b.ID == "otel" && (!b.On || b.Chosen || b.InUse != 1 || b.Use != "Sending to a collector" || b.Source != pluginrt.FromInUse) {
-			t.Fatalf("otel in use: %+v", b)
-		}
-	}
-}
-
-// Skydive isn't there until it is installed: boot.js says so before the
-// sidebar paints. Installed, it is, whether it is switched on or not;
-// removed while it is on, it is switched off, its choices kept.
-func TestSkydiveIsInstalled(t *testing.T) {
-	if !skydive.Available {
-		t.Skip("this build doesn't list Skydive")
-	}
-	h := builtinHome(t)
-	if _, err := pluginrt.Settle(); err != nil {
-		t.Fatal(err)
-	}
-	app := &skyHost{}
-	was, last := theSkydive, settingsFollowed.last
-	theSkydive = newSkydiveDesk(true, (&skyEngine{}).client)
-	theSkydive.app, settingsFollowed.last = app, nil
-	t.Cleanup(func() { theSkydive.close(); theSkydive, settingsFollowed.last = was, last })
-	settingsFollowed.look()
-	there := func(want bool) {
-		t.Helper()
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("GET", "/boot.js", nil))
-		off := `"featuresOff":["skydive"]`
-		if want {
-			off = `"featuresOff":[]`
-		}
-		if !strings.Contains(rec.Body.String(), off) {
-			t.Fatalf("boot.js doesn't say %s: %s", off, rec.Body)
-		}
-		for _, b := range builtinsState() {
-			if b.ID == "skydive" && (b.On != want || !b.Optional) {
-				t.Fatalf("there %v: %+v", want, b)
-			}
-		}
-	}
-	post := func(on string) {
-		t.Helper()
-		if rec := postBuiltin(h, `{"id":"skydive","on":`+on+`}`); rec.Code != http.StatusOK {
-			t.Fatalf("on %s: %d %s", on, rec.Code, rec.Body)
-		}
-	}
-	there(false)
-	post("true")
-	there(true)
-	p := settings.Load().SkydivePrefs
-	p.Shortcut = "Ctrl+Shift+K"
-	if err := errors.Join(settings.SetSkydivePrefs(p), theSkydive.turn(app, true)); err != nil {
-		t.Fatal(err)
-	}
-	settingsFollowed.look()
-	if did := app.take(); did != "bind:Ctrl+Shift+K" {
-		t.Fatalf("switched on: %q", did)
-	}
-	there(true)
-	post("false")
-	there(false)
-	if did := app.take(); did != "bind: hide" {
-		t.Fatalf("removed while on, the app was told %q", did)
-	}
-	if s := settings.Load(); s.Skydive || s.SkydivePrefs.Shortcut != "Ctrl+Shift+K" {
-		t.Fatalf("removed: on %v, its shortcut %q", s.Skydive, s.SkydivePrefs.Shortcut)
-	}
-	// on from another computer's settings, never installed here
-	if err := settings.SetSkydive(true); err != nil {
-		t.Fatal(err)
-	}
-	settingsFollowed.look()
-	if did := app.take(); did != "bind:Ctrl+Shift+K" {
-		t.Fatalf("on by settings from elsewhere: %q", did)
-	}
-	there(true)
 }
 
 // A plugins.yml that doesn't parse leaves every plugin on, says so, and
@@ -206,9 +111,6 @@ func TestBootSaysBuiltinsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh := `"featuresOff":[]`
-	if skydive.Available {
-		fresh = `"featuresOff":["skydive"]` // not there until installed
-	}
 	if b := boot(); !strings.Contains(b, fresh) {
 		t.Fatalf("an install as it starts: %s", b)
 	}
@@ -218,10 +120,7 @@ func TestBootSaysBuiltinsOff(t *testing.T) {
 	if err := pluginrt.Set("library", true); err != nil {
 		t.Fatal(err)
 	}
-	off := `"featuresOff":["groups","otel","sessions","warmups"]`
-	if skydive.Available {
-		off = `"featuresOff":["groups","otel","sessions","skydive","warmups"]`
-	}
+	off := `"featuresOff":["groups"]`
 	if b := boot(); !strings.Contains(b, off) {
 		t.Fatalf("Essentials picked: %s", b)
 	}
@@ -413,43 +312,6 @@ func TestBuiltinsTranslated(t *testing.T) {
 	}
 }
 
-// Web search's row says what a model that can't search is searched with
-// now (netube99 on X): nothing yet in a new home, a search API once one
-// is set, and none while it is off.
-func TestBuiltinSearchSaysWhatSearches(t *testing.T) {
-	builtinHome(t)
-	if _, err := pluginrt.Settle(); err != nil {
-		t.Fatal(err)
-	}
-	search := func() builtinJSON {
-		for _, b := range builtinsState() {
-			if b.ID == "search" {
-				return b
-			}
-		}
-		t.Fatal("no search row")
-		return builtinJSON{}
-	}
-	if b := search(); !b.On || len(b.Searches) != 0 {
-		t.Fatalf("a new home: %+v", b)
-	}
-	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-test"}); err != nil {
-		t.Fatal(err)
-	}
-	if b := search(); !b.On || !slices.Equal(b.Searches, []string{"Tavily"}) {
-		t.Fatalf("with Tavily: %+v", b)
-	}
-	if err := provider.RemoveSearchAPI("tavily"); err != nil {
-		t.Fatal(err)
-	}
-	if err := pluginrt.Set("search", false); err != nil {
-		t.Fatal(err)
-	}
-	if b := search(); b.On || b.Searches != nil {
-		t.Fatalf("off: %+v", b)
-	}
-}
-
 // A built-in with settings says where they are, and its page on or off,
 // for its row to go to both (netube99 on X: masking's switch, settings and
 // page didn't name each other)
@@ -463,14 +325,11 @@ func TestBuiltinSaysWhereItsSettingsAre(t *testing.T) {
 	}
 	want := map[string][3]string{
 		"redact":   {"privacy #maskMasterList", "masking", ""},
-		"search":   {"models #searchList", "", ""},
-		"otel":     {"otel #otelList", "", ""},
 		"gateway":  {"network #portList", "gateway", ""},
 		"library":  {"", "library", ""},
 		"groups":   {"", "", "groups"},
 		"budget":   {"", "", "gateway"},
 		"rotation": {"", "", "providers"},
-		"warmups":  {"", "", "providers"},
 		"tools":    {"", "", "plugins"},
 	}
 	for _, b := range builtinsState() {

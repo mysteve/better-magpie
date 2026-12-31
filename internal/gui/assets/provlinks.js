@@ -101,11 +101,11 @@ window.provPrefLinksDraw = function () {
   run.agents = ["claude"];
   box.append(run);
   const ids = [...new Set(Object.values(PROV_PREFS).flat())];
-  const by = (list) => list.classList.contains("ci-plugin") ? [list.dataset.provider] : Object.keys(PROV_PREFS).filter((k) => PROV_PREFS[k].includes(list.id));
-  for (const list of [...ids.map((id) => $("#" + id)), ...$("#pluginCheckinList").children]) {
+  const by = (list) => Object.keys(PROV_PREFS).filter((k) => PROV_PREFS[k].includes(list.id));
+  for (const list of ids.map((id) => $("#" + id))) {
     if (!list || list.hidden) continue;
     const agents = by(list);
-    for (const r of list.querySelectorAll(":scope > .row.pref:not(.ci-acct):not(.ci-now-row):not(.ci-all-row):not(.warm-now):not([hidden])")) {
+    for (const r of list.querySelectorAll(":scope > .row.pref:not([hidden])")) {
       const name = r.querySelector(".who > .name");
       if (!name) continue;
       const sub = r.querySelector(".sub:not(.err)");

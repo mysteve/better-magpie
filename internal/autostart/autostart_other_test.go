@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/yetone/magpie/internal/brand"
 )
 
 // sandbox gives a test a home of its own and system folders of its own,
@@ -61,6 +63,59 @@ func TestRecordEscapesItsPath(t *testing.T) {
 		b, err := os.ReadFile(record())
 		if err != nil || !strings.Contains(string(b), "\n"+want+"\n") {
 			t.Errorf("%s: %v\n%s\nwant %s", path, err, b, want)
+		}
+		if got := keys(b)["Name"]; got != brand.Name {
+			t.Errorf("login item name = %q, want %q", got, brand.Name)
+		}
+	}
+}
+
+func TestRefreshOnlyRenamesOurLoginEntry(t *testing.T) {
+	sandbox(t)
+	p := record()
+	if err := Refresh(); err != nil || Enabled() != Off {
+		t.Fatalf("refresh without a login entry: %v, %s", err, Enabled())
+	}
+	if _, err := os.Lstat(p); !os.IsNotExist(err) {
+		t.Fatal("refresh created a login entry")
+	}
+	const old = "[Desktop Entry]\nType=Application\nName=magpie\nComment=one place to pick every agent's model\n" +
+		"Exec=\"/opt/my apps/magpie.AppImage\" tray\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+	other := strings.Replace(old, "/opt/", "/elsewhere/", 1)
+	for _, tc := range []struct {
+		before, after string
+		state         State
+	}{
+		{old, strings.Replace(old, "Name=magpie", "Name="+brand.Name, 1), On},
+		{"[Desktop Entry]\nType=Application\nName=magpie\nExec=true\nHidden=true\n", hiddenEntry, Off},
+		{old + "Hidden=true\n", old + "Hidden=true\n", Off},
+		{other, other, On},
+		{shipped, shipped, On},
+	} {
+		writeEntry(t, p, tc.before)
+		for range 2 {
+			if err := Refresh(); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(p); err != nil || string(b) != tc.after || Enabled() != tc.state {
+				t.Errorf("refresh of %q: %v, %s, got %q", tc.before, err, Enabled(), b)
+			}
+		}
+	}
+	target := filepath.Join(t.TempDir(), "original.desktop")
+	writeEntry(t, target, old)
+	for _, link := range []func(string, string) error{os.Symlink, os.Link} {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if err := link(target, p); err != nil {
+			t.Fatal(err)
+		}
+		if err := Refresh(); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(p); err != nil || string(b) != old {
+			t.Fatalf("refresh rewrote a linked login item: %v, %q", err, b)
 		}
 	}
 }
@@ -334,7 +389,7 @@ func TestOffIsAnEntryEverySessionReads(t *testing.T) {
 	if !strings.HasPrefix(string(b), "[Desktop Entry]\n") {
 		t.Errorf("does not start with its group, as GLib needs:\n%s", b)
 	}
-	for _, key := range []string{"Type=Application", "Name=magpie", "Hidden=true"} {
+	for _, key := range []string{"Type=Application", "Name=" + brand.Name, "Hidden=true"} {
 		if !regexp.MustCompile(`(?m)^` + key + `$`).Match(b) {
 			t.Errorf("no %s:\n%s", key, b)
 		}

@@ -134,16 +134,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const v = page.locator("#view-library");
         await tabs(page).first().waitFor();
 
-        // the tabs a client takes from, opened on MCP with none picked
-        assert.deepEqual((await v.locator(".lib-tabs .opt").allTextContents()).map((x) => x.trim().replace(/ · \d+$/, "")), [w("Instructions"), w("Memory"), w("MCP servers"), w("Skills")], `${where}: the tabs`);
-        assert.equal(await tabName(v), w("MCP servers"), `${where}: opened on`);
+        // the tabs a client takes from, opened on Instructions with none picked
+        assert.deepEqual((await v.locator(".lib-tabs .opt").allTextContents()).map((x) => x.trim().replace(/ · \d+$/, "")), [w("Instructions"), w("Skills"), w("MCP servers")], `${where}: the tabs`);
+        assert.equal(await tabName(v), w("Instructions"), `${where}: opened on`);
 
         // Skills: the skill, who takes it, and nothing of agents
         await pick(page, w("Skills"));
         // its parts: no In your agents with no agent here; the library's opened
         const seg = (k) => v.locator(`.lib-skillparts .opt[data-seg="${k}"]`);
         await seg("library").waitFor();
-        assert.deepEqual(await v.locator(".lib-skillparts .opt").evaluateAll((os) => os.map((o) => o.dataset.seg)), ["router", "library", "discover"], `${where}: the parts`);
+        assert.deepEqual(await v.locator(".lib-skillparts .opt").evaluateAll((os) => os.map((o) => o.dataset.seg)), ["library", "discover", "router"], `${where}: the parts`);
         await seg("library").click();
         await v.locator(".lib-intro").first().waitFor();
         await page.waitForFunction(() => !!document.querySelector("#view-library .lib-row:not(.lib-hub)"));
@@ -210,7 +210,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.waitForFunction(() => !document.querySelector(".nav-sub .nav-s") || window.navSections);
           await tabs(page).first().waitFor();
           const side = (await tabs(page).allTextContents()).map((x) => x.trim().replace(/\s*(· )?\d+$/, ""));
-          for (const n of [w("Instructions"), w("Memory"), w("MCP servers"), w("Skills")]) assert.ok(side.includes(n), `${where}: no ${n} tab: ${side}`);
+          for (const n of [w("Instructions"), w("Skills"), w("MCP servers")]) assert.ok(side.includes(n), `${where}: no ${n} tab: ${side}`);
         }
 
         assert.deepEqual(errors, []);

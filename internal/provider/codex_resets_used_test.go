@@ -25,9 +25,6 @@ import (
 func TestResetUsesKept(t *testing.T) {
 	signIn(t)
 	rememberLogins(true) // the account kept, as the Usage page lists it
-	old, oldUntil := expiring.next, expiring.until
-	expiring.next, expiring.until = map[string]time.Time{}, map[string]time.Time{}
-	t.Cleanup(func() { expiring.next, expiring.until = old, oldUntil })
 	soon := time.Now().Add(20 * time.Minute).UTC().Format(time.RFC3339)
 	var weekUsed atomic.Int32
 	weekUsed.Store(35)
@@ -62,11 +59,6 @@ func TestResetUsesKept(t *testing.T) {
 	}
 	if err := SetCodexAutoReset(who, true); err != nil {
 		t.Fatal(err)
-	}
-	// about to run out, the account used: spent by itself
-	SpendExpiringCodexResets(t.Context())
-	if consumed.Load() != 1 {
-		t.Fatalf("spent %d, want the one about to run out", consumed.Load())
 	}
 	// by hand, from the Usage page or the CLI
 	if out, err := UseCodexReset(t.Context(), who); err != nil || out.Code != "reset" {

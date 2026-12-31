@@ -1,6 +1,6 @@
 ---
 name: magpie-setup
-description: Set up and manage magpie (usemagpie.ai) for what the user wants through its `magpie` command — add a vendor's API key or a subscription, point Claude Code, Codex, OpenCode or another agent at a model, build and change routing groups with fallbacks and rules (by time of day, length, image, folder or compaction), install, sign in to and configure plugins, give other devices gateway keys with budgets, rename, price or turn off models, and give every agent the same MCP servers, instructions and web search. Use when the user asks to configure, set up, manage or change magpie (配置 magpie / 设置 magpie / 管理 magpie / 加供应商 / 调路由 / 配插件), or describes a setup in their own words ("use DeepSeek in Claude Code", "cheaper model during peak hours", "fall back to my relay when Claude runs out").
+description: Set up and manage magpie (usemagpie.ai) for what the user wants through its `magpie` command — add a vendor's API key or a subscription, point Claude Code, Codex, OpenCode or another agent at a model, build and change routing groups with fallbacks and rules (by time of day, length, image, folder or compaction), install, sign in to and configure plugins, give other devices gateway keys with budgets, rename, price or turn off models, and give every agent the same MCP servers, instructions and skills. Use when the user asks to configure, set up, manage or change magpie (配置 magpie / 设置 magpie / 管理 magpie / 加供应商 / 调路由 / 配插件), or describes a setup in their own words ("use DeepSeek in Claude Code", "cheaper model during peak hours", "fall back to my relay when Claude runs out").
 ---
 
 # Set magpie up
@@ -217,8 +217,6 @@ magpie library mcp add <name> <command> <args…>      # a stdio server
 magpie library instructions set notes.md             # instructions every agent reads (- for stdin)
 magpie library instructions agents claude,codex
 magpie library skill agents <skill> claude,codex     # skills are added from the app's Library › Market
-magpie search add tavily tvly-…                      # web search for models that can't search themselves
-magpie search add you                                # You.com, free with no key
 ```
 
 ## A magpie on another computer

@@ -206,11 +206,6 @@ func TestAccountDiscoveryOffReadsNoSignIn(t *testing.T) {
 	MoveCandidates()
 	MoveRetiring(ctx)
 	HandOver(ctx, true)
-	CheckInWorkBuddy(ctx)
-	CheckInMiniMax(ctx)
-	CheckInTrae(ctx)
-	CheckInQoder(ctx)
-	CheckInPlugins(ctx)
 	if _, err := ImportLogins(ctx, "codex", []string{`{"tokens":{"access_token":"a"}}`}); err == nil {
 		t.Error("ImportLogins with discovery off")
 	}

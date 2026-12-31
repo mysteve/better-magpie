@@ -15,17 +15,6 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// Discover's counts: how many computers use each plugin, and its likes.
-// With the day's event, unless the user turned off what magpie is used
-// with, usemagpie.ai is told which plugins Discover lists are installed
-// and on here (plugin.Public: never a private repository, a folder or a
-// package no list names), under the same random id; it counts the
-// computers that said so in the last seven days. The Library's MCP
-// servers go the same way, for the market's order and counts: those the
-// market lists from what ships with magpie, by their market ids
-// (library.PublicServers), never a server of the user's own. A like is
-// the user's own act, sent when they make it.
-
 // Site takes the day's plugins and the likes; MAGPIE_SITE_HOST points
 // them elsewhere, for testing.
 func Site() string {
@@ -45,30 +34,6 @@ var (
 // sendPlugins tells usemagpie.ai the plugins installed here Discover
 // lists, and the Library's servers the market lists; nothing when there
 // are none.
-func sendPlugins(ctx context.Context, id string) error {
-	names, servers := publicPlugins(ctx), publicServers()
-	if len(names) == 0 && len(servers) == 0 {
-		return nil
-	}
-	if len(names) > most {
-		names = names[:most]
-	}
-	if len(servers) > most {
-		servers = servers[:most]
-	}
-	if names == nil {
-		names = []string{}
-	}
-	body := map[string]any{"id": id, "plugins": names}
-	if len(servers) > 0 {
-		body["servers"] = servers
-	}
-	return post(ctx, "/api/plugins/report", body, nil)
-}
-
-// Counts is what usemagpie.ai says of each plugin: the computers that
-// had it in the last seven days, how many of them first had it in those
-// days (Discover's Trending), and its likes.
 type Counts struct {
 	Users int `json:"users,omitempty"`
 	New   int `json:"new,omitempty"`

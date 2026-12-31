@@ -136,7 +136,7 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 // Routing view as the agent's MCP call.
 func (s *Server) visionMCPRun(r *http.Request, image, prompt string) (string, error) {
 	if image == "" {
-		return "", searchMCPError("analyze_image needs an image: a file path, an http(s) URL or a data URL")
+		return "", mcpError("analyze_image needs an image: a file path, an http(s) URL or a data URL")
 	}
 	src, err := mcpImageSrc(r, image, visionMCPTool)
 	if err != nil {
@@ -145,9 +145,9 @@ func (s *Server) visionMCPRun(r *http.Request, image, prompt string) (string, er
 	model, ok := seer()
 	if !ok {
 		if provider.HeldSettings().Vision == "off" {
-			return "", searchMCPError("Image recognition is off in magpie: pick a model for it in Settings → Models → Image recognition")
+			return "", mcpError("Image recognition is off in magpie: pick a model for it in Settings → Models → Image recognition")
 		}
-		return "", searchMCPError("magpie has no model that sees images: add a provider with one, or pick one in Settings → Models → Image recognition")
+		return "", mcpError("magpie has no model that sees images: add a provider with one, or pick one in Settings → Models → Image recognition")
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(src)+len(prompt)), "", limitClock())
 	if err != nil {
@@ -165,18 +165,18 @@ func (s *Server) visionMCPRun(r *http.Request, image, prompt string) (string, er
 		if r.Context().Err() == nil {
 			log.Printf("vision MCP: %v", err)
 		}
-		return "", searchMCPError(fmt.Sprintf("magpie couldn't look at the image with %s: %v%s", model, err, missingSeerNote()))
+		return "", mcpError(fmt.Sprintf("magpie couldn't look at the image with %s: %v%s", model, err, missingSeerNote()))
 	}
 	return said, nil
 }
 
 // mcpImageSrcs is the reference images one call of tool names, as
-// {"image_url": …} each, and their length together: at most imageMCPRefs of
-// them, told before any is read, and imageMCPRefBytes together. A name is a
+// {"image_url": …} each, and their length together: at most visionRefs of
+// them, told before any is read, and visionRefBytes together. A name is a
 // few bytes, and the file it names tens of MB.
 func mcpImageSrcs(r *http.Request, refs []string, tool string) ([]map[string]string, int, error) {
-	if len(refs) > imageMCPRefs {
-		return nil, 0, searchMCPError(fmt.Sprintf("%s takes at most %d reference_images, and was given %d", tool, imageMCPRefs, len(refs)))
+	if len(refs) > visionRefs {
+		return nil, 0, mcpError(fmt.Sprintf("%s takes at most %d reference_images, and was given %d", tool, visionRefs, len(refs)))
 	}
 	var srcs []map[string]string
 	n := 0
@@ -185,8 +185,8 @@ func mcpImageSrcs(r *http.Request, refs []string, tool string) ([]map[string]str
 		if err != nil {
 			return nil, 0, err
 		}
-		if n += len(src); n > imageMCPRefBytes {
-			return nil, 0, searchMCPError(fmt.Sprintf("%s takes reference_images of %d MB together: send fewer, or smaller ones", tool, imageMCPRefBytes>>20))
+		if n += len(src); n > visionRefBytes {
+			return nil, 0, mcpError(fmt.Sprintf("%s takes reference_images of %d MB together: send fewer, or smaller ones", tool, visionRefBytes>>20))
 		}
 		srcs = append(srcs, map[string]string{"image_url": src})
 	}
@@ -204,7 +204,7 @@ func mcpImageSrc(r *http.Request, image, tool string) (string, error) {
 	switch {
 	case strings.HasPrefix(low, "data:"):
 		if !strings.HasPrefix(low, "data:image/") || !strings.Contains(low[:min(len(low), 64)], ";base64,") {
-			return "", searchMCPError(tool + " takes a data URL of an image in base64 (data:image/png;base64,...)")
+			return "", mcpError(tool + " takes a data URL of an image in base64 (data:image/png;base64,...)")
 		}
 		return image, nil
 	case strings.HasPrefix(low, "http://"), strings.HasPrefix(low, "https://"):
@@ -220,34 +220,37 @@ func mcpImageSrc(r *http.Request, image, tool string) (string, error) {
 		}
 	}
 	if !filepath.IsAbs(path) {
-		return "", searchMCPError(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + image + " is none of them")
+		return "", mcpError(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + image + " is none of them")
 	}
 	if !local(r) {
-		return "", searchMCPError(tool + " reads a file only for an agent on the computer magpie runs on: from another computer, send the image as a data URL (data:image/png;base64,...) or an http(s) URL")
+		return "", mcpError(tool + " reads a file only for an agent on the computer magpie runs on: from another computer, send the image as a data URL (data:image/png;base64,...) or an http(s) URL")
 	}
 	if why := uncpath.Refusal(path); why != "" {
-		return "", searchMCPError(tool + " " + why)
+		return "", mcpError(tool + " " + why)
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return "", searchMCPError(tool + " couldn't read " + path + ": " + err.Error())
+		return "", mcpError(tool + " couldn't read " + path + ": " + err.Error())
 	}
 	defer f.Close()
 	if st, err := f.Stat(); err == nil && st.IsDir() {
-		return "", searchMCPError(path + " is a folder, not an image")
+		return "", mcpError(path + " is a folder, not an image")
 	} else if err == nil && st.Size() > visionFileMax {
-		return "", searchMCPError(fmt.Sprintf("%s is %d MB: %s reads images up to %d MB", path, st.Size()>>20, tool, visionFileMax>>20))
+		return "", mcpError(fmt.Sprintf("%s is %d MB: %s reads images up to %d MB", path, st.Size()>>20, tool, visionFileMax>>20))
 	}
 	b, err := io.ReadAll(io.LimitReader(f, visionFileMax+1))
 	if err != nil {
-		return "", searchMCPError(tool + " couldn't read " + path + ": " + err.Error())
+		return "", mcpError(tool + " couldn't read " + path + ": " + err.Error())
 	}
 	if len(b) > visionFileMax {
-		return "", searchMCPError(fmt.Sprintf("%s is over %d MB: %s reads images up to %d MB", path, visionFileMax>>20, tool, visionFileMax>>20))
+		return "", mcpError(fmt.Sprintf("%s is over %d MB: %s reads images up to %d MB", path, visionFileMax>>20, tool, visionFileMax>>20))
 	}
 	mime := http.DetectContentType(b)
 	if !strings.HasPrefix(mime, "image/") {
-		return "", searchMCPError(path + " isn't an image " + tool + " can read (PNG, JPEG, GIF or WebP): it reads as " + mime)
+		return "", mcpError(path + " isn't an image " + tool + " can read (PNG, JPEG, GIF or WebP): it reads as " + mime)
 	}
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), nil
 }
+
+const visionRefs = 16
+const visionRefBytes = 128 << 20

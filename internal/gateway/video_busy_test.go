@@ -9,8 +9,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // wbBusy answers a WorkBuddy video's first status checks as WorkBuddy's
@@ -122,54 +120,12 @@ func TestVideoStatusCheckBusyIsStillMaking(t *testing.T) {
 	}
 }
 
-// generation_result, and generate_video's own wait, answer a busy status
-// check as a video still being made (not "asking after the video …: 429"),
-// with its id to ask again with and when; the video goes on and is had
-// once the vendor answers.
-func TestImageMCPVideoBusyIsPending(t *testing.T) {
-	_, s := wbBusyFilming(t, 1, "")
-	st := settings.Load()
-	st.VideoGen = "workbuddy/kling-video-v3"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	h := lanGuard(s.Handler())
-	was, wasPoll := imageMCPWithin, imageMCPPoll
-	t.Cleanup(func() { imageMCPWithin, imageMCPPoll = was, wasPoll })
-	imageMCPWithin, imageMCPPoll = 0, time.Millisecond
-
-	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateVideoTool, map[string]any{"prompt": "a magpie lands"})))
-	text := m.Result.Content[0].Text
-	i := strings.Index(text, `"video_`)
-	if m.Result.IsError || i < 0 {
-		t.Fatalf("busy start: %+v", m)
-	}
-	id := strings.Trim(strings.Fields(text[i:])[0], `".,`)
-	if !strings.Contains(text, "ask") || m.meta(PendingMeta) != `"`+id+`"` {
-		t.Fatalf("busy: %+v", m)
-	}
-
-	// still held: pending again, the vendor not asked
-	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerationResultTool, map[string]any{"id": id})))
-	if m.Result.IsError || m.meta(PendingMeta) != `"`+id+`"` {
-		t.Fatalf("held: %+v", m)
-	}
-
-	// waited on, the hold is waited out and the video had
-	imageMCPWithin = 20 * time.Second
-	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerationResultTool, map[string]any{"id": id})))
-	if u := urlsIn(m.Result.Content[0].Text); m.Result.IsError || len(u) != 1 || !strings.HasSuffix(u[0], "/content") || m.meta(PendingMeta) != "" {
-		t.Fatalf("waited on: %+v", m)
-	}
-}
-
 // The gateway's own image server asks after a video no more often than
 // WorkBuddy's CLI does (every 5 s), and the gateway grows a busy vendor's
 // wait from there.
 func TestVideoPollsNoFasterThanWorkBuddysCLI(t *testing.T) {
-	if imageMCPPoll < 5*time.Second || videoBusyFirst < 5*time.Second {
-		t.Fatalf("a video is asked after every %v, %v after a busy answer", imageMCPPoll, videoBusyFirst)
+	if videoBusyFirst < 5*time.Second {
+		t.Fatalf("a video is asked after every %v after a busy answer", videoBusyFirst)
 	}
 	var h videoHolds
 	now := time.Now()

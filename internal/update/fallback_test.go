@@ -19,6 +19,23 @@ import (
 	"testing"
 )
 
+// Legacy release fixtures live only in tests.
+const releaseRepo = "yetone/magpie-releases"
+const channelsRepo = "yetone/magpie"
+const channelsRef = "channels"
+
+var (
+	githubWeb, githubAPI, siteFeed, notesFeed string
+	notesPages                                = 6
+)
+
+type ghRelease struct {
+	Tag   string `json:"tag_name"`
+	Body  string `json:"body"`
+	Page  string `json:"html_url"`
+	Draft bool   `json:"draft"`
+}
+
 // fallbackWorld is a fake GitHub with a signed release and a feed host
 // that refuses every connection, the way a company allow list that lets
 // only github.com through does (ssharpcc on X).

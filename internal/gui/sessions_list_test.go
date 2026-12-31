@@ -44,13 +44,13 @@ func TestSessionsListIsAsLongAsTheCount(t *testing.T) {
 	t.Cleanup(sessions.Reset)
 
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	get := func(q string) []struct {
 		ID   string `json:"id"`
 		When int64  `json:"t"`
 	} {
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/sessions"+q, nil))
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/usage/sessions"+q, nil))
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", q, w.Code, w.Body)
 		}

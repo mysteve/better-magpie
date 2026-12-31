@@ -101,21 +101,6 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 		return
 	case r.Method == http.MethodPost && (rest == "/images/generations" || rest == "/images/edits") && s.codexDrawsOnPool(w, r, rest, body):
 		return
-	case r.Method == http.MethodPost && rest == AlphaSearchPath:
-		// web.run on a magpie model is searched where the model is
-		// served, never relayed on Codex's own sign-in; one of Codex's
-		// own models goes through magpie's accounts when its turns do
-		// (codexAccounts), else on as it came
-		model := modelOf(body)
-		if !strings.Contains(model, "/") {
-			id, ok := codexAccounts(r, model)
-			if !ok {
-				break
-			}
-			body = withModel(body, id)
-		}
-		s.alphaSearchBody(w, r, body)
-		return
 	case r.Method == http.MethodPost && (rest == "/responses" || rest == "/responses/compact"):
 		var model string
 		body, model, err = requestModel(body)
@@ -385,10 +370,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Method == http.MethodPost && rest == "/responses" {
-		withGatewaySession(w, r)
-		var recorded, hooked func()
-		w, recorded = recordConversation(w, r, provider.Responses, body)
-		defer recorded()
+		var hooked func()
 		// and the tool loop it may be stuck in spends that sign-in's
 		// allowance as it would a magpie model's
 		var stopped bool
@@ -2779,9 +2761,6 @@ func callKind(h http.Header) string {
 	}
 	if v == "" && dshCompacts(h) {
 		v = KindCompact // DSH's compaction of its context
-	}
-	if v == "" && h.Get("User-Agent") == SearchAgent {
-		v = "web_search"
 	}
 	if v == "" && h.Get("User-Agent") == VisionAgent {
 		v = "vision"

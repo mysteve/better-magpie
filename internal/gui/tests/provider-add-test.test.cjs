@@ -151,6 +151,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // a preset's add form: Test under Endpoints, with its preset
       await page.goto("http://magpie.test/?view=providers");
       await openAdd(page);
+      await page.locator("#addSheet .source-kind [data-seg=key]").click();
       await page.locator("#addSheet .tile .n", { hasText: /^OpenAI$/ }).click();
       const pe = page.locator(".editor.new");
       await pe.locator(".ehead b", { hasText: "OpenAI" }).waitFor();

@@ -54,10 +54,6 @@ func TestManySmallValuesAreRefused(t *testing.T) {
 		{"chat messages", "/v1/chat/completions", `{"model":"fake/m1","stream":true,"messages":[` + manyOf("{}", n) + `]}`, false},
 		{"chat parts", "/v1/chat/completions", `{"model":"fake/m1","stream":true,"messages":[{"role":"user","content":[` + manyOf("{}", n) + `]}]}`, false},
 		{"messages", "/v1/messages", `{"model":"fake/m1","stream":true,"max_tokens":5,"messages":[` + manyOf("{}", n) + `]}`, false},
-		{"the chat page's", ChatPagePath + "/anthropic/v1/messages", `{"messages":[` + manyOf("{}", n) + `]}`, false},
-		{"an artifact's model call", ArtifactPagePath + "a/" + artifactAPIDir + "sample", `{"t":"x","messages":[` + manyOf("{}", n) + `]}`, false},
-		{"an artifact's voice call", ArtifactPagePath + "a/" + artifactAPIDir + "call", `{"t":"x","history":[` + manyOf("{}", n) + `]}`, false},
-		{"an artifact's own version", ArtifactPagePath + "a/" + artifactAPIDir + "publish", `{"t":"x","files":[` + manyOf("{}", n) + `]}`, false},
 		{"usage records", "/v1/magpie/usage/requests", `[` + manyOf("0", n) + `]`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

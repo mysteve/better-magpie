@@ -42,7 +42,7 @@ function serve(lang, has) {
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     // Claude Code's session files not allowed yet: what an empty page says
     // of them isn't said on top of this
-    if (url.pathname === "/api/sessions/reads") return json({ asked: false, found: [{ agent: "claude", name: "Claude Code" }] });
+    if (url.pathname === "/api/usage/history") return json({ asked: false, found: [{ agent: "claude", name: "Claude Code" }] });
     if (url.pathname === "/api/usage/requests") return json({ period: url.searchParams.get("period"), rows: has.calls ? [row] : [], offset: 0, total: has.calls, ...sums(has.calls), bucket: "day", series: [],
       by: { provider: [], agent: [], model: [] }, agents: [], providers: [], accounts: [], callerKeys: [], ...unread() });
     // has.bound: one provider's card with another's on it, so with a row of its calls
@@ -52,8 +52,8 @@ function serve(lang, has) {
     ]);
     if (url.pathname === "/api/usage") return json({ period: url.searchParams.get("period"), ...sums(has.calls), bucket: "day", series: [], path: LOG,
       agents: has.calls ? [{ id: "codex", name: "Codex", icon: "codex", ...sums(has.calls) }] : [], models: [], ...unread() });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
-    if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/usage/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname.startsWith("/api/window/")) return route.fulfill({ status: 204 });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);

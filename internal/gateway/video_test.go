@@ -524,7 +524,6 @@ func TestVideoFollowsImageGenOff(t *testing.T) {
 	up := newGrokMedia(t)
 	s := New()
 	st := settings.Load()
-	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -544,7 +543,6 @@ func TestVideoFollowsImageGenOff(t *testing.T) {
 	}
 	// on again, or set to an image model of another vendor, video keeps its own default
 	for _, v := range []string{"", "art/painter-image-preview"} {
-		st.ImageGen = v
 		settings.Save(st)
 		if m, ok := videomaker(); !ok || m != "grok/grok-imagine-video" {
 			t.Fatalf("ImageGen %q: videomaker = %q %v", v, m, ok)

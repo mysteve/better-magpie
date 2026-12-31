@@ -133,8 +133,6 @@ func moveProviderRefs(s *settings.Settings, from, to string) bool {
 		changed = true
 	}
 	// a searcher is a provider alone too
-	one(&s.Searcher, ref(true))
-	list(&s.SearcherThen, ref(true))
 	// an exact id or a glob, against "<provider>/<model>" and the bare
 	// model's id: only a provider's prefix is the provider's
 	list(&s.DisabledModels, ref(false))
@@ -167,26 +165,6 @@ func moveProviderRefs(s *settings.Settings, from, to string) bool {
 	}
 	// a relay's check-in: on by its id, and its own time of day by
 	// "relay:<id>", with the zone it was set in
-	if moveKeys(s.RelayCheckins, exact) {
-		changed = true
-	}
-	relay := func(x string) string {
-		if id, ok := strings.CutPrefix(x, relayCheckinBy("")); ok && strings.EqualFold(id, from) {
-			return relayCheckinBy(to)
-		}
-		return x
-	}
-	if moveKeys(s.CheckinAtOf, relay) {
-		changed = true
-	}
-	if moveKeys(s.ClockZones, func(x string) string {
-		if k, ok := strings.CutPrefix(x, settings.ClockCheckinOf("")); ok {
-			return settings.ClockCheckinOf(relay(k))
-		}
-		return x
-	}) {
-		changed = true
-	}
 	for i := range s.UsageCleared {
 		one(&s.UsageCleared[i].Provider, exact)
 	}

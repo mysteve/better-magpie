@@ -25,7 +25,7 @@ func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 	forgetStats()
 	t.Cleanup(func() { settleStats(t); sessions.Reset(); forgetStats() })
 	mux := http.NewServeMux()
-	sessionRoutes(mux, folderOnly{})
+	usageSessionRoutes(mux, folderOnly{})
 	ask := func(path, had string) (*httptest.ResponseRecorder, []string) {
 		t.Helper()
 		r := httptest.NewRequest("GET", path, nil)
@@ -59,24 +59,24 @@ func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 
 	call("first")
 	for _, days := range []string{"0", "7"} {
-		if _, keys := ask("/api/sessions/stats?days="+days, ""); !slices.Contains(keys, "opencode:first") {
+		if _, keys := ask("/api/usage/sessions/stats?days="+days, ""); !slices.Contains(keys, "opencode:first") {
 			t.Fatalf("days=%s: the first session isn't named: %v", days, keys)
 		}
 	}
-	w, _ := ask("/api/sessions/stats?days=0", "")
+	w, _ := ask("/api/usage/sessions/stats?days=0", "")
 	tag := w.Header().Get("X-Magpie-Tag")
 
 	// a new conversation, the page polling again within seconds: the
 	// list has it, and so do the stats, asked with the tag of the last
 	call("second")
-	if _, keys := ask("/api/sessions", ""); !slices.Contains(keys, "opencode:second") {
+	if _, keys := ask("/api/usage/sessions", ""); !slices.Contains(keys, "opencode:second") {
 		t.Fatalf("the list doesn't have the new session: %v", keys)
 	}
-	w, keys := ask("/api/sessions/stats?days=0", tag)
+	w, keys := ask("/api/usage/sessions/stats?days=0", tag)
 	if w.Header().Get("X-Magpie-Same") == "1" || !slices.Contains(keys, "opencode:second") || !slices.Contains(keys, "opencode:first") {
 		t.Fatalf("asked after the new session's call: same %q, keys %v", w.Header().Get("X-Magpie-Same"), keys)
 	}
-	if _, keys := ask("/api/sessions/stats?days=7", ""); !slices.Contains(keys, "opencode:second") {
+	if _, keys := ask("/api/usage/sessions/stats?days=7", ""); !slices.Contains(keys, "opencode:second") {
 		t.Fatalf("days=7 asked after the new session's call: %v", keys)
 	}
 
@@ -89,7 +89,7 @@ func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 	}
 	statsMemo.Unlock()
 	call("third")
-	if _, keys := ask("/api/sessions/stats?days=0", ""); !slices.Contains(keys, "opencode:third") {
+	if _, keys := ask("/api/usage/sessions/stats?days=0", ""); !slices.Contains(keys, "opencode:third") {
 		t.Fatalf("asked while the kept stats were read again behind: %v", keys)
 	}
 
@@ -97,12 +97,12 @@ func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 	// the same
 	settleStats(t)
 	_, gen := statsForGen(0)
-	w, _ = ask("/api/sessions/stats?days=0", "")
+	w, _ = ask("/api/usage/sessions/stats?days=0", "")
 	tag = w.Header().Get("X-Magpie-Tag")
 	if _, again := statsForGen(0); again != gen {
 		t.Errorf("with no call written, gen %d went to %d", gen, again)
 	}
-	if w, _ := ask("/api/sessions/stats?days=0", tag); w.Header().Get("X-Magpie-Same") != "1" {
+	if w, _ := ask("/api/usage/sessions/stats?days=0", tag); w.Header().Get("X-Magpie-Same") != "1" {
 		t.Errorf("with no call written, asked with its own tag: same %q", w.Header().Get("X-Magpie-Same"))
 	}
 }

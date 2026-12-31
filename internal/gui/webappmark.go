@@ -15,14 +15,8 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie web's icons in the accent of the user's own (eachg0 on X: several
-// magpies added to the Dock, each named in its tab's title, all had the one
-// black bird). With Settings › General's Accent color picked, the tab's
-// favicon, the apple-touch-icon and the manifest's icons draw the bird in
-// that colour, and the manifest's and the page's theme colours are the
-// window's ground as the accent tints it. With no accent, or under
-// Omarchy, whose theme is the look there, each is the build's own file,
-// served as before.
+// A custom accent distinguishes installed copies in the Dock and browser.
+// With no accent, or under Omarchy, serve the original assets unchanged.
 
 // markAccent is the colour this magpie's icons are drawn in, and whether
 // it has one of its own.
@@ -82,42 +76,43 @@ func markBoot(m appMark) string {
 		string(b) + ");\n"
 }
 
-// markInk is the bird's colour on the icons' light ground: the accent,
-// darkened as on the light theme until it reads there.
-func markInk(c rgb) rgb { return accentOn(c, false) }
+// All layers in workspace.svg sit on charcoal. The green channel spans
+// the full range from that ground to the lightest mint. Use it for both
+// formats so overlapping folds and anti-aliased edges keep their shading.
+var markGround = rgb{0x1d, 0x22, 0x26}
 
-// markSVG is the favicon with its bird in c: the light theme's ink on a
-// light tab strip, the dark theme's on a dark one. ok is false when the
-// file no longer has the fills it is drawn from.
-func markSVG(src []byte, c rgb) ([]byte, bool) {
-	const light, dark = "path{fill:#1c1c1e}", "path{fill:#f2f2f2}"
-	s := string(src)
-	if !strings.Contains(s, light) || !strings.Contains(s, dark) {
-		return nil, false
-	}
-	s = strings.Replace(s, light, "path{fill:"+markInk(c).hex()+"}", 1)
-	s = strings.Replace(s, dark, "path{fill:"+accentOn(c, true).hex()+"}", 1)
-	return []byte(s), true
+func markTone(ink rgb, green float64) rgb {
+	amount := (green - markGround[1]) / (0xe7 - markGround[1])
+	return markGround.mix(ink, min(1, max(0, amount)))
 }
 
-// markPNG is the icon with its ink in c. The icon is a black bird on a
-// near-white ground: each pixel's grey says how much of the ground it is,
-// so it is drawn as the ink mixed that far toward white, the edges' blend
-// kept and the white of the bird left white.
+func markSVG(src []byte, c rgb) ([]byte, bool) {
+	ink := accentOn(c, true)
+	s := string(src)
+	var pairs []string
+	for _, fill := range []string{"#7ce7cf", "#7fe0c9", "#50baa0", "#5fdabe", "#5dd3b7"} {
+		if !strings.Contains(s, fill) {
+			return nil, false
+		}
+		col, _ := parseHex(fill)
+		pairs = append(pairs, fill, markTone(ink, col[1]).hex())
+	}
+	return []byte(strings.NewReplacer(pairs...).Replace(s)), true
+}
+
 func markPNG(src []byte, c rgb) ([]byte, error) {
 	img, err := png.Decode(bytes.NewReader(src))
 	if err != nil {
 		return nil, err
 	}
-	ink := markInk(c)
+	ink := accentOn(c, true)
 	b := img.Bounds()
-	out := image.NewRGBA(b)
+	out := image.NewNRGBA(b)
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			p := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
-			g := (float64(p.R) + float64(p.G) + float64(p.B)) / 3 / 255
-			m := ink.mix(white, g)
-			out.SetRGBA(x, y, color.RGBA{uint8(m[0] + 0.5), uint8(m[1] + 0.5), uint8(m[2] + 0.5), p.A})
+			p := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			m := markTone(ink, float64(p.G))
+			out.SetNRGBA(x, y, color.NRGBA{uint8(m[0] + 0.5), uint8(m[1] + 0.5), uint8(m[2] + 0.5), p.A})
 		}
 	}
 	var w bytes.Buffer

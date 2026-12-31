@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +17,6 @@ import (
 // starts the stream as before, and so does a keepalive (#9586, ManTouMT's
 // test, with the search card added).
 func TestUnshownCardStartsNoStream(t *testing.T) {
-	fetch := fetchCardEvent(fetchArgs{URL: "https://example.test/docs"}, "", errors.New("unavailable"))
 	search := Event{Kind: KSearch, Text: "magpie", Hits: []Hit{{Title: "magpie", URL: "https://example.test/magpie"}}}
 	limited := Event{Kind: KError, Status: 429, Text: "rate limited"}
 	start := Event{Kind: KStart, Model: "fixture"}
@@ -30,15 +28,8 @@ func TestUnshownCardStartsNoStream(t *testing.T) {
 		body   string
 	}{
 		{"chat/429", provider.Chat, []Event{start, limited}, 429, ""},
-		{"chat/fetch then 429", provider.Chat, []Event{start, fetch, limited}, 429, ""},
-		{"responses/fetch then 429", provider.Responses, []Event{start, fetch, limited}, 429, ""},
-		{"gemini/fetch then 429", provider.Gemini, []Event{start, fetch, limited}, 429, ""},
 		{"chat/search then 429", provider.Chat, []Event{start, search, limited}, 429, ""},
-		{"chat/search and fetch then 429", provider.Chat, []Event{start, search, fetch, limited}, 429, ""},
-		{"messages/fetch then 429", provider.Anthropic, []Event{start, fetch, limited}, 200, "web_fetch_tool_result"},
 		{"responses/search then 429", provider.Responses, []Event{start, search, limited}, 200, "web_search_call"},
-		{"chat/fetch then text", provider.Chat, []Event{start, fetch, {Kind: KText, Text: "hello"}, {Kind: KStop, Stop: "stop"}}, 200, "hello"},
-		{"chat/fetch, keepalive, then 429", provider.Chat, []Event{start, fetch, {Kind: KAlive}, limited}, 200, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +68,6 @@ func TestUnshownCardStartsNoStream(t *testing.T) {
 func TestShownToIsWhatEncodersDraw(t *testing.T) {
 	cards := []Event{
 		{Kind: KSearch, Text: "magpie", Hits: []Hit{{Title: "magpie", URL: "https://example.test/magpie"}}},
-		fetchCardEvent(fetchArgs{URL: "https://example.test/docs"}, "the page", nil),
 		{Kind: KAdvice, ID: "srvtoolu_advice", Text: "check the tests first"},
 		{Kind: KImage, Name: "image/png", Text: "iVBORw0KGgo="},
 		// a block an upstream's server tool wrote, kept for its next

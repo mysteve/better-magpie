@@ -33,8 +33,4 @@ func TestRenamedAccountShownOnCardActions(t *testing.T) {
 	if r, _ := cardActionCmd(q, "top-up", "Top up").(cardActionMsg); !strings.HasPrefix(r.text, "FakeCo · 31****36@qq.com: Top up") {
 		t.Fatalf("unnamed: %#v", r)
 	}
-	c := provider.WorkBuddyCheckin{User: "arno", Name: "work", By: "plugin:qoder", Vendor: "Qoder", Outcome: provider.CheckinInactive}
-	if w := checkinWords(c); !strings.Contains(w, "work") || strings.Contains(w, "arno") {
-		t.Fatalf("check-in words %q", w)
-	}
 }

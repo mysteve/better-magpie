@@ -37,7 +37,7 @@ import (
 	"github.com/yetone/magpie/internal/agentplug"
 	"github.com/yetone/magpie/internal/applog"
 	"github.com/yetone/magpie/internal/autostart"
-	"github.com/yetone/magpie/internal/bark"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/codexcat"
@@ -690,7 +690,6 @@ type settingsJSON struct {
 	// Mac apps that explicitly handle .command files, for resumed sessions.
 	TerminalApps    []terminalChoice `json:"terminalApps,omitempty"`
 	TerminalDefault string           `json:"terminalDefault,omitempty"`
-	OTelEnv         bool             `json:"otelEnv,omitempty"`
 	// NoAccountsEnv is MAGPIE_NO_ACCOUNTS set, which keeps account
 	// discovery off for this run whatever Settings has (#1535)
 	NoAccountsEnv bool `json:"noAccountsEnv,omitempty"`
@@ -772,34 +771,8 @@ type settingsJSON struct {
 	// (CrazyMouse_TT on X)
 	UnmaskedProviders []modelRef `json:"unmaskedProviders"`
 	// what each of the disabled models (#1867) turns off now, by pattern
-	DisabledHits map[string][]string `json:"disabledHits,omitempty"`
-	// the model magpie's generate_image tool draws with when ImageGen
-	// names none, and those that can be named
-	ImageGenAuto string `json:"imageGenAuto,omitempty"`
-	// the ImageGen the user picked when magpie can't find it any more
-	ImageGenMissing string `json:"imageGenMissing,omitempty"`
-	// the listed model the ImageGen the user picked stands for, when it
-	// isn't listed itself: a ChatGPT account's gpt-image-2.5, saved when
-	// magpie listed it, is its one GPT Image (gateway.ListedDrawer, #1865)
-	ImageGenShown  string     `json:"imageGenShown,omitempty"`
-	ImageGenModels []modelRef `json:"imageGenModels"`
-	// the ImageGen the user picked is one unticked in its provider's
-	// editor since (provider.HiddenDrawers): it still draws, and is
-	// listed, as picked, with the row saying it is hidden
-	ImageGenHidden bool `json:"imageGenHidden,omitempty"`
-	// CodexNoDraw is set while Codex is signed in to a Free ChatGPT
-	// account, where Codex has no image tool of its own and CodexImages
-	// says nothing (codex_draw.go): how Codex stands with Magpie Image,
-	// library.SelfDrawing's "add", "off" or "on"
-	CodexNoDraw string `json:"codexNoDraw,omitempty"`
-	// the model a video request that names none is made with when
-	// VideoGen names none (gateway.AutoVideomaker), the VideoGen picked
-	// when magpie can't find it any more, and those that can be picked:
-	// each provider's video models, a custom provider's the user marked
-	// (#1399) among them, less those unticked in its editor
-	VideoGenAuto    string     `json:"videoGenAuto,omitempty"`
-	VideoGenMissing string     `json:"videoGenMissing,omitempty"`
-	VideoGenModels  []modelRef `json:"videoGenModels"`
+	DisabledHits   map[string][]string `json:"disabledHits,omitempty"`
+	ImageGenModels []modelRef          `json:"imageGenModels"`
 	// Settings › Models › Speech, as Images' (Hank on Discord): the model
 	// speech is turned into text with when SpeechToText names none, and
 	// text read aloud with when TextToSpeech does (gateway.FirstServing),
@@ -816,28 +789,10 @@ type settingsJSON struct {
 	// its vendor stops serving it (gateway.AudioEnding, PickEnding)
 	SpeechToTextEnds *gateway.Ending `json:"speechToTextEnds,omitempty"`
 	TextToSpeechEnds *gateway.Ending `json:"textToSpeechEnds,omitempty"`
-	ImageGenEnds     *gateway.Ending `json:"imageGenEnds,omitempty"`
-	// the web search APIs a model's search goes to when no provider can
-	// search (#419), their keys masked; the ones that can be added; and
-	// the provider that searches first, if one does
-	SearchAPIs     []searchAPIJSON    `json:"searchAPIs"`
-	SearchVendors  []searchVendorJSON `json:"searchVendors"`
-	SearchProvider string             `json:"searchProvider,omitempty"`
-	// the providers Settings' Searcher may name, the one magpie picks when
-	// it names none, why the one it names isn't used (gateway.Searcher*),
-	// and the relays said to search that are never picked automatically (#359)
-	SearchChoices []searchChoiceJSON `json:"searchChoices"`
-	SearchAuto    string             `json:"searchAuto,omitempty"`
-	SearchUnused  string             `json:"searchUnused,omitempty"`
-	// the reasoning levels of the model that searches now, and the one it
-	// is asked at when one is picked (SearcherEffort fitted to them)
-	SearchEfforts   []string `json:"searchEfforts,omitempty"`
-	SearchEffortNow string   `json:"searchEffortNow,omitempty"`
-	SearchRelays    []string `json:"searchRelays,omitempty"`
-	// the last search the one it names didn't make, since it last
-	// searched: no other provider searched in its place (Gearclickist on
-	// Discord)
-	SearchFailed *searchFailedJSON `json:"searchFailed,omitempty"`
+	SearchProvider   string          `json:"searchProvider,omitempty"`
+	SearchAuto       string          `json:"searchAuto,omitempty"`
+	SearchUnused     string          `json:"searchUnused,omitempty"`
+	SearchRelays     []string        `json:"searchRelays,omitempty"`
 	// the providers on that aren't offered, as they can't search the web
 	// by themselves (#825); not one whose sign-in a search API on the
 	// list searches with (agy-cli's agy, Kayphoon on Discord)
@@ -849,23 +804,6 @@ type settingsJSON struct {
 	// the token set in Settings was refused by GitHub (401): it is still
 	// shown, masked, while requests go without a token (#3926)
 	GitHubTokenRefused bool `json:"githubTokenRefused,omitempty"`
-	// whether a Bark device key is set; never the key (EV_John_Liu on X)
-	BarkKeySet bool `json:"barkKeySet,omitempty"`
-	// whether a Telegram bot's token and a Discord webhook are set; never
-	// either (gandli on X)
-	TelegramSet bool `json:"telegramSet,omitempty"`
-	DiscordSet  bool `json:"discordSet,omitempty"`
-	// whether Pushover's token and user key are set; never either
-	// (VersunPan on X)
-	PushoverSet bool `json:"pushoverSet,omitempty"`
-	// whether a DingTalk robot's webhook and a ServerChan SendKey are set;
-	// never either, nor the robot's signing secret (yingxianyu on X)
-	DingTalkSet   bool `json:"dingtalkSet,omitempty"`
-	ServerChanSet bool `json:"serverChanSet,omitempty"`
-	// whether an ntfy topic and an access token are set; never the topic,
-	// which is enough to read it, nor the token (KFCMacdonald_s on X)
-	NtfySet      bool `json:"ntfySet,omitempty"`
-	NtfyTokenSet bool `json:"ntfyTokenSet,omitempty"`
 	// the update webhook a container calls to be updated (update.Hook):
 	// its host alone, never its path, query or token; UpdateHookEnv, it
 	// is MAGPIE_UPDATE_HOOK's; UpdateHookShow, magpie runs in a container,
@@ -891,10 +829,6 @@ type settingsJSON struct {
 	// those of LANURLs at an internet address, which anyone online can
 	// reach, not only this network
 	LANPublic []string `json:"lanPublic,omitempty"`
-	// when the Codex warm-up last started an account's window
-	CodexWarmed *time.Time `json:"codexWarmed,omitempty"`
-	// and the Claude warm-up
-	ClaudeWarmed *time.Time `json:"claudeWarmed,omitempty"`
 	// the ChatGPT accounts signed in, each of which can have a daily
 	// warm-up time of its own (#957)
 	CodexUsers []string `json:"codexUsers,omitempty"`
@@ -926,200 +860,11 @@ type settingsJSON struct {
 	// larger than Long conversations' threshold: Codex compacts it at 90%
 	// of that window (codexWindowUnder)
 	CodexWindow *codexRunWindow `json:"codexWindow,omitempty"`
-	// whether a WorkBuddy (China) account is signed in, and each one's
-	// last daily check-in
-	WorkBuddy         bool                        `json:"workbuddy"`
-	WorkBuddyCheckins []provider.WorkBuddyCheckin `json:"workbuddyCheckins,omitempty"`
-	// and a Trae CN account (its plugin's), and theirs (#694)
-	Trae         bool                        `json:"trae"`
-	TraeCheckins []provider.WorkBuddyCheckin `json:"traeCheckins,omitempty"`
-	// and a MiniMax Code (China) account (its plugin's), and theirs (#811)
-	MiniMax         bool                        `json:"minimax"`
-	MiniMaxCheckins []provider.WorkBuddyCheckin `json:"minimaxCheckins,omitempty"`
-	// and a Qoder or Qoder CN account (its plugin's), and theirs
-	Qoder         bool                        `json:"qoder"`
-	QoderCheckins []provider.WorkBuddyCheckin `json:"qoderCheckins,omitempty"`
-	// every account each vendor's daily check-in reaches, and whether the
-	// user left it out (#1902)
-	CheckinAccounts []provider.CheckinAccount `json:"checkinAccounts,omitempty"`
-	// and the plugins' providers that check in themselves (auth.checkin),
-	// each with its switch and its accounts' last check-ins
-	CheckinPlugins []provider.PluginCheckin `json:"checkinPlugins,omitempty"`
-	// and the relays whose own daily check-in magpie can press (a New
-	// API site's, with the balance's access token), each with its switch
-	CheckinRelays []provider.RelayCheckin `json:"checkinRelays,omitempty"`
 	// FX is the dollar-to-yuan rate the cny currency choice shows costs at
 	FX fxJSON `json:"fx"`
 	// NotifyProblem is why a usage alert set wouldn't be seen: "denied"
 	// (notifications turned off for magpie) or "unavailable"
 	NotifyProblem string `json:"notifyProblem,omitempty"`
-}
-
-// searchAPIJSON is a search API as the Settings page shows it.
-type searchAPIJSON struct {
-	Vendor string `json:"vendor"`
-	Name   string `json:"name"`
-	Key    string `json:"key,omitempty"` // masked
-	URL    string `json:"url,omitempty"`
-	Ready  bool   `json:"ready"`
-	// Keys is how many keys it has, Pick how a search picks among them
-	// (provider.SearchPick*), Depth is Tavily's search depth mode
-	// (provider.SearchDepth*, #10799), and Quota whether what each has left
-	// can be read (gateway.SearchQuotas)
-	Keys  int    `json:"keys,omitempty"`
-	Pick  string `json:"pick,omitempty"`
-	Depth string `json:"depth,omitempty"`
-	Quota bool   `json:"quota,omitempty"`
-	// Off: switched off, kept but never asked (#2286)
-	Off bool `json:"off,omitempty"`
-	// Mix: asked together with the others marked so, their pages merged
-	// (provider.SearchAPI.Mix, #2845)
-	Mix bool `json:"mix,omitempty"`
-	// Gone: a plugin's API whose plugin isn't on (provider.SearchPluginGone),
-	// which nothing asks
-	Gone bool `json:"gone,omitempty"`
-	// KeyList is each key in its order, masked, on or off, and resting
-	// (辰林鸭~ on Discord)
-	KeyList []searchKeyJSON `json:"keyList"`
-}
-
-// searchKeyJSON is one key of a search API as its list shows it: never
-// the key itself, which only Copy and Show ask for.
-type searchKeyJSON struct {
-	Ref    string `json:"ref"` // provider.SearchKeyRef
-	Masked string `json:"masked"`
-	Off    bool   `json:"off,omitempty"`
-	// Rest is why the gateway asks it last now, RestUntil until when
-	// (gateway.SearchKeyRest)
-	Rest      string    `json:"rest,omitempty"`
-	RestUntil time.Time `json:"restUntil,omitzero"`
-}
-
-// searchChoiceJSON is a provider that can search for a model that can't,
-// with the model it searches with when none is named, and its models.
-type searchChoiceJSON struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Icon      string     `json:"icon,omitempty"`
-	Small     string     `json:"small"`
-	SmallName string     `json:"smallName,omitempty"`
-	Models    []modelRef `json:"models"`
-	// Service is a Kimi Code plan, which searches by its search service:
-	// named by itself, with no model
-	Service bool `json:"service,omitempty"`
-	// Own is a Google sign-in or an AI Studio key, which searches for its
-	// own models first
-	Own bool `json:"own,omitempty"`
-	// Search is a ChatGPT account, which searches by the ChatGPT backend's
-	// search ("<id>/@search") besides its models
-	Search bool `json:"search,omitempty"`
-}
-
-type searchVendorJSON struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	KeysURL string `json:"keysURL,omitempty"`
-	NeedURL bool   `json:"needURL,omitempty"` // one the user runs
-	// KeyOptional: it can be added with no key (You.com's free search, #1626)
-	KeyOptional bool `json:"keyOptional,omitempty"`
-	// its own address, the one used while no base URL is set (#1580)
-	Base string `json:"base,omitempty"`
-	// Auth: a plugin's API that signs in as the plugin's provider, taking
-	// no key (provider.SearchVendor.Auth)
-	Auth *searchAuthJSON `json:"auth,omitempty"`
-	// Reads: a plugin's API that reads pages too, which Read pages with
-	// can pick (provider.SearchVendor.Reads)
-	Reads bool `json:"reads,omitempty"`
-}
-
-// searchAuthJSON is the provider a search API signs in as: its name, and
-// how many of its accounts are on (0 with none signed in).
-type searchAuthJSON struct {
-	Name     string `json:"name"`
-	SignedIn bool   `json:"signedIn"`
-	On       int    `json:"on"`
-}
-
-func searchState(s *settingsJSON) {
-	names := map[string]string{}
-	for _, e := range provider.Served() {
-		names[e.ID] = cmp.Or(e.Shown(&s.Settings), e.Model)
-	}
-	s.SearchAPIs, s.SearchVendors = []searchAPIJSON{}, []searchVendorJSON{}
-	listed := map[string]bool{} // the search APIs on the list, not switched off
-	for _, a := range provider.StoredSearchAPIs() {
-		if !a.Off {
-			listed[a.Vendor] = true
-		}
-		j := searchAPIJSON{Vendor: a.Vendor, Name: a.Name(), URL: a.URL, Ready: a.Ready(), Keys: len(a.Keys()), Pick: a.Pick, Depth: a.Depth, Quota: gateway.CanReadSearchQuota(a), Off: a.Off, Mix: a.Mix, Gone: provider.SearchPluginGone(a.Vendor)}
-		if a.Key != "" {
-			j.Key = a.MaskedKey()
-		}
-		j.KeyList = []searchKeyJSON{}
-		for _, k := range a.SearchKeys() {
-			kj := searchKeyJSON{Ref: provider.SearchKeyRef(k.Key), Masked: provider.MaskSearchKey(k.Key), Off: k.Off}
-			if !k.Off {
-				kj.Rest, kj.RestUntil = gateway.SearchKeyRest(a.Vendor, k.Key)
-			}
-			j.KeyList = append(j.KeyList, kj)
-		}
-		s.SearchAPIs = append(s.SearchAPIs, j)
-	}
-	// the providers whose sign-in a search API on the list searches with
-	// (agy-cli's agy): they search the web, as that API, so they aren't
-	// named among the left out, though no model of theirs searches by
-	// itself (Kayphoon on Discord)
-	apiSearches := map[string]bool{}
-	for _, v := range provider.AllSearchVendors() {
-		j := searchVendorJSON{ID: v.ID, Name: v.Name, KeysURL: v.KeysURL, NeedURL: v.WantsURL(), KeyOptional: v.KeyOptional, Base: v.Base, Reads: v.Plugin != "" && v.Reads}
-		if v.Auth != "" {
-			name, p := provider.SearchSignIn(v)
-			j.Auth = &searchAuthJSON{Name: name}
-			if p != nil {
-				j.Auth.SignedIn = true
-				j.Auth.On = gateway.SearchAccountsOn(*p)
-				if listed[v.ID] {
-					apiSearches[p.ID] = true
-				}
-			}
-		}
-		s.SearchVendors = append(s.SearchVendors, j)
-	}
-	s.SearchProvider = gateway.Searcher()
-	s.SearchAuto, s.SearchUnused = gateway.AutoSearcher(), gateway.SearcherUnused()
-	s.SearchEfforts, s.SearchEffortNow = gateway.SearchEfforts(), gateway.SearchEffortNow()
-	if f, ok := gateway.SearcherFailed(); ok {
-		s.SearchFailed = &searchFailedJSON{Searcher: f.Searcher, Why: f.Why, NothingFound: f.NothingFound, NotSearched: f.NotSearched, Instead: f.Instead, At: f.At}
-	}
-	s.SearchChoices = []searchChoiceJSON{}
-	for _, c := range gateway.Searchers() {
-		p := c.Provider
-		j := searchChoiceJSON{ID: p.ID, Name: p.Shown(), Icon: p.Icon, Small: c.Small, SmallName: names[p.ID+"/"+c.Small], Models: []modelRef{}, Service: c.Service, Own: c.Own, Search: c.Search}
-		for _, m := range c.Models {
-			id := p.ID + "/" + m.ID
-			j.Models = append(j.Models, modelRef{ID: id, Name: cmp.Or(names[id], m.Name, m.ID), Provider: p.ID, PName: p.Shown(), Icon: p.Icon})
-		}
-		shownRefs(s.Settings, j.Models)
-		s.SearchChoices = append(s.SearchChoices, j)
-	}
-	for _, p := range gateway.RelaysSaidToSearch() {
-		s.SearchRelays = append(s.SearchRelays, p.Shown())
-	}
-	for _, p := range provider.All() {
-		if p.On() && !apiSearches[p.ID] && !slices.ContainsFunc(s.SearchChoices, func(c searchChoiceJSON) bool { return c.ID == p.ID }) && !slices.Contains(s.SearchRelays, p.Shown()) {
-			s.SearchLeftOut = append(s.SearchLeftOut, p.Shown())
-		}
-	}
-}
-
-// searchFailedJSON is gateway.SearchFailure as Settings shows it.
-type searchFailedJSON struct {
-	Searcher     string    `json:"searcher"`
-	Why          string    `json:"why,omitempty"`
-	NothingFound bool      `json:"nothingFound,omitempty"`
-	NotSearched  bool      `json:"notSearched,omitempty"`
-	Instead      string    `json:"instead,omitempty"` // who, named after it, searched in its place
-	At           time.Time `json:"at"`
 }
 
 // loginState is whether magpie opens at login, as the system will act on
@@ -1202,20 +947,7 @@ func settingsState() settingsJSON {
 	s.GatewayPaused = pausedNow()
 	s.ClaudeCodeKept = claudecode.Kept()
 	s.LANKey = "" // the retained credential belongs on disk, not in UI state
-	s.BarkKeySet, s.BarkKey = strings.TrimSpace(s.BarkKey) != "", ""
-	s.TelegramSet, s.TelegramToken = strings.TrimSpace(s.TelegramToken) != "", ""
-	s.DiscordSet, s.DiscordWebhook = strings.TrimSpace(s.DiscordWebhook) != "", ""
-	s.PushoverSet = strings.TrimSpace(s.PushoverToken) != "" && strings.TrimSpace(s.PushoverUser) != ""
-	s.PushoverToken, s.PushoverUser = "", ""
-	s.DingTalkSet, s.DingTalkWebhook, s.DingTalkSecret = strings.TrimSpace(s.DingTalkWebhook) != "", "", ""
-	s.ServerChanSet, s.ServerChanKey = strings.TrimSpace(s.ServerChanKey) != "", ""
-	s.NtfySet, s.NtfyTopic = strings.TrimSpace(s.NtfyTopic) != "", ""
-	s.NtfyTokenSet, s.NtfyToken = strings.TrimSpace(s.NtfyToken) != "", ""
-	if h := update.HookOf(s.Settings); h.On() {
-		s.UpdateHookHost, s.UpdateHookTokenSet, s.UpdateHookEnv = h.Host(), h.Token != "", h.Env
-	}
-	s.UpdateHook, s.UpdateHookToken = "", ""
-	s.UpdateHookShow = inContainer()
+	s.Settings = withoutUpdates(s.Settings)
 	// the GitHub token, masked, and where the library's requests take one
 	// from: Settings, or the environment variable named
 	own := strings.TrimSpace(s.GitHubToken)
@@ -1234,17 +966,12 @@ func settingsState() settingsJSON {
 		s.TerminalDefault = found.Default
 	}
 	s.FX = costFX(s.Settings)
-	if (s.UsageAlert > 0 || s.BalanceAlert > 0 || s.ResetReminder > 0 || s.TurnDoneAlert > 0 || s.MaskAlert || !s.CheckinAlertOff) && notifyProblem != nil {
+	if (s.UsageAlert > 0 || s.BalanceAlert > 0 || s.ResetReminder > 0 || s.TurnDoneAlert > 0 || s.MaskAlert) && notifyProblem != nil {
 		s.NotifyProblem = notifyProblem()
 	}
 	s.ProxyNow, s.ProxySource = netproxy.Describe()
 	s.Settings.Proxies, s.SavedProxies = nil, savedProxies() // passwords stay on disk
 	s.NoAccountsEnv = settings.AccountDiscoveryOff() && !s.NoAccountDiscovery
-	for _, name := range []string{"MAGPIE_OTEL_ENABLED", "MAGPIE_OTEL_ENDPOINT", "MAGPIE_OTEL_HEADERS", "MAGPIE_OTEL_METRICS", "MAGPIE_OTEL_BODIES", "MAGPIE_OTEL_BODIES_WHOLE", "MAGPIE_OTEL_SESSIONS"} {
-		if _, ok := os.LookupEnv(name); ok {
-			s.OTelEnv = true
-		}
-	}
 	login := loginState()
 	s.Login, s.LoginAllow = login != autostart.Off, login == autostart.NeedsAllowing
 	if s.LAN || s.OnNetwork {
@@ -1253,7 +980,6 @@ func settingsState() settingsJSON {
 		s.LANLazyCat, s.LANLazyCatBox = gateway.LazyCatURL(), gateway.LazyCatBox()
 		s.LANPublic = gateway.PublicURLs(s.LANURLs)
 	}
-	s.CodexWarmed, s.ClaudeWarmed = latest(provider.CodexWarmed()), latest(provider.ClaudeWarmed())
 	s.CodexUsers, s.ClaudeUsers = loginUsers("codex"), loginUsers("claude")
 	s.CodexAsyncHeld, s.CodexAsyncApp = agent.CodexAsyncHeld(), agent.CodexAsyncApp()
 	s.CodexAsyncAt = agent.CodexAsyncPointsNow("")
@@ -1261,13 +987,6 @@ func settingsState() settingsJSON {
 	s.ClaudeCache = claudeCacheState()
 	s.ClaudeAttribution = agent.ClaudeAttribution("")
 	s.CodexWindow = codexWindowUnder(s.Settings.ForAgent("codex"), agent.CodexModel(""))
-	s.WorkBuddy, s.WorkBuddyCheckins = provider.HasWorkBuddy(), provider.WorkBuddyCheckins()
-	s.Trae, s.TraeCheckins = provider.HasTrae(), provider.TraeCheckins()
-	s.MiniMax, s.MiniMaxCheckins = provider.HasMiniMax(), provider.MiniMaxCheckins()
-	s.Qoder, s.QoderCheckins = provider.HasQoder(), provider.QoderCheckins()
-	s.CheckinPlugins = provider.PluginCheckins()
-	s.CheckinRelays = provider.RelayCheckins()
-	s.CheckinAccounts = provider.CheckinAccounts()
 	s.VisionAuto, s.VisionModels, s.VisionMissing = gateway.AutoVision(), []modelRef{}, gateway.VisionMissing()
 	s.VisionEfforts, s.VisionEffortNow = gateway.VisionEfforts(), gateway.VisionEffortNow()
 	// the pickers below offer each provider's models the newest first
@@ -1325,8 +1044,7 @@ func settingsState() settingsJSON {
 	}
 	s.GroupDraftEfforts, s.GroupDraftEffortNow = draftEfforts(s.Settings, s.TranslateAuto)
 	shownRefs(s.Settings, s.MaskRouteModels)
-	searchState(&s)
-	s.ImageGenAuto, s.ImageGenModels, s.ImageGenMissing = gateway.AutoDrawer(), []modelRef{}, gateway.DrawerMissing()
+	s.ImageGenModels = []modelRef{}
 	drawersByProvider, disabled := map[string]map[string]bool{}, provider.DisabledPattern()
 	for _, p := range provider.All() {
 		if !p.On() || p.DecideOnly() {
@@ -1344,7 +1062,7 @@ func settingsState() settingsJSON {
 			drawersByProvider[p.ID] = set
 		}
 		for _, m := range catalog.NewestFirst(ds) {
-			if (p.DrawerHidden(m.ID) || disabled(p.ID, m.ID) != "") && gateway.ListedDrawer(s.ImageGen) != p.ID+"/"+m.ID {
+			if (p.DrawerHidden(m.ID) || disabled(p.ID, m.ID) != "") && gateway.ListedDrawer(s.CodexImages) != p.ID+"/"+m.ID {
 				continue
 			}
 			name := m.Name
@@ -1381,27 +1099,6 @@ func settingsState() settingsJSON {
 	if v := s.CodexImages; strings.Contains(v, "/") && !slices.ContainsFunc(s.ImageGenModels, func(m modelRef) bool { return m.ID == v }) {
 		s.PicksMissing = append(s.PicksMissing, v)
 	}
-	if v := gateway.ListedDrawer(s.ImageGen); v != s.ImageGen {
-		s.ImageGenShown = v
-	}
-	s.ImageGenHidden = gateway.DrawerHidden(s.ImageGen)
-	s.CodexNoDraw = codexNoDraw()
-	s.ImageGenEnds = gateway.PickEnding(s.ImageGen)
-	s.VideoGenAuto, s.VideoGenModels, s.VideoGenMissing = gateway.AutoVideomaker(), []modelRef{}, gateway.VideomakerMissing()
-	for _, p := range provider.All() {
-		if !p.On() || p.DecideOnly() {
-			continue
-		}
-		// one unticked in its editor or disabled is left out, but the one
-		// picked here
-		for _, m := range catalog.NewestFirst(gateway.Videomakers(p)) {
-			if (p.VideomakerHidden(m.ID) || disabled(p.ID, m.ID) != "") && s.VideoGen != p.ID+"/"+m.ID {
-				continue
-			}
-			s.VideoGenModels = append(s.VideoGenModels, modelRef{ID: p.ID + "/" + m.ID, Name: cmp.Or(m.Name, m.ID), Provider: p.ID, PName: p.Shown(), Icon: p.Icon})
-		}
-	}
-	shownRefs(s.Settings, s.VideoGenModels)
 	s.SpeechToTextAuto, s.SpeechToTextMissing, s.SpeechToTextEnds, s.SpeechToTextModels = audioSettings(catalog.ServesTranscription, s.SpeechToText)
 	s.TextToSpeechAuto, s.TextToSpeechMissing, s.TextToSpeechEnds, s.TextToSpeechModels = audioSettings(catalog.ServesSpeech, s.TextToSpeech)
 	shownRefs(s.Settings, s.SpeechToTextModels)
@@ -1671,10 +1368,16 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		page.ServeHTTP(rw, r)
 	}))
 	devRoutes(mux)
+	claudeOptionsRoutes(mux)
+	agentLaunchRoutes(mux, w)
+	usageSessionRoutes(mux, w)
 	pluginPageRoutes(mux, isWeb(w))
 	feedbackRoutes(mux)
 	appearanceRoutes(mux, w)
-	theSkydive.routes(mux, w)
+	workspaceRoutes(mux, w)
+	if !isWeb(w) {
+		workspaceReportRoutes(mux)
+	}
 	// the app's page closed or hidden: what its pages keep goes soon
 	// (awayPage); a write of nothing, so held's Changed passes it by
 	mux.HandleFunc("POST /api/page-away", func(rw http.ResponseWriter, r *http.Request) {
@@ -1695,14 +1398,12 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		// A loopback browser can reach this Web page through a tunnel.
 		// Its explicitly configured base lets artifact links follow it.
 		if isWeb(w) {
-			if at := ArtifactsAt(); at != "" {
-				boot["artifactWebBase"] = at
-			}
 		}
 		// and the version that served the page: a browser's page reloads
 		// once another answers in its place (visamzh on X), as after its
 		// own restart to update (backAsNew)
 		boot["version"] = Version
+		boot["updateDisabled"] = true
 		// and the clock the system shows, 12 or 24 hours, which no webview
 		// tells the page (iXerol on X); a browser tab keeps its own
 		if !isWeb(w) {
@@ -1777,11 +1478,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		if !isWeb(w) && !webkitPlaysVideo() {
 			boot["noVideo"] = true
 		}
-		// and whether it is a window Skydive works in (skydive.go), so its
-		// page is there from the first paint, or never
-		if theSkydive.here(w) != nil {
-			boot["skydive"] = true
-		}
 		// and whether it is a gateway's page alone (gatewaymode.go), so the
 		// pages left out never show
 		if on, why := gatewayMode(ownWeb(w)); on {
@@ -1849,9 +1545,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		out := append(append([]byte("window.bootPrefs = "), b...), ";\n"...)
 		// a browser tab's title says the name from the first paint, set
 		// here so app.js's core carries no code for it (applyPrefs keeps
-		// it current); the app's windows keep "magpie"
+		// it current); the app's windows keep the product name.
 		if n, ok := boot["name"].(string); ok && isWeb(w) {
-			t, _ := json.Marshal(n + " · magpie")
+			t, _ := json.Marshal(n + " · " + brand.Name)
 			out = append(append(append(out, "document.title = "...), t...), ";\n"...)
 		}
 		// and the icons and window colours in the accent (webappmark.go)
@@ -2363,11 +2059,11 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}{state(), unread, partly})
 	})
 	providerRoutes(mux, w)
+	importMagpieRoutes(mux)
 	providerGroupRoutes(mux)
 	importRoutes(mux)
 	usageRoutes(mux, w)
 	callerKeyRoutes(mux)
-	sessionRoutes(mux, w)
 	sessionManageRoutes(mux, w)
 	backupRoutes(mux, w)
 	dataFolderRoutes(mux, w)
@@ -2393,7 +2089,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	privacyModelRoutes(mux, w)
 	imageReaderRoutes(mux)
 	maskingRoutes(mux)
-	artifactRoutes(mux)
 	builtinRoutes(mux)
 	mux.HandleFunc("GET /api/settings", func(rw http.ResponseWriter, r *http.Request) {
 		access.MigrateLegacyLANKeyBestEffort()
@@ -2479,92 +2174,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		settingsFollowed.saved(was)
 		writeJSON(rw, settingsState())
 	})
-	// whether magpie searches for a model whose provider searches by itself
-	// too (Settings › Models › Web search)
-	mux.HandleFunc("POST /api/settings/search-all", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			On bool `json:"on"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.SearchAll = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
 	// whether a search turn whose model has no fetch tool of its own gets
 	// magpie's guarded web_fetch (Settings › Models › Web search, #9030)
 	claudeCodeDownloadRoutes(mux)
-	mux.HandleFunc("POST /api/settings/search-fetch", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			On bool `json:"on"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.SearchFetch = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// how many results a search that names no count is answered with
-	// (Settings › Models › Web search, #5545): 0 for the default; one
-	// out of range is refused by Save and nothing is written
-	mux.HandleFunc("POST /api/settings/search-count", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ N int }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		if s.SearchCount != in.N {
-			s.SearchCount = in.N
-			if err := settings.Save(s); err != nil {
-				fail(rw, err)
-				return
-			}
-		}
-		writeJSON(rw, settingsState())
-	})
-	// what reads a page for web_fetch and the chat page's read_url (Settings
-	// › Models › Web search › Read pages with; iwinux on Discord): "" for
-	// magpie's own fetch, or a search API on the list a plugin gives that
-	// reads pages; any other is refused with nothing written
-	mux.HandleFunc("POST /api/settings/page-reader", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor string `json:"vendor"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Vendor != "" {
-			v, ok := provider.SearchVendorOf(in.Vendor)
-			listed := slices.ContainsFunc(provider.StoredSearchAPIs(), func(a provider.SearchAPI) bool { return a.Vendor == in.Vendor })
-			if !ok || v.Plugin == "" || !v.Reads || !listed {
-				http.Error(rw, fmt.Sprintf("%s is not a search API on the list that reads pages", in.Vendor), http.StatusBadRequest)
-				return
-			}
-		}
-		s := settings.Load()
-		if s.PageReader != in.Vendor {
-			s.PageReader = in.Vendor
-			if err := settings.Save(s); err != nil {
-				fail(rw, err)
-				return
-			}
-		}
-		writeJSON(rw, settingsState())
-	})
 	// every agent's own telemetry off, over each agent's row (OipsAnthony
 	// on X): saved, the agents' files follow at once; an agent that
 	// couldn't is named in refused, the switch saved all the same
@@ -2609,29 +2221,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		provider.ForgetAccounts()
 		writeJSON(rw, settingsState())
 	})
-	// the version the header's Update pill is hidden for, until a newer one
-	// is out: set from the pill, cleared ("") from Settings
-	mux.HandleFunc("POST /api/settings/update-skip", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Version string `json:"version"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.UpdateSkip = strings.TrimSpace(in.Version)
-		if s.UpdateSkip != "" {
-			updates.quietAgain() // a dismissal holds for the quiet, not only the next release
-		} else {
-			updates.unhush() // Show again
-		}
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
+	mux.HandleFunc("POST /api/settings/update-skip", updateDisabled)
 	// whether the agents' lists name a model with its provider's after it or
 	// alone (#335): their files are written again, and Codex asks again
 	mux.HandleFunc("POST /api/settings/plain-names", func(rw http.ResponseWriter, r *http.Request) {
@@ -2713,26 +2303,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		s := settings.Load()
 		s.GuideHidden = in.Hidden
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// the tray panel's Artifacts tab turned off, from the tab's menu, or
-	// shown again from Settings › General (PanelArtHidden)
-	mux.HandleFunc("POST /api/settings/panel-art", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Hidden bool }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s, err := settings.LoadChecked()
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		s.PanelArtHidden = in.Hidden
 		if err := settings.Save(s); err != nil {
 			fail(rw, err)
 			return
@@ -3273,7 +2843,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		writeJSON(rw, settingsState())
 	})
-	mux.HandleFunc("POST /api/settings/codex-draw", giveCodexDrawing)
 	// the service tier every request of Codex's goes at (JackyFill on X):
 	// "" as Codex asks it, "default" with none, "priority" or "ultrafast"
 	mux.HandleFunc("POST /api/settings/codex-service-tier", func(rw http.ResponseWriter, r *http.Request) {
@@ -3330,66 +2899,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		writeJSON(rw, settingsState())
 	})
-	// Warm up now: one Codex or Claude account's warm-up sent at once, and
-	// why it failed
-	mux.HandleFunc("POST /api/warm-now", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Agent, User string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := provider.WarmNow(r.Context(), in.Agent, in.User); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]bool{"ok": true})
-	})
-	// Warm up all: each of a Codex or Claude agent's accounts in use and not
-	// in a window already warmed at once, and what each came to
-	mux.HandleFunc("POST /api/warm-all", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Agent string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		rs, err := provider.WarmAll(r.Context(), in.Agent)
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]any{"results": rs})
-	})
-	// a Claude account's own daily warm-up time, the same (DD on Discord)
-	mux.HandleFunc("POST /api/settings/claude-warm-at", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ User, At, Zone string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := provider.SetClaudeWarmAt(in.User, in.At, in.Zone); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// whether a Codex account spends one of its resets by itself once its
-	// week is used up, the Usage card's toggle, set on its own
-	// a Codex account's own daily warm-up time: "06:00", "off", or "" to
-	// follow the one for all (#957)
-	mux.HandleFunc("POST /api/settings/codex-warm-at", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ User, At, Zone string } // Zone: the browser's, the time's (plugins#1346)
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := provider.SetCodexWarmAt(in.User, in.At, in.Zone); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// a Codex account's auto-use of its resets: at both times, or with When
-	// ("week" or "expiring") at that one alone, the other kept (#2078)
+	// whether a Codex account spends its credits once its allowance is
+	// used up, the Usage card's toggle, set on its own, and with Last
+	// whether only after everything else (left as it is when not sent)
 	mux.HandleFunc("POST /api/settings/codex-auto-reset", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			User string
@@ -3414,23 +2926,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		writeJSON(rw, settingsState())
 	})
-	// how long before a Codex reset about to run out unused it is spent,
-	// for every account with "before one expires" on; 0 is the default
-	mux.HandleFunc("POST /api/settings/codex-reset-lead", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Minutes int }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := provider.SetCodexResetLead(in.Minutes); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// which Codex resets are spent by themselves, by the days they have
-	// left: at least Least and at most Most, 0 for no bound (both 0 is
-	// every one, the default)
 	mux.HandleFunc("POST /api/settings/codex-reset-days", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ Least, Most int }
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -3460,6 +2955,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	// whether a Codex account spends its credits once its allowance is
 	// used up, the Usage card's toggle, set on its own, and with Last
 	// whether only after everything else (left as it is when not sent)
+
 	mux.HandleFunc("POST /api/settings/codex-credits", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			User  string
@@ -3518,124 +3014,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		writeJSON(rw, settingsState())
 	})
-	// whether WorkBuddy's daily check-in is pressed each day, the Usage
-	// card's toggle (#694), set on its own as Settings' is
-	mux.HandleFunc("POST /api/settings/workbuddy-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ On bool }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.WorkBuddyCheckin = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// and Trae CN's (#694)
-	mux.HandleFunc("POST /api/settings/trae-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ On bool }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.TraeCheckin = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// and MiniMax Code's (#811)
-	mux.HandleFunc("POST /api/settings/minimax-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ On bool }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.MiniMaxCheckin = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// and Qoder's daily credits
-	mux.HandleFunc("POST /api/settings/qoder-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ On bool }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.QoderCheckin = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// a relay's daily check-in, on or off, by provider id
-	mux.HandleFunc("POST /api/settings/relay-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Provider string
-			On       bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := provider.SetRelayCheckin(in.Provider, in.On); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// one check-in's own time of day, by its By ("relay:<id>",
-	// "plugin:<id>", "trae", "" WorkBuddy's): "21:30", or "" to follow the
-	// time for every vendor (dsl_492)
-	mux.HandleFunc("POST /api/settings/checkin-at", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ By, At, Zone string } // Zone: the browser's, the time's (plugins#1346)
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := provider.SetCheckinAt(in.By, in.At, in.Zone); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// and a plugin's own daily check-in, by its provider
-	mux.HandleFunc("POST /api/settings/plugin-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Provider string
-			On       bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Provider == "" {
-			fail(rw, errors.New("no provider"))
-			return
-		}
-		s := settings.Load()
-		s.PluginCheckins = maps.Clone(s.PluginCheckins)
-		if s.PluginCheckins == nil {
-			s.PluginCheckins = map[string]bool{}
-		}
-		s.PluginCheckins[in.Provider] = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
 	// and a switch a plugin declares for its provider (auth.options, #2038),
 	// by the plugin's own provider id, handed to the running host at once
 	mux.HandleFunc("POST /api/settings/plugin-option", func(rw http.ResponseWriter, r *http.Request) {
@@ -3671,55 +3049,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		_ = plugin.SetProviderOptions(ctx)
 		cancel()
-		writeJSON(rw, settingsState())
-	})
-	// and one account's daily check-in, whichever vendor's (#1902): off
-	// leaves it out while its vendor's is on
-	mux.HandleFunc("POST /api/settings/checkin-account", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Key string
-			On  bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Key == "" {
-			fail(rw, errors.New("no account"))
-			return
-		}
-		s := settings.Load()
-		off := slices.DeleteFunc(slices.Clone(s.CheckinOff), func(k string) bool { return k == in.Key })
-		if !in.On {
-			off = append(off, in.Key)
-		}
-		if len(off) == 0 {
-			off = nil
-		}
-		s.CheckinOff = off
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// and whether Check in all takes a vendor's accounts in (#9907,
-	// wxkwxk666 on X): off leaves the vendor out whole, on leaves out Skip,
-	// keys of its accounts
-	mux.HandleFunc("POST /api/settings/checkin-all", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			By   string
-			Off  bool
-			Skip []string
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := provider.SetCheckinAll(in.By, in.Off, in.Skip); err != nil {
-			fail(rw, err)
-			return
-		}
 		writeJSON(rw, settingsState())
 	})
 	// how large the window and the panel are drawn: Settings' choice and
@@ -4145,399 +3474,8 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		writeJSON(rw, settingsState())
 	})
-	// the Bark target every alert also goes to, and the time of the daily
-	// summary (EV_John_Liu on X). A field left out stays; the key, "" takes it
-	// away. The key is written and never read back by the page. zone is
-	// the browser's, which the time was typed in (plugins#1346).
-	mux.HandleFunc("POST /api/settings/bark", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Server *string `json:"server"`
-			Key    *string `json:"key"`
-			Daily  *string `json:"daily"`
-			Zone   string  `json:"zone"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		if in.Server != nil {
-			s.BarkServer = *in.Server
-		}
-		if in.Key != nil {
-			s.BarkKey = *in.Key
-		}
-		if in.Daily != nil {
-			s.BarkDaily = *in.Daily
-			s.SetClockZone(settings.ClockBarkDaily, in.Zone)
-		}
-		if err := settings.CheckBark(s.BarkServer, s.BarkKey, s.BarkDaily); err != nil {
-			fail(rw, err)
-			return
-		}
-		summaryNeedsChannel(&s)
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// a push to the saved Bark target, to see that it arrives
-	mux.HandleFunc("POST /api/bark/test", func(rw http.ResponseWriter, r *http.Request) {
-		s := settings.Load()
-		t := barkTarget(s)
-		if !t.On() {
-			fail(rw, fmt.Errorf("no Bark device key is set"))
-			return
-		}
-		title, body := barkTestText(trayLang(s.Lang, systemLang), "Bark")
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		defer cancel()
-		if err := bark.Push(ctx, t, title, body); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]bool{"ok": true})
-	})
-	// a Telegram bot's token and chat, a Discord webhook (gandli on X),
-	// Pushover's token and user key (VersunPan on X), a DingTalk robot's
-	// webhook and signing secret and a ServerChan SendKey (yingxianyu on
-	// X), and an ntfy topic with its server and access token (KFCMacdonald_s
-	// on X), that every alert and the daily summary also go to. A field left
-	// out stays; "" takes it away, DingTalk's webhook taken away takes its
-	// secret too, and ntfy's topic its server and token. An ntfy token stays
-	// with the server it was set for: a server named without it, a pasted
-	// topic's too, leaves it behind. The tokens, the webhooks, the user key,
-	// the secret, the SendKey and the topic are written and never read back
-	// by the page.
-	// telegramAPI is the Bot API server Telegram's go to, "" Telegram's own
-	// (Hexguu on X); it is no secret, and Save checks it and keeps it with
-	// no slash at its end.
-	mux.HandleFunc("POST /api/settings/alert-channels", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			TelegramToken  *string `json:"telegramToken"`
-			TelegramChat   *string `json:"telegramChat"`
-			TelegramAPI    *string `json:"telegramAPI"`
-			DiscordWebhook *string `json:"discordWebhook"`
-			PushoverToken  *string `json:"pushoverToken"`
-			PushoverUser   *string `json:"pushoverUser"`
-			DingTalkHook   *string `json:"dingtalkWebhook"`
-			DingTalkSecret *string `json:"dingtalkSecret"`
-			ServerChanKey  *string `json:"serverChanKey"`
-			NtfyServer     *string `json:"ntfyServer"`
-			NtfyTopic      *string `json:"ntfyTopic"`
-			NtfyToken      *string `json:"ntfyToken"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		if in.TelegramToken != nil {
-			s.TelegramToken = *in.TelegramToken
-		}
-		if in.TelegramChat != nil {
-			s.TelegramChat = *in.TelegramChat
-		}
-		if in.TelegramAPI != nil {
-			s.TelegramAPI = *in.TelegramAPI
-		}
-		if in.DiscordWebhook != nil {
-			s.DiscordWebhook = *in.DiscordWebhook
-		}
-		if in.PushoverToken != nil {
-			s.PushoverToken = *in.PushoverToken
-		}
-		if in.PushoverUser != nil {
-			s.PushoverUser = *in.PushoverUser
-		}
-		if in.DingTalkSecret != nil {
-			s.DingTalkSecret = *in.DingTalkSecret
-		}
-		if in.DingTalkHook != nil {
-			if s.DingTalkWebhook = *in.DingTalkHook; strings.TrimSpace(s.DingTalkWebhook) == "" {
-				s.DingTalkSecret = ""
-			}
-		}
-		if in.ServerChanKey != nil {
-			s.ServerChanKey = *in.ServerChanKey
-		}
-		ntfyWas := s.NtfyServer
-		if in.NtfyServer != nil {
-			s.NtfyServer = *in.NtfyServer
-		}
-		if in.NtfyToken != nil {
-			s.NtfyToken = *in.NtfyToken
-		}
-		if in.NtfyTopic != nil {
-			if s.NtfyTopic = *in.NtfyTopic; strings.TrimSpace(s.NtfyTopic) == "" {
-				s.NtfyServer, s.NtfyToken = "", ""
-			}
-		}
-		s.NtfyServer, s.NtfyTopic, s.NtfyToken = settings.NormalNtfy(s.NtfyServer, s.NtfyTopic, s.NtfyToken)
-		if in.NtfyToken == nil && s.NtfyServer != ntfyWas {
-			s.NtfyToken = ""
-		}
-		if err := settings.CheckTelegram(s.TelegramToken, s.TelegramChat); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := settings.CheckDiscord(s.DiscordWebhook); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := settings.CheckPushover(s.PushoverToken, s.PushoverUser); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := settings.CheckDingTalk(s.DingTalkWebhook, s.DingTalkSecret); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := settings.CheckServerChan(s.ServerChanKey); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := settings.CheckNtfy(s.NtfyServer, s.NtfyTopic, s.NtfyToken); err != nil {
-			fail(rw, err)
-			return
-		}
-		summaryNeedsChannel(&s)
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// the update webhook a container calls to be updated (update.Hook;
-	// Sunwuyuan on Discord), and its token: written and never read back by
-	// the page, as the alert channels' are. A field left out stays; ""
-	// takes it away, and the address taken away takes its token too.
-	mux.HandleFunc("POST /api/settings/update-hook", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Hook  *string `json:"hook"`
-			Token *string `json:"token"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		if in.Hook != nil {
-			if s.UpdateHook = strings.TrimSpace(*in.Hook); s.UpdateHook == "" {
-				s.UpdateHookToken = ""
-			}
-		}
-		if in.Token != nil {
-			s.UpdateHookToken = *in.Token
-		}
-		if err := settings.CheckUpdateHook(s.UpdateHook, s.UpdateHookToken); err != nil {
-			fail(rw, err)
-			return
-		}
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// a message to the saved Telegram chat, Discord webhook, Pushover user,
-	// DingTalk robot, ServerChan SendKey or ntfy topic, to see that it arrives
-	mux.HandleFunc("POST /api/alert-channels/test", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			To string `json:"to"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		var c *channel
-		for _, x := range channels(s) {
-			if x.name == in.To && x.name != "bark" {
-				c = &x
-			}
-		}
-		name := channelName(in.To, "en")
-		if name == "" {
-			fail(rw, fmt.Errorf("no such alert channel: %q", in.To))
-			return
-		}
-		if c == nil {
-			fail(rw, fmt.Errorf("%s isn't set", name))
-			return
-		}
-		title, body := barkTestText(trayLang(s.Lang, systemLang), channelName(in.To, trayLang(s.Lang, systemLang)))
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		defer cancel()
-		if err := c.send(ctx, title, body); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]bool{"ok": true})
-	})
-	// the GitHub download mirror updates come through (#893), the same
-	// setting `magpie update mirror` sets: a full https:// prefix, or ""
-	// for GitHub itself. The feed and its checksums are never the mirror's.
-	mux.HandleFunc("POST /api/settings/update-mirror", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Mirror string `json:"mirror"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		m := strings.TrimSpace(in.Mirror)
-		if m != "" {
-			if err := update.CheckMirrorURL(m); err != nil {
-				fail(rw, err)
-				return
-			}
-		}
-		s := settings.Load()
-		s.UpdateMirror = m
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// a web search API added, given a new key or address, switched on or
-	// off, or taken away; or the APIs put in a new order (#2286); or those
-	// asked together named (Mix: two or more, or none for one at a time,
-	// #2845)
-	mux.HandleFunc("POST /api/settings/search-api", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor, Key, Pick, Depth string
-			URL                      *string
-			Remove                   bool
-			On                       *bool
-			Arrange                  []string
-			Mix                      []string
-			// Append: the keys typed for an API added before go after its
-			// own, which stay, rather than in their place
-			Append bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		// an omitted url keeps the saved base URL (pick/depth updates); an
-		// explicit empty url ("") resets it to the vendor's own
-		vendor := strings.ToLower(strings.TrimSpace(in.Vendor))
-		urlVal := ""
-		if in.URL != nil {
-			urlVal = *in.URL
-		} else if as := provider.StoredSearchAPIs(); len(as) > 0 {
-			if i := slices.IndexFunc(as, func(a provider.SearchAPI) bool { return a.Vendor == vendor }); i >= 0 {
-				urlVal = as[i].URL
-			}
-		}
-		var err error
-		switch {
-		case in.Arrange != nil:
-			err = provider.ArrangeSearchAPIs(in.Arrange)
-		case in.Mix != nil:
-			err = provider.MixSearchAPIs(in.Mix)
-		case in.Remove:
-			err = provider.RemoveSearchAPI(in.Vendor)
-		case in.On != nil:
-			err = provider.SwitchSearchAPI(in.Vendor, *in.On)
-		case in.Append && in.Key != "" && slices.ContainsFunc(provider.StoredSearchAPIs(), func(a provider.SearchAPI) bool { return a.Vendor == vendor }):
-			if err = provider.SetSearchAPI(provider.SearchAPI{Vendor: in.Vendor, URL: urlVal, Pick: in.Pick, Depth: in.Depth}); err == nil {
-				_, _, err = provider.AddSearchKeys(vendor, in.Key)
-			}
-		default:
-			err = provider.SetSearchAPI(provider.SearchAPI{Vendor: in.Vendor, Key: in.Key, URL: urlVal, Pick: in.Pick, Depth: in.Depth})
-		}
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// one search API's list of keys (辰林鸭~ on Discord): keys added, one
-	// removed or switched on or off, or the list put in a new order, each
-	// key named by its ref (provider.SearchKeyRef), never by itself
-	mux.HandleFunc("POST /api/settings/search-keys", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor, Add, Ref string
-			Remove           bool
-			On               *bool
-			Arrange          []string
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		var err error
-		added, had := 0, 0
-		switch {
-		case in.Arrange != nil:
-			err = provider.ArrangeSearchKeys(in.Vendor, in.Arrange)
-		case in.Add != "":
-			added, had, err = provider.AddSearchKeys(in.Vendor, in.Add)
-		case in.Remove:
-			err = provider.RemoveSearchKey(in.Vendor, in.Ref)
-		case in.On != nil:
-			err = provider.SwitchSearchKey(in.Vendor, in.Ref, *in.On)
-		default:
-			err = fmt.Errorf("nothing to change")
-		}
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]any{"settings": settingsState(), "added": added, "had": had})
-	})
-	// a search API's saved key, for its row's Show button (OnurBen on
-	// Discord); like a provider's, it never leaves this machine
-	mux.HandleFunc("POST /api/settings/search-key", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Vendor, Ref string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Ref != "" { // one key of its list
-			k, err := provider.SearchKeyOf(in.Vendor, in.Ref)
-			if err != nil {
-				fail(rw, err)
-				return
-			}
-			writeJSON(rw, map[string]string{"key": k})
-			return
-		}
-		for _, a := range provider.StoredSearchAPIs() {
-			if a.Vendor == in.Vendor {
-				writeJSON(rw, map[string]string{"key": a.Key})
-				return
-			}
-		}
-		fail(rw, fmt.Errorf("no search API %q", in.Vendor))
-	})
-	// what each of a search API's keys has used of its limit (SlouchyQuill
-	// on Discord), the keys masked; fresh reads again what was read lately
-	mux.HandleFunc("POST /api/settings/search-quota", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor string
-			Fresh  bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		for _, a := range provider.StoredSearchAPIs() {
-			if a.Vendor == in.Vendor {
-				qs := gateway.SearchQuotas(r.Context(), a, in.Fresh)
-				if qs == nil {
-					qs = []gateway.SearchKeyQuota{}
-				}
-				writeJSON(rw, map[string]any{"keys": qs})
-				return
-			}
-		}
-		fail(rw, fmt.Errorf("no search API %q", in.Vendor))
-	})
+	mux.HandleFunc("POST /api/settings/update-hook", updateDisabled)
+	mux.HandleFunc("POST /api/settings/update-mirror", updateDisabled)
 	// the config folder only: the page names no path, so it can't open others
 	mux.HandleFunc("POST /api/settings/reveal", func(rw http.ResponseWriter, r *http.Request) {
 		if err := w.OpenFolder(settings.Dir()); err != nil {
@@ -4620,13 +3558,8 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 				w.Quit()
 			}
 		case "askupdate":
-			// the panel's Update on Before updating: the window asks
-			// (updateask.go); a page with no window to open restarts
-			if a, ok := w.(updateAsker); ok {
-				go a.AskUpdate()
-				writeJSON(rw, map[string]bool{"asked": true})
-				return
-			}
+			updateDisabled(rw, r)
+			return
 		case "fit":
 			if h, g, ok := parseFit(r.URL.Query()); ok {
 				w.FitPanel(h, g)
@@ -4681,10 +3614,7 @@ func held(h http.Handler) http.Handler {
 			// and the files read, not looked at again for each look-up
 			defer filememo.Hold()()
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/sessions") || strings.HasPrefix(r.URL.Path, "/api/usage") {
-			if strings.HasPrefix(r.URL.Path, "/api/sessions") {
-				historyAsked.Or(askedSessions)
-			}
+		if strings.HasPrefix(r.URL.Path, "/api/usage") {
 			// a page waits on the session files: the warm-up reading
 			// them reads at full speed meanwhile
 			defer sessions.Ask()()
@@ -4727,12 +3657,18 @@ func held(h http.Handler) http.Handler {
 // disk (settingsState), for /api/state, which is polled, and the start's
 // read of the last one (lastKnown), which puts today's settings in it
 func stateSettings(s settings.Settings) settings.Settings {
-	s.Proxies, s.LANKey, s.BarkKey, s.GitHubToken = nil, "", "", ""
-	s.TelegramToken, s.DiscordWebhook = "", ""
-	s.PushoverToken, s.PushoverUser = "", ""
-	s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = "", "", ""
-	s.NtfyTopic, s.NtfyToken = "", ""
+	s.Proxies, s.LANKey, s.GitHubToken = nil, "", ""
+	return withoutUpdates(s)
+}
+
+// Ignore legacy preferences in every response without changing the user's file.
+func withoutUpdates(s settings.Settings) settings.Settings {
+	s.NoAutoUpdate, s.NoAutoDownload, s.NoUpdatePill = true, true, true
+	s.AutoRestart, s.UpdateEvery = false, 0
+	s.NoWhatsNew, s.WhatsNew = true, settings.WhatsNewOff
 	s.UpdateHook, s.UpdateHookToken = "", ""
+	s.UpdateProxy, s.UpdateProxyCustom = "", ""
+	s.UpdateSource, s.UpdateChannel, s.UpdateMirror, s.UpdateSkip = "", "", "", ""
 	return s
 }
 

@@ -45,8 +45,6 @@ var (
 var jobModels = []jobModel{
 	{label: "Image recognition", in: inModels, at: func(s *settings.Settings) *string { return &s.Vision }},
 	{label: "Translation", in: inModelsMore, at: func(s *settings.Settings) *string { return &s.Translate }},
-	{label: "Image generation", in: inModels, at: func(s *settings.Settings) *string { return &s.ImageGen }},
-	{label: "Video generation", in: inModels, at: func(s *settings.Settings) *string { return &s.VideoGen }},
 	{label: "Speech to text", in: inModels, at: func(s *settings.Settings) *string { return &s.SpeechToText }},
 	{label: "Text to speech", in: inModels, at: func(s *settings.Settings) *string { return &s.TextToSpeech }},
 	{label: "Instead of masking, send to", in: inPrivacy, at: func(s *settings.Settings) *string { return &s.RedactRouteTo },

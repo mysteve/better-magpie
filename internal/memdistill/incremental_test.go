@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -745,66 +744,5 @@ func TestFailedReadNotMarkedDone(t *testing.T) {
 	runOnce(t, sb)
 	if st, _ := Load(); st.Done["codex/s"].IsZero() || !slices.Equal(sb.asked, []string{"a/m User: one"}) {
 		t.Fatalf("not read once readable: %v %q", st.Done, sb.asked)
-	}
-}
-
-// A session the gateway recorded past transcriptMax (400K characters) is
-// read on from its cursor through what the gateway recorded
-// (sessions.GatewayTranscriptAfter), to its last turn: none is left
-// unread, nor marked read unread.
-func TestGatewaySessionPastTranscriptMaxReadOn(t *testing.T) {
-	sb := newSandbox(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(sb.dir, "config"))
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sessions.SetGatewayRecording(false, true) })
-	at := time.Now().UTC().Add(-time.Hour)
-	const turns, size = 60, 7_990
-	for i := range turns {
-		turn := sessions.GatewayTurn{Agent: "codex", Session: "g", Time: at.Add(time.Duration(i) * time.Second),
-			Input:  []sessions.Part{userSaid(fmt.Sprintf("gw %02d %s", i, strings.Repeat("b", size)))},
-			Output: []sessions.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprintf("ok %02d", i)}}}
-		if err := sessions.SaveGatewayTurn(turn); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// the gateway's own reads: the first stops at transcriptMax and says
-	// so (Tail); the read after it goes on to the last turn
-	first, err := sessions.GatewayTranscript("codex", "g")
-	if err != nil || !first.Tail || len(first.Parts) >= 2*turns || len(first.Parts) == 0 {
-		t.Fatalf("first read: %d parts, tail %v, %v", len(first.Parts), first.Tail, err)
-	}
-	n := first.From + len(first.Parts)
-	rest, err := sessions.GatewayTranscriptAfter("codex", "g", n)
-	if err != nil || rest.From != n || len(rest.Parts) == 0 || rest.Tail {
-		t.Fatalf("read after %d: %d parts from %d, tail %v, %v", n, len(rest.Parts), rest.From, rest.Tail, err)
-	}
-	if got := rest.Parts[len(rest.Parts)-1].Text; got != fmt.Sprintf("ok %02d", turns-1) {
-		t.Fatalf("last part read %q", got)
-	}
-	if rest.Parts[0].Text == first.Parts[len(first.Parts)-1].Text {
-		t.Fatalf("read after %d gave its last part again", n)
-	}
-	// memdistill, reading it through them run after run
-	on(t, "")
-	read = transcriptOf
-	sb.list = append(sb.list, sessions.Session{Agent: "codex", ID: "g", Cwd: filepath.Join(sb.dir, "proj"), Last: sb.at.Add(-time.Hour), Transcript: true, Gateway: true})
-	asked := sb.users()
-	for range 3 * turns {
-		runOnce(t, sb)
-		st, _ := Load()
-		if !st.Done["codex/g"].IsZero() {
-			break
-		}
-		sb.at = sb.at.Add(time.Hour)
-	}
-	last := fmt.Sprintf("User: gw %02d ", turns-1)
-	st, _ := Load()
-	if st.Done["codex/g"].IsZero() || st.Cursors["codex/g"].N != 2*turns || !slices.ContainsFunc(*asked, func(u string) bool { return strings.Contains(u, last) }) {
-		t.Fatalf("last turn never read: done %v, cursor %+v, %d asks", st.Done["codex/g"], st.Cursors["codex/g"], len(*asked))
-	}
-	if len(*asked) < 2 {
-		t.Fatalf("read in %d ask: never past the first read", len(*asked))
 	}
 }

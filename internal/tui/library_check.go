@@ -139,7 +139,7 @@ func reportCmd(r libRow) tea.Cmd {
 	kind, key := r.checked()
 	c, ok := libChecks[kind]
 	if !ok {
-		return nil // the instructions and rtk aren't checked
+		return nil // instructions are not checked
 	}
 	return func() tea.Msg {
 		rep, err := c.one(key)

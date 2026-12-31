@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/brand"
 	"github.com/yetone/magpie/internal/deskentry"
 	"github.com/yetone/magpie/internal/proc"
 )
@@ -35,7 +36,7 @@ func dataHome() string {
 // entry that claims the scheme, then the desktop's default for it. The
 // entry also binds magpie's windows to it (StartupWMClass) and has its icon
 // installed beside it. An entry that already runs this executable, claims
-// it and names the window class is left alone.
+// it and names the window class only needs its original display name updated.
 func registerScheme() error {
 	// The package supplies the host entry; this executable is inside the sandbox.
 	if os.Getenv("FLATPAK_ID") != "" {
@@ -54,11 +55,22 @@ func registerScheme() error {
 	data := dataHome()
 	iconErr := installIcon(data)
 	dir := filepath.Join(data, "applications")
-	path := filepath.Join(dir, "magpie.desktop")
+	path := filepath.Join(dir, brand.DirName+".desktop")
 	run, entry := schemeEntry(exe)
-	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), run) && strings.Contains(string(old), "x-scheme-handler/magpie") &&
-		strings.Contains(string(old), "\nStartupWMClass="+programName+"\n") {
-		return iconErr
+	if old, err := os.ReadFile(path); err == nil {
+		text := string(old)
+		if strings.Contains(text, run) && strings.Contains(text, "x-scheme-handler/"+brand.Scheme) &&
+			strings.Contains(text, "\nStartupWMClass="+programName+"\n") {
+			// Preserve local changes, including any custom Name.
+			entry = strings.Replace(text, "\nName="+brand.DirName+"\n", "\nName="+brand.Name+"\n", 1)
+			if entry == text {
+				return iconErr
+			}
+		} else if _, rest, ok := strings.Cut(text, "\nName="); ok {
+			if name, _, _ := strings.Cut(rest, "\n"); name != "" && name != brand.DirName {
+				entry = strings.Replace(entry, "\nName="+brand.Name+"\n", "\nName="+name+"\n", 1)
+			}
+		}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -67,7 +79,7 @@ func registerScheme() error {
 		return err
 	}
 	_ = proc.Command("update-desktop-database", dir).Run()
-	return errors.Join(iconErr, proc.Command("xdg-mime", "default", "magpie.desktop", "x-scheme-handler/magpie").Run())
+	return errors.Join(iconErr, proc.Command("xdg-mime", "default", brand.DirName+".desktop", "x-scheme-handler/"+brand.Scheme).Run())
 }
 
 // schemeEntry is the desktop entry that starts exe, and its Exec line.
@@ -75,22 +87,22 @@ func schemeEntry(exe string) (run, entry string) {
 	run = "Exec=" + deskentry.Word(exe) + " %u"
 	return run, `[Desktop Entry]
 Type=Application
-Name=magpie
+Name=` + brand.Name + `
 Comment=Every agent's model. One place.
 ` + run + `
-Icon=magpie
+Icon=` + brand.DirName + `
 StartupWMClass=` + programName + `
 Categories=Development;Utility;
-MimeType=x-scheme-handler/magpie;
+MimeType=x-scheme-handler/` + brand.Scheme + `;
 Terminal=false
 `
 }
 
-// installIcon puts magpie's icon where the entry's Icon=magpie is looked
+// installIcon puts better-workspace's icon where the entry's Icon is looked
 // up, the user's hicolor theme, unless the same picture is there already.
 func installIcon(data string) error {
 	dir := filepath.Join(data, "icons", "hicolor", "256x256", "apps")
-	path := filepath.Join(dir, "magpie.png")
+	path := filepath.Join(dir, brand.DirName+".png")
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, desktopIcon) {
 		return nil
 	}

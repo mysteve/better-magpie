@@ -145,7 +145,6 @@ func TestSettleTier(t *testing.T) {
 func TestImageTierPrecedence(t *testing.T) {
 	fresh(t)
 	st := settings.Load()
-	st.ImageResolution = "2K"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +163,6 @@ func TestImageTierPrecedence(t *testing.T) {
 	if _, err := ImageTier("8K", ""); err == nil {
 		t.Fatal("8K taken")
 	}
-	st.ImageResolution = "8K"
 	if err := settings.Save(st); err == nil {
 		t.Fatal("settings took 8K")
 	}
@@ -255,41 +253,5 @@ func TestImagesAPIResolution(t *testing.T) {
 
 	if code, _, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"relay/gpt-image-2","prompt":"a magpie","resolution":"8K"}`); code != 400 || !strings.Contains(raw, "1K, 2K or 4K") {
 		t.Fatalf("8K: %d %s", code, raw)
-	}
-}
-
-// generate_image asks Settings' resolution when the agent names no size,
-// and says what size each image came back at, and when that is under the
-// tier asked.
-func TestImageMCPAsksTheSetResolution(t *testing.T) {
-	s, e := tierEaseled(t, pngOf(2048, 1152))
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.running.Wait)
-	st := settings.Load()
-	st.ImageResolution = "4K"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	h := lanGuard(s.Handler())
-	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "size": "16:9"})))
-	if m.Result.IsError {
-		t.Fatalf("drawn: %+v", m)
-	}
-	if got := e.sent()[0]["size"]; got != "3840x2160" {
-		t.Fatalf("sent size %v", got)
-	}
-	if text := m.Result.Content[0].Text; !strings.Contains(text, "2048x1152 pixels, under the 4K asked") {
-		t.Fatalf("said %q", text)
-	}
-
-	// a size of the agent's own is the size: no tier goes beside it
-	readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "size": "1536x1024"})))
-	if got := e.sent()[1]["size"]; got != "1536x1024" {
-		t.Fatalf("sent size %v", got)
-	}
-	// and so is one the agent names in resolution
-	readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "resolution": "1K"})))
-	if got := e.sent()[2]["size"]; got != "1024x1024" {
-		t.Fatalf("sent size %v", got)
 	}
 }

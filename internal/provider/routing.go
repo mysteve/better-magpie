@@ -562,11 +562,6 @@ type Limit struct {
 	// (QuotaWindow.Extra): its cap holds the account as
 	// ClaudeNoExtraUsage would (Allowance.extraCapped), not outright
 	extra bool
-	// ResetRunsOut is when the reset the account spends by itself before
-	// it runs out does (resetRunsOut): spent then, it starts this window
-	// again — at Restarts, which routing takes for the window's renewal
-	// when it is the sooner. Zero when none will be spent so.
-	ResetRunsOut time.Time
 	// RunsOut is when the soonest of what the window has left is lost,
 	// apart from its reset (QuotaWindow.RunsOutAt): zero when not known.
 	RunsOut time.Time
@@ -624,50 +619,6 @@ func (a Allowance) WeekUsedUp(now time.Time) bool {
 		}
 	}
 	return false
-}
-
-// Restarts is when an auto-used reset starts the account's windows again,
-// as the Codex reset about to run out is spent (expiringResetSpent):
-// resetLead before it runs out, or now when the account is held up
-// past then. What they have left then is lost, as at their own reset, so
-// Use before expiry and Smart take it for their renewal when it comes sooner
-// (#717, #718). Zero when none will be.
-func (a Allowance) Restarts(now time.Time) time.Time {
-	for _, l := range a {
-		if !l.ResetRunsOut.IsZero() {
-			stopped, back := a.heldUp()
-			return expiringResetSpent(l.ResetRunsOut, now, stopped, back)
-		}
-	}
-	return time.Time{}
-}
-
-// heldUp is usedUp and BackAt by an allowance: whether a window that
-// stops the account, for every model, is used up, and when the last of
-// those starts again (zero when one doesn't say).
-func (a Allowance) heldUp() (stopped bool, back time.Time) {
-	for _, l := range a {
-		if l.Model != "" || l.matches != nil || l.Used < 100 {
-			continue
-		}
-		if l.Resets.IsZero() {
-			return true, time.Time{}
-		}
-		if !stopped || l.Resets.After(back) {
-			back = l.Resets
-		}
-		stopped = true
-	}
-	return stopped, back
-}
-
-// restarted is when a window that renews at renews (zero: not known) is
-// started again: at restart (Restarts) when that is the sooner.
-func restarted(renews, restart time.Time) time.Time {
-	if !restart.IsZero() && (renews.IsZero() || restart.Before(renews)) {
-		return restart
-	}
-	return renews
 }
 
 func (l Limit) applies(model string) bool {
@@ -835,11 +786,10 @@ func (a Allowance) Renewal(model string, now time.Time) []time.Time {
 // biggest first, each Resets its renewal.
 func (a Allowance) renewing(model string, now time.Time) []Limit {
 	model = strings.ToLower(model)
-	restart := a.Restarts(now)
 	var ls []Limit
 	for _, l := range a {
 		if l.applies(model) {
-			ls = append(ls, l.renewing(now, restart))
+			ls = append(ls, l.renewing(now))
 		}
 	}
 	sort.SliceStable(ls, func(i, j int) bool {
@@ -853,7 +803,7 @@ func (a Allowance) renewing(model string, now time.Time) []Limit {
 
 // renewing is l with Resets its renewal as Renewal tells it; restart is
 // Allowance.Restarts.
-func (l Limit) renewing(now, restart time.Time) Limit {
+func (l Limit) renewing(now time.Time) Limit {
 	if !l.Resets.After(now) {
 		l.Used, l.Amount = 0, 0 // its reset has passed: empty again
 		l.Resets = time.Time{}
@@ -869,7 +819,6 @@ func (l Limit) renewing(now, restart time.Time) Limit {
 	if l.RunsOut.After(now) && (l.Resets.IsZero() || l.RunsOut.Before(l.Resets)) {
 		l.Resets = l.RunsOut
 	}
-	l.Resets = restarted(l.Resets, restart)
 	return l
 }
 
@@ -889,14 +838,13 @@ func (l Limit) renewing(now, restart time.Time) Limit {
 // reset.
 func (a Allowance) LostAt(model string, now time.Time) time.Time {
 	model = strings.ToLower(model)
-	restart := a.Restarts(now)
 	var first, longer time.Time
 	var capped, budget bool
 	for _, l := range a {
 		if !l.applies(model) {
 			continue
 		}
-		at := l.renewing(now, restart).Resets
+		at := l.renewing(now).Resets
 		first = sooner(first, at)
 		switch {
 		case l.Span > 0 && l.Span < budgetSpan:
@@ -907,7 +855,7 @@ func (a Allowance) LostAt(model string, now time.Time) time.Time {
 		default:
 			budget = true
 			l.Span = 0 // not started, its end isn't set: not a span from now
-			longer = sooner(longer, l.renewing(now, restart).Resets)
+			longer = sooner(longer, l.renewing(now).Resets)
 		}
 	}
 	if capped && budget {
@@ -930,7 +878,7 @@ func (a Allowance) FreeEnds(model string, now time.Time) time.Time {
 	var first time.Time
 	for _, l := range a[0].beside {
 		if l.applies(model) {
-			first = sooner(first, l.renewing(now, time.Time{}).Resets)
+			first = sooner(first, l.renewing(now).Resets)
 		}
 	}
 	return first
@@ -1197,13 +1145,9 @@ type paceRead struct {
 
 func (a Allowance) pace(model string, now time.Time) paceRead {
 	model = strings.ToLower(model)
-	restart := a.Restarts(now)
 	// until is how long a window runs from now and renews when; a restart
 	// sooner cuts it short
 	cut := func(until time.Duration, renews time.Time) (time.Duration, time.Time) {
-		if !restart.IsZero() && restart.Before(now.Add(until)) {
-			return restart.Sub(now), restart
-		}
 		return until, renews
 	}
 	type shortOne struct {
@@ -2028,16 +1972,6 @@ func allowancesAgain(agent string) {
 	}
 }
 
-// restartedBy marks every window as started again by a reset spent
-// before it runs out at runsOut (Limit.ResetRunsOut); zero leaves a as it
-// is.
-func (a Allowance) restartedBy(runsOut time.Time) Allowance {
-	for i := range a {
-		a[i].ResetRunsOut = runsOut
-	}
-	return a
-}
-
 // routedAllowance is the allowance routing goes by from an account's
 // reading. ok is false when it tells no share at all — every window its
 // text or set aside, as a plugin's that doesn't say how much is used
@@ -2069,7 +2003,7 @@ func allowanceRead(agent, user string, q SubscriptionQuota, now time.Time, keep 
 	if len(a) == 0 {
 		return nil, false
 	}
-	return a.restartedBy(resetRunsOut(agent, user, q.Windows, q.Resets)), true
+	return a, true
 }
 
 // KeptWhole is the whole of an account's window, as magpie last reckoned

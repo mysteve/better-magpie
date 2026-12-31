@@ -100,14 +100,12 @@ const shot = async (page, name) => {
   await page.screenshot({ path: path.join(process.env.ARTIFACT_DIR, name + ".png") });
 };
 
-// every stylesheet the app ships, but the Skydive window's: a page of its
-// own, with tokens of its own
 async function sheets(dir = assets) {
   const out = [];
   for (const e of await fs.readdir(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...await sheets(p));
-    else if (e.name.endsWith(".css") && path.relative(assets, p) !== path.join("plugins", "skydive", "window.css")) out.push(p);
+    else if (e.name.endsWith(".css")) out.push(p);
   }
   return out.sort();
 }

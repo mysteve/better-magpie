@@ -68,7 +68,7 @@ func wantsSocket(r *http.Request) bool {
 func socketEntry(next http.Handler) http.Handler {
 	var self http.Handler
 	self = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (wantsSocket(r) || offersSkydive(r)) && r.Context().Value(socketOriginKey{}) == nil {
+		if wantsSocket(r) && r.Context().Value(socketOriginKey{}) == nil {
 			o := &socketOrigin{ctx: r.Context(), req: r.Clone(r.Context()), via: self}
 			r = r.WithContext(context.WithValue(r.Context(), socketOriginKey{}, o))
 		}

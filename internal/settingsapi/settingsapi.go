@@ -36,22 +36,20 @@ var Keys = []string{
 	// the menu bar's allowance cards
 	"trayUsages", "trayUsage", "trayUsageEvery", "trayNoLogos", "trayAnthropicMark", "trayNoBird", "trayNoNumber", "trayPace", "trayNoCost", "trayWindows",
 	// usage and alerts
-	"currency", "totalCurrency", "trayCurrency", "chineseUnits", "inUncached", "cardHide", "cardColumns", "dayStart", "timeZone", "usageAlert", "balanceAlert", "resetReminder", "checkinAlertOff", "turnDoneAlert", "maskAlert",
+	"currency", "totalCurrency", "trayCurrency", "chineseUnits", "inUncached", "cardHide", "cardColumns", "dayStart", "timeZone", "usageAlert", "balanceAlert", "resetReminder", "turnDoneAlert", "maskAlert",
 	// network
 	"proxy", "pluginProxy", "updateProxy", "syncProxy", "updateSource",
 	// privacy
 	"maskingOff", "redact", "redactPersonal", "redactKinds", "redactWords", "redactWordsAnyCase", "redactWordsWhole", "redactShape", "redactImagesOff", "redactImagesStrict", "redactNewGroups",
-	"hideRequestText", "showRequestText", "noStats", "noUsageStats", "otel", "gatewayKeepDays", "gatewayKeepMB", "skillCheckOff",
-	// warm-ups and check-ins
-	"codexWarmup", "claudeWarmup", "codexWarmAt", "claudeWarmAt", "codexWarmAts", "claudeWarmAts", "codexWarmQuiet", "claudeWarmQuiet",
-	"workbuddyCheckin", "traeCheckin", "minimaxCheckin", "qoderCheckin", "checkinAt",
-	// models: replies, vision, images, search
+	"hideRequestText", "showRequestText", "skillCheckOff",
+
+	// models: replies, vision, speech and routing
 	"replyModel", "conciseOutput", "noLoopGuard", "claudeLeanPrompt", "claudeNoExtraUsage", "claudeRegionHold", "claudeWaysOut", "claudePrintMode", "refusalRetries", "retryAfterCap", "keepHeldAfter", "retryCount", "retryCodes", "passCodes",
-	"vision", "visionEffort", "imageGen", "videoGen", "speechToText", "textToSpeech", "imageTimeout", "imageResolution", "classifyTimeout", "translate", "translateOK", "translateSkills", "groupDraft", "groupDraftEffort",
+	"vision", "visionEffort", "speechToText", "textToSpeech", "classifyTimeout", "translate", "translateOK", "translateSkills", "groupDraft", "groupDraftEffort",
 	// what every routing group does that says nothing of its own, and
 	// where every provider's requests go on to after its own fallbacks
 	"groupSink", "groupFirstToken", "groupPatience", "fallback",
-	"searcher", "searcherThen", "searcherEffort", "searchFirst",
+
 	// updates
 	"noUpdatePill", "whatsNew", "noWhatsNew", "noAutoUpdate", "updateEvery", "noAutoDownload", "autoRestart", "updateChannel",
 }
@@ -61,25 +59,21 @@ var Keys = []string{
 // checks a saved value against (a value outside them is refused there,
 // from the window as from the CLI). A setting's "" is its default.
 var Choices = map[string][]string{
-	"theme":           settings.Themes,
-	"contrast":        {"", settings.ContrastMore, settings.ContrastNormal},
-	"lang":            settings.Langs,
-	"tray":            settings.Trays,
-	"currency":        settings.Currencies,
-	"totalCurrency":   settings.TotalCurrencies,
-	"trayCurrency":    settings.TotalCurrencies,
-	"codexWarmup":     {"off", "week", "all"},
-	"claudeWarmup":    {"off", "week", "all"},
-	"trayUsageEvery":  ints(settings.TrayEvery),
-	"cardColumns":     {"0", "1", "2", "3", "4"},
-	"dayStart":        {"0", "1", "2", "3", "4", "5", "6"},
-	"updateChannel":   {settings.UpdateStable, settings.UpdateDaily},
-	"whatsNew":        {settings.WhatsNewOff, settings.WhatsNewBefore, settings.WhatsNewAfter},
-	"updateSource":    {settings.UpdateSourceSite, settings.UpdateSourceGitHub},
-	"updateEvery":     ints(settings.UpdateEveries),
-	"searchFirst":     {settings.SearchFirstModel, settings.SearchFirstAPI},
-	"replyModel":      settings.ReplyModels,
-	"imageResolution": {"1K", "2K", "4K"},
+	"theme":          settings.Themes,
+	"contrast":       {"", settings.ContrastMore, settings.ContrastNormal},
+	"lang":           settings.Langs,
+	"tray":           settings.Trays,
+	"currency":       settings.Currencies,
+	"totalCurrency":  settings.TotalCurrencies,
+	"trayCurrency":   settings.TotalCurrencies,
+	"trayUsageEvery": ints(settings.TrayEvery),
+	"cardColumns":    {"0", "1", "2", "3", "4"},
+	"dayStart":       {"0", "1", "2", "3", "4", "5", "6"},
+	"updateChannel":  {settings.UpdateStable, settings.UpdateDaily},
+	"whatsNew":       {settings.WhatsNewOff, settings.WhatsNewBefore, settings.WhatsNewAfter},
+	"updateSource":   {settings.UpdateSourceSite, settings.UpdateSourceGitHub},
+	"updateEvery":    ints(settings.UpdateEveries),
+	"replyModel":     settings.ReplyModels,
 }
 
 func ints(v []int) []string {
@@ -284,18 +278,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	if _, sent := fields["redactNewGroups"]; !sent {
 		in.RedactNewGroups = cur.RedactNewGroups
 	}
-	// nor how long an image is given to be drawn
-	// nor the video model, picked in its own row
-	if _, sent := fields["videoGen"]; !sent {
-		in.VideoGen = cur.VideoGen
-	}
-	if _, sent := fields["imageTimeout"]; !sent {
-		in.ImageTimeout = cur.ImageTimeout
-	}
-	// nor the resolution an image is drawn at
-	if _, sent := fields["imageResolution"]; !sent {
-		in.ImageResolution = cur.ImageResolution
-	}
 	// nor the model listings are translated with, picked in its own row
 	if _, sent := fields["translate"]; !sent {
 		in.Translate = cur.Translate
@@ -340,14 +322,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	// nor how long a routing group's classifier is given (#2934)
 	if _, sent := fields["classifyTimeout"]; !sent {
 		in.ClassifyTimeout = cur.ClassifyTimeout
-	}
-	// nor how long and how much recorded gateway conversations are kept,
-	// which a page or a CLI from before them never sends
-	if _, sent := fields["gatewayKeepDays"]; !sent {
-		in.GatewayKeepDays = cur.GatewayKeepDays
-	}
-	if _, sent := fields["gatewayKeepMB"]; !sent {
-		in.GatewayKeepMB = cur.GatewayKeepMB
 	}
 	// nor what every routing group does that says nothing of its own,
 	// which the Routing groups page sets (jiezhengj on Discord)
@@ -446,10 +420,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	if _, sent := fields["skillCheckOff"]; !sent {
 		in.SkillCheckOff = cur.SkillCheckOff
 	}
-	// nor whether a check-in that keeps failing is told (join_xin on X)
-	if _, sent := fields["checkinAlertOff"]; !sent {
-		in.CheckinAlertOff = cur.CheckinAlertOff
-	}
 	// nor whether a value masked for the first time is told (Must2333)
 	if _, sent := fields["maskAlert"]; !sent {
 		in.MaskAlert = cur.MaskAlert
@@ -487,28 +457,13 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.FastPicks = cur.FastPicks                 // switched in the agents' pickers (#954)
 	in.UltraPicks = cur.UltraPicks               // and sent Ultrafast (#1954)
 	in.AgentEfforts = cur.AgentEfforts           // picked in an agent's row (#1003)
-	in.PluginCheckins = cur.PluginCheckins       // set on its own (plugin-checkin)
-	in.RelayCheckins = cur.RelayCheckins         // set on its own (relay-checkin)
-	in.CheckinAtOf = cur.CheckinAtOf             // set on its own (checkin-at)
 	in.PluginOptions = cur.PluginOptions         // set on its own (plugin-option)
-	in.CheckinOff = cur.CheckinOff               // set on its own (checkin-account)
-	// set on their own (checkin-all)
-	in.CheckinAllOff, in.CheckinAllOffBy = cur.CheckinAllOff, cur.CheckinAllOffBy
 	settings.CarryPerModel(&in, &cur)
 	in.Wallpaper, in.WallpaperShow = cur.Wallpaper, cur.WallpaperShow // set on their own (appearance/wallpaper)
 	in.WallpaperDir, in.WallpaperFile, in.WallpaperOff = cur.WallpaperDir, cur.WallpaperFile, cur.WallpaperOff
 	in.WallpaperOrder = cur.WallpaperOrder // set on appearance/folder
 	in.LAN, in.LANKey = cur.LAN, cur.LANKey
 	in.LANKeyID = cur.LANKeyID
-	// Bark has its own route (bark); the page never sees its key
-	in.BarkServer, in.BarkKey, in.BarkDaily = cur.BarkServer, cur.BarkKey, cur.BarkDaily
-	// and Telegram, Discord, Pushover, DingTalk, ServerChan and ntfy theirs
-	// (alert-channels)
-	in.TelegramToken, in.TelegramChat, in.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.DiscordWebhook
-	in.TelegramAPI = cur.TelegramAPI
-	in.PushoverToken, in.PushoverUser = cur.PushoverToken, cur.PushoverUser
-	in.DingTalkWebhook, in.DingTalkSecret, in.ServerChanKey = cur.DingTalkWebhook, cur.DingTalkSecret, cur.ServerChanKey
-	in.NtfyServer, in.NtfyTopic, in.NtfyToken = cur.NtfyServer, cur.NtfyTopic, cur.NtfyToken
 	// and the update webhook its own (update-hook)
 	in.UpdateHook, in.UpdateHookToken = cur.UpdateHook, cur.UpdateHookToken
 
@@ -518,8 +473,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.MTLS = cur.MTLS                           // set on its own (mtls)
 	in.Tunnels = cur.Tunnels                     // set on its own (tunnels)
 	in.LocalKey = cur.LocalKey                   // set on its own (local-key)
-	in.Skydive = cur.Skydive                     // set on its own (skydive)
-	in.SkydivePrefs = cur.SkydivePrefs           // set on its own (skydive/prefs)
 	in.HTTPS = cur.HTTPS                         // set on its own (https)
 	in.FetchPrivate = cur.FetchPrivate           // in settings.json only
 	in.RouterNote = cur.RouterNote               // set on its own (the Library's servers/hub-note)
@@ -538,7 +491,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.RequestArchiveMB = cur.RequestArchiveMB         // in settings.json only
 	in.ClaudeRunsMost = cur.ClaudeRunsMost             // magpie claude-code runs, or settings.json (#2956)
 	in.ClaudeCodeNoDownload = cur.ClaudeCodeNoDownload // set on its own (claude-code-download)
-	in.GatewayConversations = cur.GatewayConversations // Sessions' explicit recording consent
 	in.RedactRules = cur.RedactRules                   // the masking rules, set on their own
 	in.RedactModel = cur.RedactModel                   // set on its own (privacy-model)
 	in.RedactModelName = cur.RedactModelName           // set on its own (privacy-model)
@@ -560,10 +512,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.QuotaReads = cur.QuotaReads               // set on its own (quota-reads)
 	in.ClaudeReads = cur.ClaudeReads             // and this (quota-reads)
 	in.QuotaEvery = cur.QuotaEvery               // set on its own (quota-every)
-	in.SearchAll = cur.SearchAll                 // set on its own (search-all)
-	in.SearchFetch = cur.SearchFetch             // and this (search-fetch)
-	in.SearchCount = cur.SearchCount             // and so is this (search-count)
-	in.PageReader = cur.PageReader               // and this (page-reader)
 	in.UsageOrder = cur.UsageOrder               // the Usage page's, dragged there
 	in.PluginPageOrder = cur.PluginPageOrder     // the sidebar plugin pages, dragged there
 	in.PluginPagesFolded = cur.PluginPagesFolded // and folded under their heading (nav/fold)
@@ -619,8 +567,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.DesktopIsolatedClaudeChosen = cur.DesktopIsolatedClaudeChosen
 	// and the Get started card put away, from the card itself
 	in.GuideHidden = cur.GuideHidden
-	// and the tray panel's newest artifacts hidden, from the section itself
-	in.PanelArtHidden = cur.PanelArtHidden
 	// and what the user uses magpie for, picked in its own sheet (usefor)
 	in.UseFor, in.UseForChosen, in.UseForShown, in.UseForHintOff, in.UseForLeft = cur.UseFor, cur.UseForChosen, cur.UseForShown, cur.UseForHintOff, cur.UseForLeft
 
@@ -654,8 +600,7 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.NPMRegistry = cur.NPMRegistry // and its npm registry
 	// which Codex accounts spend a reset by themselves, set on the Usage card
 	in.CodexAutoReset = cur.CodexAutoReset
-	in.CodexAutoResetOnly = cur.CodexAutoResetOnly // and at which of the two times
-	in.CodexResetLead = cur.CodexResetLead         // and how early before one expires (codex-reset-lead)
+	in.CodexAutoResetOnly = cur.CodexAutoResetOnly // keep old clients on the weekly policy
 	// and which resets, by the days they have left (codex-reset-days)
 	in.CodexResetDaysLeast, in.CodexResetDaysMost = cur.CodexResetDaysLeast, cur.CodexResetDaysMost
 	in.CodexResetWait = cur.CodexResetWait // and how near a week's renewal none is (codex-reset-wait)
@@ -665,15 +610,8 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.CodexCreditsFirst = cur.CodexCreditsFirst // and which before another account
 	// and which plugin accounts spend their wallet past the plan, set there too
 	in.PluginSpendsWallet = cur.PluginSpendsWallet
-	// and each Codex and Claude account's own daily warm-up (codex-warm-at,
-	// claude-warm-at)
-	in.CodexWarmAtOf, in.ClaudeWarmAtOf = cur.CodexWarmAtOf, cur.ClaudeWarmAtOf
 	// the zones the times of day were typed in: the browser's, sent as
-	// clockZone (not a setting), for each this save changes. The CLI
 	// sends none, so a time it sets is on this computer's clock.
-	var zone string
-	_ = json.Unmarshal(fields["clockZone"], &zone)
-	in.ClocksSetIn(cur, zone)
 	// and the text size, which the keyboard changes too (text-size)
 	in.TextSize = cur.TextSize
 	// and the quick panel's shortcut, set on its own (panel-shortcut)
@@ -697,25 +635,11 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 			return in, fmt.Errorf("no model %s to describe images", v)
 		}
 	}
-	if v := strings.TrimSpace(in.ImageGen); v != "" && v != "off" && v != cur.ImageGen {
-		if gateway.DrawerMissingOf(v) != "" {
-			return in, fmt.Errorf("no model %s to generate images", v)
-		}
-	}
 	if v := strings.TrimSpace(in.SpeechToText); v != "" && v != "off" && v != cur.SpeechToText && gateway.AudioMissingOf(catalog.ServesTranscription, v) != "" {
 		return in, fmt.Errorf("no model %s to turn speech into text", v)
 	}
 	if v := strings.TrimSpace(in.TextToSpeech); v != "" && v != "off" && v != cur.TextToSpeech && gateway.AudioMissingOf(catalog.ServesSpeech, v) != "" {
 		return in, fmt.Errorf("no model %s to read text aloud", v)
-	}
-	if v := strings.TrimSpace(in.VideoGen); v != "" && v != "off" && v != cur.VideoGen && gateway.VideomakerMissingOf(v) != "" {
-		return in, fmt.Errorf("no model %s to make videos", v)
-	}
-	// the searchers after the one named, set in their own row: a save
-	// that doesn't send them (prefsKeep has none) keeps them, and an
-	// empty list clears them
-	if in.SearcherThen == nil {
-		in.SearcherThen = cur.SearcherThen
 	}
 	// the fallbacks every provider goes on to, set in their own row: kept
 	// when a save doesn't send them, cleared by an empty list; one added
@@ -735,14 +659,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 		}
 		if _, _, ok := provider.ResolveRoute(v); !ok {
 			return in, fmt.Errorf("no model or routing group %s to fall back to", v)
-		}
-	}
-	for _, v := range append([]string{in.Searcher}, in.SearcherThen...) {
-		if v = strings.TrimSpace(v); v != "" && v != "off" && v != cur.Searcher && !slices.Contains(cur.SearcherThen, v) {
-			id, _, _ := strings.Cut(v, "/")
-			if !slices.ContainsFunc(gateway.Searchers(), func(c gateway.SearcherChoice) bool { return c.Provider.ID == id }) {
-				return in, fmt.Errorf("%s can't search the web for other models", id)
-			}
 		}
 	}
 	return in, nil

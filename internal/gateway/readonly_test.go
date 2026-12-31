@@ -42,12 +42,6 @@ var readOnlyRefused = []string{
 	// writes, another key's routes, the whole trace, debugging
 	"POST /v1/magpie/usage/requests", "POST " + provider.RemoteRefreshPath,
 	// the chat page's models, its chat, files and speech
-	"GET " + ChatPagePath + "/models",
-	"POST " + ChatPagePath + "/anthropic/v1/messages",
-	"POST " + ChatPagePath + "/anthropic/v1/files",
-	"DELETE " + ChatPagePath + "/anthropic/v1/files/{id}",
-	"POST " + ChatPagePath + "/v1/tools/asr",
-	"POST " + ChatPagePath + "/v1/tools/tts",
 	// CLIProxyAPI's management routes but its usage reads: its writes
 	// (reset-quota, auth-files' own), answered 404 or 405 to anyone
 	mgmtPattern,
@@ -73,7 +67,7 @@ var readOnlyRefused = []string{
 	"POST /v1/responses", "POST /responses", "GET /v1/responses", "GET /responses",
 	"POST /v1/responses/compact", "POST /responses/compact",
 	"POST /v1/messages", "POST /messages", "POST /v1/systemone",
-	"POST /v1" + AlphaSearchPath, "POST " + AlphaSearchPath, "POST /v1/messages/count_tokens",
+	"POST /v1" + "POST /v1/messages/count_tokens",
 	"POST /v1/images/generations", "POST /images/generations", "POST /v1/images/edits", "POST /images/edits",
 	"POST /v1/embeddings", "POST /embeddings", "POST /v1/rerank", "POST /rerank",
 	"POST /v1/decisions", "POST /decisions",
@@ -89,11 +83,7 @@ var readOnlyRefused = []string{
 	// MCP servers, plugins' and Codex's backends, Gemini, everything else
 	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", "/mcp/run/{name}",
 	// a run on a visitor's comment, by its own secret, never with a key
-	"POST " + visitorRunPath + "{run}/v1/messages", visitorRunPath + "{run}/mcp",
-	SearchMCPPath, "POST " + FirecrawlSearchPath, FirecrawlPath + "/", VisionMCPPath, ImageMCPPath, ImageMCPFiles + "{name}",
-	BrowserMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, "GET " + ArtifactLibsPath + "{name}", "GET " + ArtifactPagePath + "{ref}", "GET " + ArtifactPagePath + "{ref}/{path...}",
-	"POST " + ArtifactPagePath + "{ref}/_api/db", "GET " + ArtifactPagePath + "{ref}/_api/events",
-	"POST " + ArtifactPagePath + "{ref}/_api/publish", "POST " + ArtifactPagePath + "{ref}/_api/meta", "POST " + ArtifactPagePath + "{ref}/_api/search", "POST " + ArtifactPagePath + "{ref}/_api/upload", "POST " + ArtifactPagePath + "{ref}/_api/assets", "POST " + ArtifactPagePath + "{ref}/_api/sample", "GET " + ArtifactPagePath + "{ref}/_api/live", "POST " + ArtifactPagePath + "{ref}/_api/files", "POST " + ArtifactPagePath + "{ref}/_api/reads", "GET " + ArtifactPagePath + "{ref}/_api/reads/events", "POST " + ArtifactPagePath + "{ref}/_api/session", "GET " + ArtifactPagePath + "{ref}/_api/session/events", "POST " + ArtifactPagePath + "{ref}/_api/endpoints", "POST " + ArtifactPagePath + "{ref}/_api/server", "GET " + ArtifactPagePath + "{ref}/_api/server/events", "POST " + ArtifactPagePath + "{ref}/_api/call", "GET " + ArtifactPagePath + "{ref}/_api/call/ws", "POST " + ArtifactPagePath + "{ref}/_api/desktop", "GET " + ArtifactPagePath + "{ref}/_api/desktop/events", "POST " + ArtifactPagePath + "{ref}/_api/mcp", "POST " + ArtifactPagePath + "{ref}/_api/dictation", "POST " + ArtifactPagePath + "{ref}/_api/tts", "GET " + ArtifactPagePath + "{ref}/_api/shell", "POST " + ArtifactPagePath + "{ref}/_api/shell", "POST " + ArtifactPagePath + "{ref}/_api/telemetry", "POST " + ArtifactPagePath + "{ref}/_api/comments", "POST " + ArtifactPagePath + "{ref}/_api/comment-image", "GET " + ArtifactPagePath + "{ref}/_api/comment-image/{img}", "GET " + artifactBlobPath + "{id}", "GET " + BrowserExtensionPath, "GET " + BrowserStatusPath, ToolsMCPPath, ToolsMCPOne + "{plugin}",
+	VisionMCPPath, BrowserMCPPath, MemoryMCPPath, SettingsMCPPath, MailboxMCPPath, "GET " + BrowserExtensionPath, "GET " + BrowserStatusPath, ToolsMCPPath, ToolsMCPOne + "{plugin}",
 	HubMCPPath + "{agent}", HubMCPAll, CodexPath + "/", "GET " + CodexCatalogPath,
 	"GET /v1beta/models", "POST /v1beta/models/{call...}", "POST " + interactionsPath, "POST " + interactionsQuotaPath, "/",
 }

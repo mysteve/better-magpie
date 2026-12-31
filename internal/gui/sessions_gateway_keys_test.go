@@ -41,7 +41,7 @@ func TestGatewayModeStatsNameTheGatewaySessions(t *testing.T) {
 		usage.Append(usage.Record{Time: at, Agent: "claude", Session: remote, Provider: "fake", Model: "m", Input: 50, Output: 5, Status: 200})
 
 		mux := http.NewServeMux()
-		sessionRoutes(mux, folderOnly{})
+		usageSessionRoutes(mux, folderOnly{})
 		gatewayModeRoutes(mux)
 		ok := func(method, path, body string) []byte {
 			t.Helper()
@@ -55,7 +55,7 @@ func TestGatewayModeStatsNameTheGatewaySessions(t *testing.T) {
 		keys := func(days string) []string {
 			t.Helper()
 			var st struct{ Keys []string }
-			if err := json.Unmarshal(ok("GET", "/api/sessions/stats?days="+days, ""), &st); err != nil {
+			if err := json.Unmarshal(ok("GET", "/api/usage/sessions/stats?days="+days, ""), &st); err != nil {
 				t.Fatal(err)
 			}
 			return st.Keys

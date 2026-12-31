@@ -120,7 +120,7 @@ function server(lang) {
     if (url.pathname === "/api/library") return json(lib);
     if (url.pathname === "/api/library/mcp/check") return json({ servers: {} });
     if (url.pathname === "/api/sessions/manage") return json(sessions);
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
+    if (url.pathname === "/api/usage/sessions/progress") return json({ indexing: false });
     if (url.pathname === "/api/plugins") return json(pstate);
     if (url.pathname === "/api/plugins/builtin") return json([{ id: "sessions", name: "Sessions", sub: "Every agent's past sessions, searchable", on: true }, { id: "library", name: "Library", sub: "Skills and MCP servers, given to every agent", on: true }]);
     if (url.pathname === "/api/plugins/listings") return json({ listings });

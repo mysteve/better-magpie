@@ -10,7 +10,6 @@ import (
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // jzw690 on X: a key provider's live list has a chat model and
@@ -24,7 +23,7 @@ import (
 func TestImageGroupOfUnpickedImageModelsDraws(t *testing.T) {
 	s, e := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.running.Wait)
+
 	var brokeAsked atomic.Int32
 	broke := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		brokeAsked.Add(1)
@@ -80,25 +79,4 @@ func TestImageGroupOfUnpickedImageModelsDraws(t *testing.T) {
 		t.Fatalf("group/pix-images: %d %s", code, raw)
 	}
 
-	// picked in Settings › Models › Images, it draws a request naming no model
-	st := settings.Load()
-	st.ImageGen = "group/pix-images"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	if Drawer() != "group/pix-images" || DrawerMissing() != "" {
-		t.Fatalf("the group pick isn't what draws: %q missing %q", Drawer(), DrawerMissing())
-	}
-	code, a, raw = postImages(t, s, "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
-	if code != 200 || a.Model != "pix/gpt-image-2" {
-		t.Fatalf("Settings pick: %d %s", code, raw)
-	}
-
-	// gone from pix's list, it draws no more, and the pick is missing
-	if err := catalog.SaveLive("pix", up.URL+"/v1", []catalog.Model{{ID: "gpt-5.5"}}); err != nil {
-		t.Fatal(err)
-	}
-	if GroupDraws("group/pix-images") || DrawerMissing() != "group/pix-images" {
-		t.Fatalf("a group whose image model is gone still draws: missing %q", DrawerMissing())
-	}
 }

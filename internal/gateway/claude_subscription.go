@@ -64,7 +64,6 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/bridgesid"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/claudetui"
@@ -390,18 +389,6 @@ type subscriptionRun struct {
 	// helper hands each one over. Set and read under mu.
 	onCall func(id, name string, args json.RawMessage)
 
-	// search answers magpie's web search tool, searchName, which the
-	// client never sees
-	search     func(ctx context.Context, query string) (string, []Hit, error)
-	searchName string
-	// fetch answers magpie's web_fetch tool for the current turn (nil when
-	// not offered on this turn), while fetchNames remembers every web_fetch
-	// tool name magpie ever attached to this run's MCP server so a later
-	// turn with SearchFetch off or no search still intercepts lingering
-	// calls inside magpie instead of leaking them to the client.
-	fetch      func(ctx context.Context, who access.Identity, callFor *CallFor, a fetchArgs) (string, error)
-	fetchNames map[string]bool
-	fetchFor   *CallFor
 	// advice answers Claude Code's advisor (advisor_serve.go), which the
 	// client is told of as Anthropic's server tells it: for the request
 	// the run now answers, adviceReq, its nth call made after said. The
@@ -5690,8 +5677,7 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 		r.mu.Lock()
 		called := name
 		name = resolveBridgeTool(r.names, r.tools, rest)
-		search := r.search != nil && name == r.searchName || r.fetchNames[name] ||
-			r.answerName != "" && name == r.answerName ||
+		search := r.answerName != "" && name == r.answerName ||
 			r.advice != nil && name == advisorTool
 		refused := r.allowed != nil && !r.allowed[name]
 		declared := r.tools[name] && !(r.ownSearch && called == "WebSearch")
@@ -8451,12 +8437,6 @@ func callIDs(parts []Part) string {
 // keepBridgeHeard's pings.
 var bridgeAdvisorTimeout, bridgeAdvisorWaitMost = 5 * time.Minute, 10 * time.Minute
 
-// bridgeSearchTimeout bounds a bridge run's magpie web_search call:
-// modelSearch sets its own sideDeadline (searchTimeout per try,
-// searchWaitMost total), so this matches searchWaitMost instead of
-// cutting slower searchers off at 55s.
-var bridgeSearchTimeout = searchWaitMost
-
 func (b *subscriptionBridge) mcpCall(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	b.mu.Lock()
@@ -8491,9 +8471,8 @@ func (b *subscriptionBridge) mcpCall(w http.ResponseWriter, r *http.Request) {
 	}
 	run.mu.Lock()
 	call.Name = resolveBridgeTool(run.names, run.tools, call.Name)
-	search, searchName, answerName := run.search, run.searchName, run.answerName
-	fetch, ownFetch, fetchFor := run.fetch, run.fetchNames[call.Name], run.fetchFor
-	advice, asker, adds := run.advice, run.asker, run.adds
+	answerName := run.answerName
+	advice, adds := run.advice, run.adds
 	run.mu.Unlock()
 	// what one of magpie's own tools gives back, masked as the request
 	// the run answers was: its Claude Code sends it on to Anthropic
@@ -8520,53 +8499,6 @@ func (b *subscriptionBridge) mcpCall(w http.ResponseWriter, r *http.Request) {
 		res, ev := advice(ctx, q, said, Part{Kind: ToolCall, ID: call.ToolCallID, Name: advisorTool}, n)
 		run.emit(ev)
 		answered(ctx, res.Text, res.IsError)
-		return
-	}
-	if search != nil && call.Name == searchName {
-		var a struct {
-			Query string `json:"query"`
-		}
-		_ = json.Unmarshal(call.Arguments, &a)
-		// asked as the client's request, its key's limits holding the
-		// searcher's spend; modelSearch sets its own sideDeadline too
-		ctx, cancel := sideDeadline(access.WithIdentity(r.Context(), asker), "search", searchTimeout, bridgeSearchTimeout)
-		defer cancel()
-		defer context.AfterFunc(run.sideCalls(), cancel)()
-		found, hits, err := search(ctx, a.Query)
-		if err != nil {
-			answered(ctx, "search failed: "+err.Error(), true)
-			return
-		}
-		run.emit(Event{Kind: KSearch, Text: a.Query, Hits: hits})
-		answered(ctx, found, false)
-		return
-	}
-	if ownFetch {
-		if fetch == nil || !settings.Ref().SearchFetch {
-			writeJSON(w, 200, mcpToolResult{Content: []map[string]any{{"type": "text", "text": "web_fetch isn't available for this turn."}}, IsError: true})
-			return
-		}
-		var a fetchArgs
-		_ = json.Unmarshal(call.Arguments, &a)
-		// readPage uses at most 20s for PageReader + 30s for fetchPage = 50s
-		ctx, cancel := context.WithTimeout(access.WithIdentity(r.Context(), asker), 55*time.Second)
-		defer cancel()
-		defer context.AfterFunc(run.sideCalls(), cancel)()
-		got, err := fetch(ctx, asker, fetchFor, a)
-		// the client is shown the page read, as Anthropic's web_fetch
-		// shows it, or that it couldn't be (search_fetch_card.go)
-		run.emit(fetchCardEvent(a, got, err))
-		if err != nil {
-			msg := err.Error()
-			var refused *budget.Refusal
-			if errors.As(err, &refused) {
-				log.Printf("claude: web_fetch refused: %v", refused)
-				msg = "web_fetch isn't available for this turn."
-			}
-			answered(ctx, msg, true)
-			return
-		}
-		answered(ctx, got, false)
 		return
 	}
 	run.mu.Lock()
@@ -9339,7 +9271,7 @@ func (s *Server) serveClaudeSubscription(w http.ResponseWriter, r *http.Request,
 		return s.subscription.start(ctx, req, p.OwnModelID(model), dir, owner, from)
 	}
 	r = r.WithContext(context.WithValue(r.Context(), claudeOwnModel{}, p.OwnModelID(model)))
-	return s.serveSubscriptionAs(w, r, from, "Claude Code", model, owner, body, usage, start, askedAgain{}, magpieSearches(r.Context(), p))
+	return s.serveSubscriptionAs(w, r, from, "Claude Code", model, owner, body, usage, start, askedAgain{})
 }
 
 // claudeRunsFast reports whether a turn on the Claude account p goes in
@@ -9419,7 +9351,7 @@ var ratelimitWindows = map[string]string{
 // on them.
 func (s *Server) serveSubscription(w http.ResponseWriter, r *http.Request, from provider.Protocol, name, model, owner string, body []byte, usage *Usage,
 	start func(ctx context.Context, req *Request) (*subscriptionRun, <-chan Event, error)) (int, string) {
-	return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{}, !searching(r.Context()) && settings.Ref().SearchAll && canSearch())
+	return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{})
 }
 
 // bridgeRequest is the request a Claude subscription's run is told, as
@@ -9484,7 +9416,7 @@ type askedAgain struct {
 // serveSubscriptionAs is serveSubscription, for a turn's first ask or one
 // after it (askedAgain).
 func (s *Server) serveSubscriptionAs(w http.ResponseWriter, r *http.Request, from provider.Protocol, name, model, owner string, body []byte, usage *Usage,
-	start func(ctx context.Context, req *Request) (*subscriptionRun, <-chan Event, error), again askedAgain, magpieSearch bool) (int, string) {
+	start func(ctx context.Context, req *Request) (*subscriptionRun, <-chan Event, error), again askedAgain) (int, string) {
 	redo := again.code
 	// refuse answers the client with a failure before there is a run: a
 	// status, or the error its stream ends with when that began in the
@@ -9622,49 +9554,6 @@ func (s *Server) serveSubscriptionAs(w http.ResponseWriter, r *http.Request, fro
 	// Record whether the client asked for web search and which tools the
 	// client itself declared before magpie clears req.WebSearch (SearchAll)
 	// or appends its own internal tools.
-	askedWebSearch := req.WebSearch
-	clientTools := map[string]bool{}
-	for _, t := range req.Tools {
-		clientTools[t.Name] = true
-	}
-	// Claude Code runs its own WebSearch unless Settings asks magpie to
-	// search for every model (SearchAll), when only magpie's tool is given.
-	var search Tool
-	if req.WebSearch && !searching(r.Context()) && magpieSearch {
-		withoutWeb := *req
-		withoutWeb.WebSearch = false
-		req = &withoutWeb
-		search = searchTool(req.Tools)
-		req.Tools = append(slices.Clone(req.Tools), search)
-	}
-	// When Settings turns on SearchFetch, give a Claude Code search turn
-	// magpie's guarded web_fetch (answered in the gateway) unless this is
-	// magpie's own searcher sub-request or the client offers a fetch tool.
-	var fetch Tool
-	if name == "Claude Code" && askedWebSearch && !searching(r.Context()) && settings.Ref().SearchFetch && !clientOffersFetch(req, from, body) {
-		fetch = bridgeFetchTool(req.Tools)
-		req.Tools = append(slices.Clone(req.Tools), fetch)
-	}
-	bindFetch := func(run *subscriptionRun) {
-		for existing := range run.fetchNames {
-			if clientTools[existing] {
-				delete(run.fetchNames, existing)
-			}
-		}
-		if fetch.Name != "" {
-			if run.fetchNames == nil {
-				run.fetchNames = map[string]bool{}
-			}
-			run.fetchNames[fetch.Name] = true
-			run.fetch = s.runWebFetch
-			run.fetchFor = &CallFor{Agent: callerOf(r).agent, Model: unprefixed(req.Model)}
-			run.asker = access.Caller(r.Context())
-		} else {
-			run.fetch = nil
-			run.fetchFor = nil
-		}
-	}
-	// and asks the advisor with magpie's tool, which magpie answers
 	if req.Advisor != "" {
 		req.Tools = append(slices.Clone(req.Tools), advisorToolDef())
 	}
@@ -9783,7 +9672,6 @@ func (s *Server) serveSubscriptionAs(w http.ResponseWriter, r *http.Request, fro
 			run.allowed = allowedTools(req)
 			run.readClaim, _ = r.Context().Value(readClaimKey{}).(readClaim)
 			run.adds = lateMaskOf(r.Context())
-			bindFetch(run)
 			run.mu.Unlock()
 			run.adviseOn(withAdviseFor(r.Context(), r.Header), req, s.adviceRound)
 			events, err = run.continueWith(r.Context(), withBareNote(withLoadedNames(withTaskNotices(withSkillBodies(results, req.Messages), req.Messages), req.Tools), run.takeBare()), saidWithResults(req.Messages), imagesWithResults(req.Messages), more)
@@ -9811,7 +9699,7 @@ func (s *Server) serveSubscriptionAs(w http.ResponseWriter, r *http.Request, fro
 				s.subscription.finishCancel(checkpoint)
 				checkpoint = nil
 				log.Printf("claude: the interactive mode didn't take the words sent with tool results on %s, which it wasn't handed: told to claude -p, which the plan counts at about twice the interactive mode's, with none of its cache (%.320s)", req.Model, err)
-				return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{unpastedCode, req.begun}, magpieSearch)
+				return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{unpastedCode, req.begun})
 			}
 			run, how = nil, runExpired+": "+err.Error()
 		}
@@ -9845,10 +9733,6 @@ func (s *Server) serveSubscriptionAs(w http.ResponseWriter, r *http.Request, fro
 			run.tools = tools
 			run.readClaim, _ = r.Context().Value(readClaimKey{}).(readClaim)
 			run.adds = lateMaskOf(r.Context())
-			if search.Name != "" {
-				run.search, run.searchName = s.webSearch, search.Name
-			}
-			bindFetch(run)
 			if answer.Name != "" && run.tui {
 				run.answerName, run.answerSchema = answer.Name, answerSchema
 			}
@@ -9970,17 +9854,17 @@ func (s *Server) serveSubscriptionAs(w http.ResponseWriter, r *http.Request, fro
 	}
 	if code == redoAsNewer {
 		gone()
-		return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{newerCode, req.begun}, magpieSearch)
+		return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{newerCode, req.begun})
 	}
 	if code == redoAsPrint && unpastedSaid(name, msg) {
 		gone()
 		log.Printf("claude: the interactive mode didn't take a turn's message on %s, with nothing of the reply said: asked again as claude -p, which the plan counts at about twice the interactive mode's, with none of its cache (%.320s)", req.Model, msg)
-		return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{unpastedCode, req.begun}, magpieSearch)
+		return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{unpastedCode, req.begun})
 	}
 	if code == redoAsPrint {
 		gone()
 		log.Printf("claude: Anthropic refused an interactive-mode turn on %s as a third-party app's, with nothing of the reply said: asked again as claude -p (#4503)", req.Model)
-		return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{thirdPartyCode, req.begun}, magpieSearch)
+		return s.serveSubscriptionAs(w, r, from, name, model, owner, body, usage, start, askedAgain{thirdPartyCode, req.begun})
 	}
 	return code, msg
 }

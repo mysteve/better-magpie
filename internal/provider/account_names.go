@@ -188,6 +188,7 @@ func AccountAlerted(id, user string) string {
 // phoneName is a name that is a phone number, with what a plugin puts
 // after one: the account's team, or a number telling two apart. A number
 // alone is one only as a Chinese mobile's: an account's id is digits too.
+var notDigit = lazyre.New("\\D+")
 var phoneName = lazyre.New(`^((?:(?:\+|00)?86[ -]?)?1[3-9]\d(?:[ -]?\d{4}){2}|\+\d[\d() .-]{5,18}\d|(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4})(\s.*)?$`)
 
 // phoneNamed is the digits of the phone number name is, a Chinese one's

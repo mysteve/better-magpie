@@ -75,13 +75,13 @@ func readsNow() readsJSON {
 }
 
 func sessionReadsRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/sessions/reads", func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/usage/history", func(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, readsNow())
 	})
 	// {all, agents: {id: on}}: all, when sent, is whether an agent not
 	// named is read (allow all sends true, allow selected false), and each
 	// agent named is read or not; either way the choice is made (asked).
-	mux.HandleFunc("POST /api/sessions/reads", func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/usage/history", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			All    *bool           `json:"all"`
 			Agents map[string]bool `json:"agents"`

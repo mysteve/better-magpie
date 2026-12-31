@@ -23,9 +23,8 @@ const CONCEPTS = [
   "theme dark_mode light_mode darkmode 深色 暗色 夜间 浅色 主题 外观 皮肤 主題 外觀 深色模式 ダーク ライト テーマ 外観 dunkel hell erscheinungsbild | appearance|accent color|background image",
   "zoom font_size bigger smaller 字体 字號 字号 放大 缩小 缩放 字體 縮放 フォント 拡大 縮小 schrift vergrößern | text size|interface font|code font",
   "animation 动画 动效 動畫 アニメーション animation | reduce motion|loading bird",
-  "monitor metrics telemetry tracing trace logging grafana prometheus jaeger 监控 监测 遥测 指标 追踪 链路 日志 監控 監測 遙測 追蹤 監視 モニタ テレメトリ トレース überwach metrik | observability|opentelemetry|otel|requests",
   "auto_model autoselect auto_select auto_switch model_routing smart_routing 自动选择 自动选模型 自动切换 自动路由 智能路由 模型路由 智能选择 自動選擇 自動切換 智慧路由 自動選択 自動切替 モデル選択 modellwahl modellauswahl automatische_auswahl | routing|smart|system one|busy models last",
-  "notify notification alert remind 通知 提醒 告警 预警 提示 警報 預警 アラート リマインド benachrichtig erinner | alert|reminder|bark",
+  "notify notification alert remind 通知 提醒 告警 预警 提示 警報 預警 アラート リマインド benachrichtig erinner | alert|reminder",
   "startup launch_at autostart boot 开机 自启 启动 開機 自啟 啟動 起動 自動起動 systemstart | open at login",
   "vpn socks 代理 翻墙 梯子 科学上网 プロキシ | proxy|proxies",
   "sleep awake caffeinate 休眠 睡眠 待机 待機 スリープ ruhezustand | prevent sleep",
@@ -39,13 +38,10 @@ const CONCEPTS = [
   "tray menubar menu_bar status_bar 托盘 菜单栏 状态栏 系統匣 選單列 狀態列 メニューバー トレイ menüleiste | menu bar|tray|bar icon",
   "hotkey shortcut keybind keyboard 快捷键 热键 快捷鍵 熱鍵 ショートカット tastenkürzel | quick panel shortcut",
   "api_key apikey token 密钥 秘钥 令牌 金鑰 キー schlüssel | api key|gateway keys|accounts",
-  "web_search 联网 搜索引擎 網路搜尋 ウェブ検索 websuche | web search",
   "image_generat picture 生图 画图 图片 图像 繪圖 圖片 画像 bild | images|background image",
   "context_length long_context 上下文 压缩 長度 コンテキスト kontext | longest context|context window|compact at|context",
   "timeout latency 超时 延迟 逾時 延遲 タイムアウト zeitüberschreitung | slow to start|speed first",
   "disable_model hide_model 禁用模型 隐藏模型 停用模型 屏蔽模型 隱藏模型 モデル無効 | disabled models",
-  "checkin check-in 签到 簽到 チェックイン | check in|check-in",
-  "warmup warm-up 预热 重置 預熱 ウォームアップ | warm up|resets|reset reminder",
   "memory ram usage performance battery 内存 性能 省电 耗电 卡顿 記憶體 效能 メモリ 省電力 speicher akku | lightweight mode",
   "sidebar navigation 侧边栏 侧栏 导航 側邊欄 導覽 サイドバー seitenleiste | sidebar pages",
   "history chat_log 历史 记录 聊天记录 歷史 紀錄 履歴 verlauf | session history|sessions|recorded gateway conversations",
@@ -169,7 +165,7 @@ function setRead() {
 }
 function partRead(id) {
   const page = $("#setPage-" + id), tab = $("#setTab-" + id);
-  const part = setText(tab) + (id === "otel" ? " otel" : ""); // not "usage" for Allowances
+  const part = setText(tab); // not "usage" for Allowances
   let head = "";
   const rows = [];
   for (const n of page.querySelectorAll(".row-head, .row")) {
@@ -319,7 +315,7 @@ function places(fq) {
     return fq.test(words, words) && (!of || fq.any(own));
   };
   const add = (x) => { if (fits(x.own, x.of)) out.push(x); };
-  for (const v of ["agents", "sessions", "library", "artifacts", "providers", "routing", "groups", "gallery", "gateway", "usage", "masking", "plugins"]) {
+  for (const v of ["agents", "library", "providers", "routing", "groups", "gallery", "gateway", "usage", "masking", "plugins"]) {
     if (!pageOn(v)) continue;
     add({ page: v, key: v, name: t(pageName(v)), own: say(pageName(v)) + " " + v, open: () => goTo(v) });
   }

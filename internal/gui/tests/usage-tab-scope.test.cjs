@@ -40,9 +40,9 @@ function server(lang, width, asked, usageAsked, { calls = 13, allCalls = calls +
       const n = url.searchParams.get("via") === "all" ? allCalls : calls;
       return json({ ...tot(n, n * 3e5, n * 0.3), reasoning: 0, unpriced: 0, bucket: "hour", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
     }
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: ["/test/sessions"] });
-    if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], keys: [], agents: {} });
+    if (url.pathname === "/api/usage/sessions/progress") return json({ indexing: false });
+    if (url.pathname === "/api/usage/sessions") return json({ sessions: [], dirs: ["/test/sessions"] });
+    if (url.pathname === "/api/usage/sessions/stats") return json({ from: "", to: "", days: [], keys: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);

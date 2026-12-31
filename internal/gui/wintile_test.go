@@ -52,9 +52,13 @@ func TestWindowsIconsFillTheirSquare(t *testing.T) {
 		e := ico[6+16*i:]
 		size, at := int(le.Uint32(e[8:])), int(le.Uint32(e[12:]))
 		files["icon-windows.ico#"+string(rune('0'+i))] = ico[at : at+size]
-		sizes[int(e[0])] = true
+		w := int(e[0])
+		if w == 0 {
+			w = 256
+		}
+		sizes[w] = true
 	}
-	for _, s := range []int{16, 24, 32} {
+	for _, s := range []int{16, 20, 24, 32, 40, 48, 64, 128, 256} {
 		if !sizes[s] {
 			t.Errorf("icon-windows.ico has no %dpx picture", s)
 		}
@@ -78,6 +82,13 @@ func TestWindowsIconsFillTheirSquare(t *testing.T) {
 		}
 		if _, _, _, a := img.At(r.Dx()/2, r.Dy()/8).RGBA(); a != 0xffff {
 			t.Errorf("%s: the tile is not opaque inside", name)
+		}
+		if _, _, _, a := img.At(0, 0).RGBA(); a > 0x1000 {
+			t.Errorf("%s: the rounded corner is opaque", name)
+		}
+		red, green, blue, _ := img.At(r.Dx()/2, r.Dy()/2).RGBA()
+		if green <= blue || blue <= red || green < 0x9000 {
+			t.Errorf("%s: missing the mint workspace mark", name)
 		}
 	}
 }
