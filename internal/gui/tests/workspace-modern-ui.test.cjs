@@ -437,3 +437,26 @@ test("Silent refresh tracks visibility, focus and the active page without replac
   }
   assert.equal(await page.locator("#sync:visible,.ws-activity:visible").count(),0);
 });
+
+for(const width of [1360,480]) test("Settings keep the installed version without Magpie update prompts "+width,async t=>{
+  const {page,capture}=await setup(t,width);
+  const requests=[];
+  await page.route(/\/api\/(update|whatsnew)([/?]|$)/,r=>{
+    requests.push(r.request().url());
+    return r.fulfill({json:{current:"1.0.1",latest:"2.0.0",state:"ready",show:true}});
+  });
+  await page.route("**/api/settings",r=>r.fulfill({json:{lang:"zh",theme:"light",version:"1.0.1",dir:"C:/Users/demo/.better-workspace",gateway:"http://127.0.0.1:3455",updateHookShow:true,updateMirror:"https://mirror.invalid",proxySource:"none"}}));
+  await page.goto("http://magpie.test/?view=settings&tab=general&ask=update");
+  await page.locator("#ws-pref").waitFor();
+  await page.evaluate(()=>settingsLoad);
+  assert.equal(await page.locator("#navPagesRow:visible,#sync,#update,#updateHide,.update-wrap,#updateProxyRow").count(),0);
+  const tab=page.locator("#setTab-about:visible,.nav-s[data-of=setTab-about]:visible").first();
+  await tab.click();
+  if(width===480) assert.ok((await tab.boundingBox()).y>=(await page.locator(".top").boundingBox()).height);
+  await page.locator("#about code").getByText("1.0.1",{exact:true}).waitFor();
+  assert.equal(await page.locator("#updateSourceRow,.update-auto-row,.update-mirror-row,.update-hook-fold,.whatsnew-row").count(),0);
+  assert.doesNotMatch(await page.locator("#view-settings").textContent(),/检查更新|下载源|更新镜像|跳过此版本|mirror\.invalid|usemagpie\.ai/);
+  assert.deepEqual(requests,[]);
+  await page.mouse.move(width-5,500);
+  await capture("about-"+width);
+});

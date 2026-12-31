@@ -66,7 +66,7 @@ addEventListener("mousedown", (e) => { if (e.detail > 1 && e.target.closest?.("[
 // `magpie web`: the page in a browser tab, with no window of the app's
 // around it — it opens links itself, and what is the desktop's is left out
 const web = !!window.bootPrefs?.web;
-// the version that served this page, for servedAnew
+// the version that served this page
 const pageVersion = window.bootPrefs?.version || "";
 // magpie web seen from another computer: localhost is the viewer's (curtinp118)
 const remotePage = web && !/^(localhost|127(\.\d+){3}|\[::1\]|::1)$/i.test(location.hostname);
@@ -4413,10 +4413,7 @@ async function load(again) {
     statusErr(e);
   }
   load.at = performance.now(); // when the agents were last read (show)
-  renderUpdateBadge();
-  cliBehindOnce();
   if (state?.configBlocked && !configBlockedAsked && $("#modal").hidden) configBlockedAsk(state.configBlocked);
-  whatsNewOnce();
   recoveredOnce();
   netfsOnce();
 }
@@ -4447,277 +4444,12 @@ function netfsOnce() {
   status(t("magpie's folder {dir} is on {fs}, a network filesystem, so the databases magpie keeps there can be corrupted. Keep it on a local disk or block storage (a cloud disk, a ReadWriteOnce volume).", { dir: ms.map((m) => m.dir).join(", "), fs: ms[0].fs }), "warn", 20000);
 }
 
-// installFrom: the window's tab, for the new version to open on (Windows, Linux)
-function installFrom() {
-  return mode === "window" ? { view } : {};
-}
-
-// updateWaitWhy: what a waiting restart is said to wait for. The Claude
-// subscription only while its replies are in flight: with handover, Busy is
-// those alone (handover.go), and a wait held by the window in use names that
-// alone (T3tzuu on X: no Claude subscription, and the line named one). The
-// gateway when it has something in flight, or, without handover, while it
-// settles after a request. 1: the Claude subscription, 2: the gateway, 0 or
-// false: neither.
-const updateWaitWhy = (u) => u.busy?.requests || u.busy?.tools ? 1 + !u.handover : !u.using && !u.handover && 2;
-
-// updateBusy: what a restart would cut short (#577), and the window in use
-function updateBusyText(b, using) {
-  const parts = using ? [t("waiting while you use magpie")] : [];
-  if (b?.requests) parts.push(t("{n} in flight", { n: b.requests }));
-  if (b?.tools) parts.push(t("{n} awaiting tool results", { n: b.tools }));
-  return parts.join(" · ");
-}
-
-// updatePath: the update's state or notes in the page's language (freecss on Discord)
-function updatePath(p) {
-  return p + (p.includes("?") ? "&" : "?") + "lang=" + encodeURIComponent(locale);
-}
-
-// input: in use, so an update waits (inUseAt)
-let usedAt = 0, usedOpen;
-for (const k of "pointerdown keydown input wheel".split(" ")) addEventListener(k, () => {
-  const open = $("#modal")?.hidden === false, now = Date.now();
-  if (now - usedAt < 2e4 && open === usedOpen) return;
-  usedAt = now, usedOpen = open;
-  api("update/using", { open }).catch(() => {});
-}, true);
-
-// renderUpdateBadge shows the header's Update pill once a newer magpie is
-// downloaded or out; Settings or its × keeps it away (u.quiet: the × holds
-// for 3 days, not only until the next release, minutes later; an urgent
-// release lights it through that).
-
-// askUpdate: the tray asked for it (updateask.go), on Before updating;
-// the pill's click is made, so what changed comes first
-let updateAsked = false;
-window.askUpdate = () => { updateAsked = true; renderUpdateBadge(); };
-async function renderUpdateBadge() {
-  const b = $("#update"), label = b.querySelector("span");
-  const u = await api(updatePath("update")).catch(() => null);
-  if (servedAnew(u)) return;
-  const asked = updateAsked && !!u && ["ready", "found", "error"].includes(u.state);
-  updateAsked = false;
-  if (u) updateLast = u, u.at = Date.now();
-  const following = !!u && (u.updating || u.waiting && ["checking", "downloading"].includes(u.state));
-  if (b.dataset.following && !following) { delete b.dataset.following; b.classList.remove("busy"); }
-  // pulling: a click is downloading it again, and restarts once it's in
-  const pulling = !!u && !!b.dataset.pulling && ["checking", "downloading", "ready"].includes(u.state);
-  if (b.dataset.pulling && !pulling) {
-    delete b.dataset.pulling;
-    b.classList.remove("busy");
-  }
-  // a package manager's magpie: Settings names its command, no pill
-  const on = asked || following || pulling || (!!u && !u.quiet && !updatePillOff(u.latest) && (u.state === "ready" || (u.state === "available" && !u.packaged) || u.state === "found" || (u.state === "error" && u.retry)));
-  if (b.hidden !== !on) b.hidden = !on;
-  if (!on) return;
-  const hide = $("#updateHide");
-  hide.setAttribute("aria-label", t("Hide for 3 days"));
-  hide.onclick = b.oncontextmenu = (e) => {
-    e.preventDefault();
-    skipUpdate(u.latest);
-  };
-  const restart = async () => {
-    b.classList.add("busy");
-    label.textContent = t("Updating…");
-    // an answer means it didn't: the password prompt dismissed, the swap
-    // failed, or a newer version is out and downloading first (dawnmarch7429)
-    const a = await api("update/install", installFrom()).catch(() => ({}));
-    if (!a) return backAsNew(u.current);
-    if (a) {
-      if (["checking", "downloading"].includes(a.state)) b.dataset.pulling = "1";
-      else b.classList.remove("busy");
-      if (a.waiting) b.dataset.armed = String(Date.now());
-      renderUpdateBadge();
-    }
-  };
-  const pull = (how) => {
-    b.dataset.pulling = how;
-    b.classList.add("busy");
-    label.textContent = t("Downloading…");
-    return api("update/install", {}).then(renderUpdateBadge, renderUpdateBadge);
-  };
-  if (following) {
-    b.dataset.following = "1";
-    b.classList.add("busy"); b.onclick = null;
-    b.title = label.textContent = u.state === "checking" ? t("Checking for updates…") : u.state === "downloading" ? downloadingText(u) : t("Updating…");
-    setTimeout(renderUpdateBadge, 700);
-    return;
-  }
-  // asks: a click on a failed download downloaded it again, and the notes
-  // come before its restart as for one downloaded already; a restart
-  // asked already, then downloading a newer one, isn't asked again
-  let asks = false;
-  if (pulling && u.state === "ready") {
-    asks = b.dataset.pulling === "ask" && !u.error;
-    delete b.dataset.pulling;
-    // the click's restart, armed in the app while the feed was asked or
-    // the newer version downloaded, is made there: shown as waiting
-    if (!u.waiting && !asks) return restart();
-    b.classList.remove("busy");
-  } else if (pulling) {
-    b.title = label.textContent = downloadingText(u);
-    setTimeout(renderUpdateBadge, 700);
-    return;
-  }
-  if (b.classList.contains("busy")) return;
-  // a restart waiting for the gateway to be idle (#577): a click restarts
-  // at once; one just after the click that armed it is taken as a double
-  // click, not as "now"
-  if (u.state === "ready" && u.waiting) {
-    label.textContent = t("Waiting to update");
-    const a = { v: u.latest, busy: updateBusyText(u.busy, u.using) || "…" }, w = updateWaitWhy(u);
-    // with nothing in flight: the click restarts, and the window in use, if it is, is what holds it
-    b.title = !w ? t("Restart to update to {v}", a) + (u.using ? " · " + a.busy : "") : t(w < 2 ? "magpie restarts to update to {v} once the replies through a Claude subscription have finished: {busy}. Other requests carry on across the restart. Click to restart now." : "magpie restarts to update to {v} once the agents' requests through the gateway have finished: {busy}. Click to restart now.", a);
-    b.onclick = () => {
-      if (Date.now() - (+b.dataset.armed || 0) < 1500) return;
-      b.classList.add("busy");
-      label.textContent = t("Restarting…");
-      api("update/install", { ...installFrom(), when: "now" }).then((a) => {
-        if (!a) return backAsNew(u.current);
-        b.classList.remove("busy");
-        renderUpdateBadge();
-      }, () => backAsNew(u.current));
-    };
-    clearTimeout(b.waitPoll);
-    b.waitPoll = setTimeout(() => {
-      api(updatePath("update")).then(() => renderUpdateBadge(), () => backAsNew(u.current));
-    }, 1500);
-    return;
-  }
-  // a swap that failed says so where it was clicked, not only in the tooltip
-  label.textContent = u.state === "ready" && u.error ? t("Update failed") : t("Update");
-  b.title = u.state === "ready" ? t("Restart to update to {v}", { v: u.latest })
-    : u.state === "error" ? t("Couldn't download {v}", { v: u.latest }) + " · " + t("Click to try again")
-    : u.state === "found" ? t("{v} is out", { v: u.latest }) + (u.size ? " · " + t("{done} MB", { done: (u.size / 1e6).toFixed(1) }) : "") + " · " + t("Click to download and restart")
-    : u.stuck ? updateStuck(u) + " " + t("Click to open the download page.")
-    : t("{v} is out", { v: u.latest });
-  if (u.error) b.title += "\n" + u.error;
-  b.onclick = () => {
-    // what changed is shown first, and a click there restarts (#844); one
-    // that failed restarts again at once
-    if (u.state === "ready") return u.error ? restart() : confirmUpdate(u, restart, b);
-    // found (#2296): the notes come first, of the newest out (they ask the
-    // feed again), and only Restart to update downloads it, then restarts
-    // once it's in. Downloaded before the ask, a Later left that version to
-    // put in while newer ones came out (噜噜噜~ on Discord). Failed: a click
-    // downloads it again, and asks once it's in.
-    if (u.state === "found") return confirmUpdate(u, () => pull("1"), b);
-    if (u.state === "error") return pull("ask");
-    if (web && u.url) return window.open(u.url, "_blank", "noopener");
-    api("update/install", {}).catch(() => {});
-  };
-  if (asks) confirmUpdate(u, restart, b, true);
-  else if (asked && $("#modal").hidden) b.onclick();
-}
-
-// downloadingText: the pill's percent (none for an unknown size, inaction on
-// Discord) and speed, then the step after the bytes (esir_tech on Discord)
-const UPDATE_STEPS = { retry: "Reconnecting…", verify: "Verifying…", unpack: "Unpacking…", signature: "Checking signature…" };
-function downloadingText(u) {
-  const p = u?.total > 0 ? Math.floor(((u.done || 0) / u.total) * 100) : NaN, s = UPDATE_STEPS[u?.step];
-  if (s && u.step !== "retry") return t(s);
-  return (s ? t(s) : Number.isFinite(p) ? t("Downloading… {p}%", { p: Math.min(100, Math.max(0, p)) }) : t("Downloading…")) + (u?.speed ? " · " + speedText(u.speed) : "");
-}
 const speedText = (b) => (b >= 1e6 ? t("{n} MB/s", { n: (b / 1e6).toFixed(1) }) : t("{n} KB/s", { n: Math.max(1, Math.round(b / 1e3)) }));
 
-function updatePillOff(v) {
-  const s = state?.settings || {};
-  return !!s.noUpdatePill || (!!v && s.updateSkip === v);
-}
-
-// skipUpdate hides the pill until a version newer than v ("" shows it again)
-async function skipUpdate(v) {
-  $("#update").hidden = true;
-  try {
-    const ns = await writingPrefs(api("settings/update-skip", { version: v }));
-    prefs = ns;
-    if (state) state.settings = ns;
-    if (v) status(t("Update hidden for 3 days; Settings still has it"), "ok", 3000);
-  } catch (e) {
-    statusErr(e);
-  }
-  renderUpdateBadge();
-  if (view === "settings" && prefs) renderSettings();
-}
-
-// backAsNew waits, in magpie web, for the version the page restarted into
-// to answer in its place, and reloads the page from it (#111).
-async function backAsNew(was) {
-  if (!web) return;
-  for (let i = 0; i < 180; i++) {
-    await new Promise((r) => setTimeout(r, 1000));
-    const u = await fetch("api/update").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (u && u.current !== was) return location.reload();
-  }
-}
-
-// servedAnew reloads, once, a page another magpie version now answers for
-// (visamzh on X); the badge and the Version row ask
-let reloadingAnew = false;
-function servedAnew(u) {
-  if (!web || !pageVersion || !u?.current || u.current === pageVersion) return false;
-  if (!reloadingAnew) { reloadingAnew = true; location.reload(); }
-  return true;
-}
-
-// updateStuck: why magpie can't replace itself: a folder it may not write
-// to off the Mac (C:\, #1277), or a container, whose image gets updated
-function updateStuck(u) {
-  const p = u.packaged;
-  if (p) return p.command ? t("{manager} installed magpie ({pkg}), so {manager} updates it, not magpie: {cmd}", { manager: p.manager, pkg: p.package, cmd: p.command }) : t("{manager} installed magpie, so {manager} updates it, not magpie.", { manager: p.manager });
-  // the version's own image: latest, daily and stable may hold another (fishmagic80 on X)
-  if (u.stuck === "container") return t("magpie runs in a container, so it can't update itself; pull the image of {v} (docker pull {image}) and recreate the container from it.", { v: u.latest, image: u.image });
-  if (u.stuck === "not-writable") return t("magpie can't write to the folder it runs from ({dir}), so it can't update itself; move it to a folder you can write to and open it from there.", { dir: u.stuckDir || "" });
-  return u.stuck === "translocated"
-    ? t("macOS is running magpie from a temporary copy, so it can't update itself; move magpie to Applications and open it from there.")
-    : t("magpie is running from its disk image, so it can't update itself; drag it to Applications and open it from there.");
-}
-
-// ---------- what's new ----------
-// After an update the window (or magpie web) shows each release's changes
-// since the one last run, once; Settings' version row opens it again.
-const ISSUES = "https://github.com/yetone/magpie/issues/";
-let whatsNewAsked = false;
-// cliBehindOnce: the terminal's magpie is a copy, not the installer's
-// link, so it can't follow updates (#531); advice once per load, window only
-let cliBehindAsked = false;
-function cliBehindOnce() {
-  if (cliBehindAsked || mode === "panel" || !$("#modal").hidden) return; // another dialog owns the screen: the advice waits for the next load
-  cliBehindAsked = true;
-  // the advice's dialog is in clibehind.js, loaded when there is one
-  if (state?.cliBehind) import("./clibehind.js").then(() => window.cliBehindAsk(state.cliBehind), () => {});
-}
 // configBlockedAsk: a folder magpie can't write (a ~/.config sudo made root's,
 // YouWhat); its Repair dialog is in cfgblocked.js, loaded when needed
 let configBlockedAsked = false;
 const configBlockedAsk = (p) => mode !== "panel" && p && import("./cfgblocked.js").then(() => window.cfgBlockedAsk(p));
-async function whatsNewOnce() {
-  if (whatsNewAsked || mode === "panel" || document.hidden || !$("#modal").hidden) return;
-  whatsNewAsked = true;
-  const w = await api(updatePath("whatsnew")).catch(() => null);
-  // something else opened meanwhile: the notes wait for the next load
-  if (!w?.show || !w.releases?.length || !$("#modal").hidden) { if (w?.show) whatsNewAsked = false; return; }
-  api("whatsnew/seen", {}).catch(() => {});
-  showWhatsNew(w.releases, true, { total: w.total });
-}
-
-// openWhatsNew: Settings' way back to the notes (wnOpen, whatsnew.js)
-const openWhatsNew = (...a) => notesJS().then(() => window.wnOpen(...a));
-
-// The release notes' dialogs (What's new, the update's ask) are in
-// whatsnew.js, loaded when one opens; the tray's panel has the window ask.
-const notesJS = () => import("./whatsnew.js");
-const showWhatsNew = (...a) => notesJS().then(() => window.wnShow(...a));
-// held: clicked before a download; a dialog opened since holds the ask
-// (whatsnew.js), not the restart under it
-async function confirmUpdate(u, go, b, held) {
-  if (mode !== "panel" && !held && !$("#modal").hidden) return go();
-  b?.classList.add("busy");
-  try { await notesJS(); } catch { b?.classList.remove("busy"); return go(); }
-  return window.wnConfirm(u, go, b);
-}
-
 // ---------- picker ----------
 
 // hasWords: whether text has each of q's words, in any order (#9274)
@@ -19167,9 +18899,6 @@ function searchSettings(q) {
   }).observe($("#view-settings"), { childList: true, subtree: true });
 }
 
-// Settings' Download source (#893): a GitHub mirror before github.com, as
-// `magpie update mirror` writes; the feed and SHA-256 stay usemagpie.ai's
-let mirrorEditing = false, mirrorDraft = "", mirrorErr = "";
 // modDraw runs f, which draws with what load's module sets as window[name]:
 // at once when the module is loaded, else once it is. Drawn a moment later
 // on every redraw, a page was shorter for a frame under the reader's
@@ -19200,7 +18929,7 @@ function setPreload() {
   setHolds = [];
   let map = {};
   try { if (HTMLScriptElement.supports?.("importmap")) map = JSON.parse($('script[type="importmap"]')?.textContent || "{}").imports || {}; } catch {}
-  for (const n of "appearance gatewaymodepref instancename panelkey generalmore loginallow autoresetown acctfind currencyprefs timezone alerts agentcompact proxies pluginproxy githubtoken visionpref pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys updatesource ramuse clirow autobackup".split(" "))
+  for (const n of "appearance gatewaymodepref instancename panelkey generalmore loginallow autoresetown acctfind currencyprefs timezone alerts agentcompact proxies pluginproxy githubtoken visionpref pipecheck replymodel riskmark egress fallbackall keepheld disabledmodels translatemodel masktry accountdiscovery skillcheckpref passkeys ramuse clirow autobackup".split(" "))
     document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", fetchPriority: "low", href: new URL(map[`./${n}.js`] || `./${n}.js`, location.href).href }));
 }
 async function setShow() {
@@ -19308,10 +19037,8 @@ function renderSettings() {
   renderCORS(s);
   setTab === "sync" ? setHold(renderSync()) : renderSync();
 
-  // two groups (Guanran928 on X): the version and how magpie updates, then
-  // the rest; #about holds both, the update webhook's fold after it
   const about = $("#about");
-  let box = el("div", "list prefs about-update");
+  const box = el("div", "list prefs");
   about.replaceChildren(box);
   const row = (name, sub, value, ...tools) => {
     const r = el("div", "row pref");
@@ -19325,65 +19052,7 @@ function renderSettings() {
     box.append(r);
     return r;
   };
-  const upd = renderUpdate(row(t("Version"), "", s.version));
-  if (setTab === "about") setHold(upd); // About opened first shows with its buttons
-  // what changed in this version, and in one waiting; a build from source
-  // has no notes
-  if (/^v?\d+\.\d+\.\d+$/.test(s.version || "")) {
-    const notes = el("button", "text", t("Open"));
-    notes.onclick = () => openWhatsNew(notes);
-    row(t("What's new"), t("The release notes since the last update"), "", notes).classList.add("whatsnew-row");
-    // when they open by themselves (humorce on Discord), drawn by
-    // whatsnew.js so it weighs nothing on the core
-    const pick = el("button", "sess-pick pref-pick");
-    menuOpener(pick);
-    row(t("When to show what's new"), "", "", pick).classList.add("whatsnew-auto-row");
-    modDraw("wnWhenPick", notesJS, () => pick.isConnected && wnWhenPick(pick, s, keep), statusErr);
-  }
-  // the header's Update pill, kept away for good or for one version; the
-  // version row above still says what is out and offers it
-  const pill = row(t("Update button"), t("Shows in the header when a newer magpie is out"),
-    "", segs([["off", t("Off")], ["on", t("On")]], s.noUpdatePill ? "off" : "on", (v) => savePrefs({ ...keep, noUpdatePill: v === "off" }).then(renderUpdateBadge)));
-  pill.classList.add("update-pill-row");
-  // hidden by its × for 3 days: updatesource.js's pillQuiet says so
-  // whether magpie asks for a newer version by itself, and how often;
-  // off, only the version row's Check asks (#472)
-  row(t("Automatic updates"), t("Checks for a newer magpie by itself"),
-    "", segsOO(!s.noAutoUpdate, (v) => savePrefs({ ...keep, noAutoUpdate: !v }))).classList.add("update-auto-row");
-  // kept in place while off, dimmed, its height the same (a row or a line
-  // taken away would shorten the page under the click), for when they are
-  // turned on again
-  row(t("Update check interval"), s.noAutoUpdate ? t("While automatic updates are on") : t("How often magpie looks for a newer version"), "",
-    segs(UPDATE_EVERY.map((m) => [m, m < 60 ? t("{n} min", { n: m }) : t("{n} h", { n: m / 60 })]), s.updateEvery || 360,
-      (updateEvery) => savePrefs({ ...keep, updateEvery }))).classList.add("update-every-row", ...(s.noAutoUpdate ? ["off"] : []));
-  // which versions an update offers (ssharpcc on X): every one as it comes
-  // out; Daily, one a day that passed its tests (fishmagic80 on X); or
-  // Stable, one a week; urgent ones at once on both, chosen by the update
-  // feed. It holds for the version row's Check too, so it stays lit with
-  // automatic updates off.
-  const uc = ["stable", "daily"].includes(s.updateChannel) ? s.updateChannel : "every";
-  // pointed at, each channel says its own words (coldin04 on X)
-  const ucSay = [t("Every version as soon as it is out"), t("One version a day, the newest that passed its tests, and urgent fixes at once. What's new lists every change since yours"), t("One version a week, out for three days first, and urgent fixes at once. What's new lists every change since yours")];
-  row(t("Update channel"), ucSay[{ daily: 1, stable: 2 }[uc] | 0], "",
-    segsSay(segs([["every", t("Every version")], ["daily", t("Daily")], ["stable", t("Stable")]], uc,
-      (v) => savePrefs({ ...keep, updateChannel: v === "every" ? "" : v })), ucSay)).classList.add("update-channel-row");
-  // whether a newer version found is downloaded at once, or only said to
-  // be out and downloaded on a click (#2296): a metered network or a
-  // proxy billed by traffic. It holds for the version row's Check too.
-  const dlSay = [t("Off: a newer version is only shown, with its size; it downloads when you click Download update. For metered networks and proxies billed by traffic"), t("Downloads a newer version by itself, at most once a day, and an urgent fix at once. Turn off on a metered network or a proxy billed by traffic")];
-  row(t("Download updates automatically"), dlSay[+!s.noAutoDownload], "",
-    segsSay(segsOO(!s.noAutoDownload, (v) => savePrefs({ ...keep, noAutoDownload: !v })), dlSay)).classList.add("update-download-row");
-  row(t("Restart automatically"), s.noAutoUpdate ? t("While automatic updates are on") : t("Once an update is downloaded, restarts into it without cutting off an agent's request"), "",
-    segsOO(s.autoRestart, (v) => savePrefs({ ...keep, autoRestart: v }))).classList.add("update-restart-row", ...(s.noAutoUpdate ? ["off"] : []));
-  const mr = row(t("Download source"), "", "");
-  // beside Download source, both where an update comes from (WeltAn_X on X)
-  const src = el("button", "sess-pick pref-pick");
-  Object.assign(src, { type: "button", id: "updateSourcePick" });
-  menuOpener(src);
-  row(t("Update source"), "", "", src).id = "updateSourceRow";
-  // and, in a container, the update webhook under Advanced (updatehook.js)
-  modDraw("renderUpdateMirror", () => import("./updatesource.js"), () => src.isConnected && (renderUpdateMirror(mr, s), updateSourcePick(s, keep), pillQuiet(pill, s), hookFold(about, s)), statusErr);
-  about.append((box = el("div", "list prefs")));
+  row(t("Version"), "", s.version || pageVersion);
   const open = el("button", "text", t("Open"));
   open.onclick = () => api("settings/reveal", {}).catch(statusErr);
   // portable (a data folder beside magpie, #508): everything is in there
@@ -19414,9 +19083,6 @@ function renderSettings() {
     const who = self.pubWho?.(s) || t("Public address");
     row(who, t("MAGPIE_PUBLIC_URL: where other computers reach the gateway, with a gateway key"), s.publicURL, copyBtn(s.publicURL, who)).id = "publicURLRow";
   }
-  const site = el("button", "text", t("Open"));
-  site.onclick = () => api("open", { url: "https://usemagpie.ai" }).catch(() => {});
-  row(t("Website"), t("downloads, docs and what's new"), "usemagpie.ai", site);
   const lic = el("button", "text", t("View"));
   lic.onclick = showNotices;
   row(t("Open-source licenses"), t("the notices of the code and data magpie is built with"), "", lic);
@@ -19870,10 +19536,8 @@ function renderTrayUsage(s, keep) {
 const TRAY_EVERY = [1, 3, 5, 10, 30];
 // the totals the menu bar can show beside the allowances (gui.trayTotal)
 const TRAY_TOTALS = [["usage:today", "Tokens and cost today"], ["usage:7d", "Tokens and cost, last 7 days"]];
-// how often magpie checks for updates by itself, in minutes (settings.UpdateEveries)
-const UPDATE_EVERY = [30, 60, 360, 1440];
 
-// renderProxy: the proxy for vendors with none of their own, and update checks (#1832); its
+// renderProxy: the proxy for vendors with none of their own; its
 // login in fields of its own, split as url.Parse does (last @, then first :).
 function proxyFields(value) {
   const [, scheme = "", auth, rest] = /^([a-z][\w+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec((value || "").trim());
@@ -19929,12 +19593,12 @@ function renderProxy(s, keep) {
   const cur = !s.proxy ? "auto" : s.proxy === "direct" ? "off" : s.proxy.startsWith("@") ? "saved" : "custom";
   const sub = $("#proxySub");
   sub.textContent = {
-    settings: t("Requests to vendors without a proxy of their own, and update checks, go through {proxy}", { proxy: proxyDisplay(s.proxyNow) }),
+    settings: t("Requests to vendors without a proxy of their own go through {proxy}", { proxy: proxyDisplay(s.proxyNow) }),
     system: t("Following the system proxy, {proxy}", { proxy: proxyDisplay(s.proxyNow) }),
     environment: t("Following HTTPS_PROXY, {proxy}", { proxy: proxyDisplay(s.proxyNow) }),
-    off: t("Off: requests to vendors without a proxy of their own, and update checks, go direct"),
+    off: t("Off: requests to vendors without a proxy of their own go direct"),
     down: t("Nothing answers at the proxy found, {proxy}; requests go direct until it runs again", { proxy: proxyDisplay(s.proxyNow) }),
-    none: t("No system proxy found; requests to vendors without a proxy of their own, and update checks, go direct"),
+    none: t("No system proxy found; requests to vendors without a proxy of their own go direct"),
   }[s.proxySource] || "";
   const row = proxyRow(s, keep, {
     key: "proxy", box: $("#proxySegs"), cur, state: proxyState,
@@ -19943,7 +19607,7 @@ function renderProxy(s, keep) {
   });
   // its Test and what it found, drawn by proxies.js
   modDraw("renderProxyCheck", () => import("./proxies.js"), () => renderProxyCheck(s, row));
-  // the plugin downloads' and updates' rows, drawn by pluginproxy.js
+  // the plugin downloads' and sync rows, drawn by pluginproxy.js
   modDraw("renderPluginProxy", () => import("./pluginproxy.js"), () => renderPluginProxy(s, keep));
 }
 const proxyState = { custom: false };
@@ -20642,210 +20306,6 @@ const MASK_ACT_SUB = {
   block: "The request is held back: nothing is sent, and the agent is told why",
 };
 
-// renderUpdate fills in the version row: whether a newer magpie is out.
-// A check asked for dims its button, ignores a second click, and isn't
-// drawn over by an older read. A row drawn again draws a state read in the
-// last 30s at once (#3469); an older one may be stale, so it waits (#4057).
-let updateBusy = false, updateLast = null;
-const updateSeq = new WeakMap(), seqOf = (r) => updateSeq.get(r) || 0;
-
-async function renderUpdate(r, u) {
-  const seq = seqOf(r);
-  if (u == null) {
-    const bare = !r.querySelector(".sub"), early = bare && !updateBusy && Date.now() - updateLast?.at < 3e4;
-    if (early) renderUpdate(r, updateLast);
-    else if (bare) r.querySelector(".who").append(el("div", "sub say", "\u00a0"));
-    u = await api(updatePath("update?fresh=1")).catch(() => null);
-    if (servedAnew(u)) return;
-    if (!u || !r.isConnected || seqOf(r) !== seq) return;
-    if (early) updateSeq.set(r, seq + 1); // stops timers
-  } else if (!r.isConnected) return;
-  updateLast = u, u.at ??= Date.now();
-  const who = r.querySelector(".who"), val = r.querySelector(".val");
-  const sub = who.querySelector(".sub") || who.appendChild(el("div", "sub"));
-  sub.classList.add("say");
-  sub.title = "";
-  sub.classList.remove("wraps");
-  // the release page's button outlives a redraw (every 700ms downloading)
-  const kept = val.querySelector("button.update-page");
-  for (const b of val.querySelectorAll("button")) if (b !== kept) b.remove();
-  let pageShown = false;
-  const open = () => (web ? window.open(u.url, "_blank", "noopener") : api("open", { url: u.url }).catch(() => {}));
-  const dim = () => { for (const b of val.querySelectorAll("button")) { b.disabled = true; b.classList.add("busy"); } };
-  // GitHub slow to magpie: the browser's page (PapainTea on X)
-  const page = () => {
-    if (!u.url) return;
-    const b = kept || el("button", "text update-page");
-    b.textContent = t("Open the release page");
-    b.disabled = false; // a Check dims every button until its answer
-    b.classList.remove("busy");
-    b.onclick = open;
-    if (val.lastElementChild !== b) val.append(b);
-    pageShown = true;
-  };
-  const btn = (label, fn, dim) => {
-    const b = el("button", "text" + (dim ? " busy" : ""), label);
-    if (dim) b.disabled = true;
-    b.onclick = fn;
-    val.append(b);
-    return b;
-  };
-  // one check at a time; a click dims the button till the answer
-  const check = async () => {
-    if (updateBusy) return;
-    updateBusy = true;
-    const mine = seqOf(r) + 1;
-    updateSeq.set(r, mine);
-    sub.textContent = t("Checking for updates…");
-    dim();
-    let next;
-    try { next = await api(updatePath("update/check"), {}); }
-    catch (e) { next = { state: "error", error: e.message }; }
-    updateBusy = false;
-    if (!r.isConnected || seqOf(r) !== mine) return;
-    updateSeq.set(r, mine + 1); // the answer stands; a read still out is older
-    renderUpdate(r, next);
-  };
-  // the app restarted into the update: this one has gone
-  const gone = () => {
-    sub.textContent = t("Restarting…");
-    for (const b of val.querySelectorAll("button")) b.remove();
-    backAsNew(u.current);
-  };
-  // a restart waiting (on the gateway, or a click's on the feed and the
-  // download, canlee886 on X) ends in one: a read that finds no one is that
-  const again = (ms) => {
-    const seen = seqOf(r), on = () => r.isConnected && seqOf(r) === seen;
-    setTimeout(async () => {
-      if (!on()) return;
-      if (!u.waiting) return renderUpdate(r);
-      const n = await api(updatePath("update")).catch(() => null);
-      if (on()) n ? renderUpdate(r, n) : gone();
-    }, ms);
-  };
-  switch (u.state) {
-    case "ready": {
-      sub.textContent = t("{v} is downloaded", { v: u.latest }) + (u.error ? " · " + u.error : "");
-      // a failed install says why, and offers the release page
-      sub.title = u.error || "";
-      if (u.error) sub.classList.add("wraps");
-      // back with an answer only when it didn't restart: a busy gateway
-      // has the restart wait for it to be idle (#577)
-      const install = async (when) => {
-        const a = await api("update/install", { ...installFrom(), ...(when ? { when } : {}) }).catch(() => ({ state: "error" }));
-        if (a) return renderUpdate(r, a.current ? a : undefined);
-        sub.textContent = t("Restarting…");
-        backAsNew(u.current);
-      };
-      const busyNow = updateBusyText(u.busy, u.using);
-      if (u.waiting) {
-        const w = updateWaitWhy(u);
-        sub.textContent += (w ? " · " + t(w < 2 ? "restarts once the Claude subscription's replies have finished" : "restarts once the gateway is idle") : "") + (busyNow ? " · " + busyNow : "");
-        btn(t("Restart now"), () => install("now"));
-        btn(t("Cancel"), () => install("cancel"));
-        again(1000);
-        break;
-      }
-      if (u.gaveUp) sub.textContent += " · " + t("the gateway stayed busy for an hour, so magpie didn't restart; it updates when you restart or quit it");
-      else if (busyNow) sub.textContent += " · " + busyNow;
-      if (u.gaveUp) sub.classList.add("wraps");
-      btn(t("Restart to update"), (e) => (u.error ? install() : confirmUpdate(u, () => install(), e.currentTarget)));
-      if (u.error && u.url) btn(t("Download"), open);
-      // a newer one out than the one downloaded, which the restart keeps
-      // to (slow networks, KaCli): a click downloads it (Moer on Discord)
-      if (u.passedBy && !u.error) (sub.textContent += " · " + t("{v} is out", { v: u.passedBy })), btn(t("Download update"), check);
-      break;
-    }
-    case "found": {
-      // downloads wait for a click (#2296): what is out, and its size
-      sub.textContent = t("{v} is out", { v: u.latest }) + (u.size ? " · " + t("{done} MB", { done: (u.size / 1e6).toFixed(1) }) : "");
-      btn(t("Download update"), (e) => ((e.currentTarget.disabled = true), import("./versionrow.js").then(() => getUpdate(r, u))));
-      btn(t("Check"), check);
-      page();
-      break;
-    }
-    case "available":
-      sub.textContent = t("{v} is out", { v: u.latest });
-      // in a container with an update webhook, Update asks it (updatehook.js)
-      if (u.hook) { const at = seqOf(r); import("./updatehook.js").then(() => r.isConnected && seqOf(r) === at && hookRow(r, u, sub, btn, check), statusErr); break; }
-      if (u.stuck) sub.textContent += " · " + updateStuck(u);
-      if (u.packaged) { sub.classList.add("wraps"); btn(t("Check"), check); break; }
-      btn(t("Download"), () => (web && u.url ? window.open(u.url, "_blank", "noopener") : api("update/install", {})));
-      if (!web) page();
-      break;
-    case "downloading":
-      if (UPDATE_STEPS[u.step] && u.step !== "retry") {
-        sub.textContent = t("{v} is downloaded", { v: u.latest }) + " · " + t(UPDATE_STEPS[u.step]);
-        again(700);
-        break;
-      }
-      sub.textContent = t("Downloading {v}…", { v: u.latest });
-      if (u.total) sub.textContent += " " + Math.floor(((u.done || 0) / u.total) * 100) + "% · " + t("{done} of {total} MB", { done: ((u.done || 0) / 1e6).toFixed(1), total: (u.total / 1e6).toFixed(1) });
-      else if (u.done) sub.textContent += " " + t("{done} MB", { done: (u.done / 1e6).toFixed(1) });
-      if (u.step === "retry") sub.textContent += " · " + t("Reconnecting…");
-      else if (u.speed) sub.textContent += " · " + speedText(u.speed);
-      page();
-      again(700);
-      break;
-    case "checking":
-      sub.textContent = t("Checking for updates…");
-      btn(t("Check"), check, true);
-      again(1000);
-      break;
-    case "latest":
-      // Stable's and Daily's say the newest out (ylspcm on X); newer than
-      // the channel's, that nothing comes until it passes (realfxw on X)
-      sub.textContent = t(u.ahead ? "Newer than {c}'s {d}; it updates once {c} passes it" : u.channel == "daily" ? "Up to date on Daily" : u.channel ? "Up to date on Stable" : "Up to date", { c: t(u.channel == "daily" ? "Daily" : "Stable"), d: u.latest }) + (u.newest ? " · " + t("{v} is out on Every version", { v: u.newest }) : "");
-      if (u.ahead) sub.classList.add("wraps");
-      if (u.newest) btn(t("Switch to Every version"), () => savePrefs({ ...prefsKeep(prefs), updateChannel: "" }));
-      btn(t("Check"), check);
-      break;
-    case "error":
-      // the reason in sight: "timed out" says try a proxy, a 404 says wait
-      sub.textContent = t(u.latest ? "Couldn't download {v}" : "Couldn't check for updates", { v: u.latest }) + (u.error ? " · " + u.error.replace(/^Get "[^"]*": /, "") : "");
-      // the network broke it off (AIMetaPhD on X): said in the app's words
-      if (u.network && u.latest) sub.textContent = t("{v}'s download broke off, a network problem. Click Check to try again, or download it from the release page", { v: u.latest });
-      sub.title = u.error || "";
-      if (u.error) sub.classList.add("wraps");
-      // through a mirror (#893): the mirror's failing; GitHub is offered
-      if (u.mirror) {
-        sub.textContent = t("Couldn't download {v} through the mirror {mirror}; it may be down or sent a file that doesn't match the release, which isn't installed", { v: u.latest, mirror: u.mirror })
-          + (u.error ? " · " + u.error.replace("through the mirror " + u.mirror + ": ", "").replace(/^Get "[^"]*": /, "") : "");
-        btn(t("Download from GitHub"), () => import("./versionrow.js").then(() => fromGitHub(r)));
-      }
-      btn(t("Check"), check);
-      if (u.latest) page();
-      break;
-    case "blocked": {
-      // the new version didn't start here (#894): why, and what to do
-      const b = u.blocked || {};
-      sub.textContent = b.policy
-        ? t("{v} didn't start on this computer: Windows' Smart App Control (or another app control policy) blocked the new version, which isn't signed. magpie stays on {cur}. Download it and run it yourself, or turn Smart App Control off and check again", { v: u.latest || b.version, cur: u.current })
-        : t("{v} didn't start on this computer, so magpie stays on {cur}", { v: u.latest || b.version, cur: u.current }) + (b.error ? " · " + b.error : "");
-      sub.title = b.error || u.error || "";
-      sub.classList.add("wraps");
-      if (u.url) btn(t("Download"), open);
-      btn(t("Check"), check);
-      break;
-    }
-    case "": // not asked yet: with automatic updates off, only this asks
-      sub.textContent = prefs && prefs.noAutoUpdate ? t("Automatic updates are off") : "";
-      btn(t("Check"), check);
-      break;
-    default: // built from source
-      sub.textContent = "";
-  }
-  // magpie started again as it is (yansheng1003 on X), in versionrow.js;
-  // not beside an update on offer, whose own path restarts, nor past a
-  // narrow row's room. Named for what it does: a bare Restart beside
-  // Check read as installing an update (realfxw on X restarted again and
-  // again on a version newer than Daily's)
-  if (!/^(ready|downloading|found|available|blocked)$/.test(u.state) && !u.newest && !(u.state === "error" && u.latest)) btn(t("Restart only"), () => import("./versionrow.js").then(() => restartSelf(r, u)), u.state === "checking");
-  if (kept && !pageShown) kept.remove();
-}
-
-// ciRow is a check-in row of Settings drawn by checkinnow.js's fill f,
-// hidden until that file is in
 function dockChoice(s) {
   return s.dock ? "on" : s.dockNever ? "off" : "window";
 }
@@ -21805,7 +21265,7 @@ function fitTop() {
   const wide = (q) => $(q).getBoundingClientRect().width;
   c.remove(...steps);
   c.add("spare", "tight", "cramped");
-  const middle = fits($("#pageBusy").hidden ? Math.max(0, wide("#prefs") - wide(".update-wrap")) : 0);
+  const middle = fits($("#pageBusy").hidden ? wide("#prefs") : 0);
   c.remove(...steps);
   let i = 0;
   while (i < 6 && !((i > 3 || middle) && fits())) c.add(steps[i++]);
@@ -22519,9 +21979,6 @@ if (mode === "window") setInterval(() => {
   new MutationObserver(later).observe(head, { childList: true, subtree: true, characterData: true });
 }
 window.addEventListener("focus", resumePage);
-setInterval(renderUpdateBadge, 15 * 60 * 1000); // a window left open still hears of a new version
-// a browser's page on screen hears of it within a minute (servedAnew)
-if (web) setInterval(() => { if (!document.hidden) renderUpdateBadge(); }, 60e3);
 // the dot on Plugins, for an update or a new plugin partner (plugindot.js,
 // out of the core); navSubs reads pluginUpdates
 var pluginUpdates = 0;
@@ -22932,7 +22389,7 @@ if (mode === "window" && params.get("import")) {
     if (providers && view === "providers") renderProviders();
   }).catch(() => {});
 }
-const askAt = mode === "window" && { quit: askQuit, update: askUpdate }[params.get("ask")];
+const askAt = mode === "window" && params.get("ask") === "quit" && askQuit;
 if (askAt) { params.delete("ask"); history.replaceState(null, "", "?" + params); askAt(); }
 if (mode === "window" && params.get("view") === "providers" && params.get("edit")) editing = params.get("edit");
 
