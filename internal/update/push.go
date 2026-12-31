@@ -61,6 +61,9 @@ type PushMeta struct {
 // the signed list. Anything that doesn't hold is the error, which says
 // why, and nothing is installed.
 func PushedRelease(m PushMeta, own, want string) (*Release, error) {
+	if Disabled {
+		return nil, ErrDisabled
+	}
 	switch {
 	case !Released(own):
 		return nil, errors.New("this magpie was built from source, so it doesn't take a release")
@@ -114,6 +117,9 @@ func pushDir() (string, error) {
 // aren't the signed checksum's, or more than PushFileMax of them, are
 // thrown away and the error says so. The caller removes the file.
 func ReceivePushed(r io.Reader, rel *Release, asset string) (string, error) {
+	if Disabled {
+		return "", ErrDisabled
+	}
 	a, ok := rel.Assets[asset]
 	if !ok || a.SHA256 == "" {
 		return "", fmt.Errorf("release %s has no %s", rel.Version, asset)
@@ -199,6 +205,9 @@ func takePushed(ctx context.Context, p pushedFile, a Asset, path string) error {
 // go with it; none found (GitHub not answering) sends none, and an
 // attestation that fails stops the push.
 func ForPush(ctx context.Context, rel *Release, asset string) (PushMeta, string, error) {
+	if Disabled {
+		return PushMeta{}, "", ErrDisabled
+	}
 	a, ok := rel.Assets[asset]
 	switch {
 	case rel.Signed == nil:

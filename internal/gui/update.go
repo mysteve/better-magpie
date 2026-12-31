@@ -1,35 +1,20 @@
 package gui
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"io"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/update"
 )
 
-// updater keeps the app current. It asks the feed at start-up and every six
-// hours, or as often as Settings says, or only when asked (#472); when a newer release is out and the app may replace itself — the
-// bundle on a Mac, the binary elsewhere — the new one is downloaded
-// straight away, so all that is left is a restart (at most one a day by
-// itself, fetchOpen); with Settings'
-// NoAutoDownload it is only said to be out, and downloaded on a click
-// (#2296). Quitting installs it too, and the next launch is
-// the new version. Where the app's folder isn't the user's to change, the
-// restart asks for the administrator's password; only an app that can't be
-// replaced at all (run from its disk image, say) is sent to the release page.
+// The web host and settings follower share this controller. Neither starts
+// an update on Better Workspace, even with settings from an older build.
 type updater struct {
 	mu     sync.Mutex
 	state  string // checking | latest | found | downloading | ready | available | source | error | blocked
@@ -238,41 +223,9 @@ func updateDue(s settings.Settings, last, now time.Time) bool {
 	return !s.NoAutoUpdate && now.Sub(last) >= time.Duration(s.UpdateEvery)*time.Minute
 }
 
-func (u *updater) start() {
-	u.behind = update.ReadBehind(Version)
-	u.place(runtime.GOOS, update.GUI)
-	gateway.SetRestarter(u.restartBesideAsked) // magpie update in a terminal
-	gateway.SetForceRestarter(u.restartBesideNow)
-	gateway.SetUpdater(u.updateAsked) // a magpie using this one updated
-	gateway.SetPusher(u)              // ... or pushes an update to it
-	// and this one's remotes (reaching.go)
-	keepReaching(func(ctx context.Context) { provider.KeepRemotesUpdated(ctx, Version) })
-	go u.followReplaced(backendCtx) // the app's or magpie web's update (visamzh on X)
-	if u.bundle != "" {
-		go update.ForgetOldStaging(u.bundle) // #3965
-		// the app the last update replaced, once nothing runs from it
-		go update.KeepRetiredClear(backendCtx, u.bundle)
-	}
-	go func() {
-		time.Sleep(5 * time.Second) // let the app settle first
-		// until this one has handed the gateway to the new version: the
-		// copy an update left finishing its requests checks for, and
-		// restarts into, nothing (#4938)
-		for backendCtx.Err() == nil {
-			u.mu.Lock()
-			last, st, retry, urgent := u.asked, u.state, u.retry, u.urgentOut()
-			u.mu.Unlock()
-			s := settings.Load()
-			now := time.Now()
-			open := fetchOpen(urgent, update.FetchedAt(), updateNow())
-			if updateDue(s, last, now) || fetchDue(s, st, retry, open, last, now) {
-				u.checkByClock()
-			}
-			u.autoTick(s)
-			time.Sleep(time.Minute)
-		}
-	}()
-}
+// StartWeb also calls start. Do not register gateway push handlers, watch
+// the executable or schedule any background checks.
+func (u *updater) start() {}
 
 // fetchDue is whether a version already found is fetched by itself now,
 // before the clock's next check: with downloads automatic nothing found
@@ -456,18 +409,7 @@ func (u *updater) check() {
 	}
 }
 
-// beginAsked is begin for a check a user asked for (Settings' Check, an
-// Update channel or proxy changed): what it finds is downloaded at once,
-// not left for the day since the last download to end (fetchOpen).
-func (u *updater) beginAsked() bool {
-	if !u.begin() {
-		return false
-	}
-	u.mu.Lock()
-	u.clicked = true
-	u.mu.Unlock()
-	return true
-}
+func (*updater) beginAsked() bool { return false }
 
 // supersede notes a check that came while a download is under way: one
 // download runs at a time, and the one under way is finished rather than
@@ -651,18 +593,7 @@ func (u *updater) refreshLatest(s settings.Settings) {
 	}
 }
 
-// begin marks a check as under way, unless one is. One with a version
-// already downloaded checks too: a newer one out since takes its place
-// when it gives way (givesWay).
-func (u *updater) begin() bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.state == "checking" || u.state == "downloading" {
-		return false
-	}
-	u.state, u.err, u.retry, u.mirror, u.network, u.asked, u.byClock, u.fetch, u.clicked, u.keep, u.restarting = "checking", "", false, "", false, time.Now(), false, false, false, false, false
-	return true
-}
+func (*updater) begin() bool { return false }
 
 // checkWait bounds asking the feed. The download after it has no total
 // bound: a slow one still moving goes on, and one that stops sending is
@@ -671,286 +602,10 @@ func (u *updater) begin() bool {
 // way). A var for tests.
 var checkWait = 10 * time.Minute
 
-func (u *updater) run() {
-	ctx := context.Background()
-	cctx, cancel := context.WithTimeout(ctx, checkWait)
-	defer cancel()
-	takeStable(cctx) // a fresh install of Stable's version stays on Stable
-	s := settings.Load()
-	u.mu.Lock()
-	lang := u.lang
-	// Settings' NoAutoDownload: what is found is only said, unless this
-	// is a click on Download update
-	hold := s.NoAutoDownload && !u.fetch
-	u.mu.Unlock()
-	if lang == "" {
-		lang = notesLang(trayLang(s.Lang, systemLang))
-	}
-	channel := s.UpdateChannel
-	if channel != settings.UpdateStable && channel != settings.UpdateDaily {
-		channel = ""
-	}
-	rel, err := update.LatestIn(cctx, lang)
-	// Stable or Daily has nothing newer than this one: the newest on every version
-	// is asked too, which the version row names. A bare "Up to date" on
-	// Stable, with newer releases out, read as the check being wrong, and
-	// the app was installed again by hand each time (ylspcm on X). Asked
-	// before u.mu, which the pages' reads need.
-	newest := ""
-	if channel != "" && err == nil && !update.Newer(rel.Version, Version) {
-		if every, e := update.LatestEvery(cctx, lang); e == nil && update.Newer(every.Version, Version) {
-			newest = every.Version
-		}
-	}
-	fetchedAt := update.FetchedAt()
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.newest = newest
-	if err == nil && u.latest != nil && update.Newer(u.latest.Version, rel.Version) {
-		if channel != u.channel {
-			// an older version than the one found before, on another
-			// channel: Settings' Update channel went to Stable or Daily since
-			// (ssharpcc on X). What was downloaded from every version
-			// isn't put in, and the version found is the feed's again, as
-			// if never found.
-			u.staged, u.latest = "", nil
-		} else {
-			// on the same channel it is the feed behind: the site, short
-			// of GitHub's API, answers from GitHub's latest redirect or
-			// the last answer it kept, which can be a release or more
-			// old. Restart to update asks the feed first (recheck), and
-			// such an answer dropped the download it was about to put
-			// in: no restart, and the app stayed on the version it was
-			// (littleHong on Discord, v0.1.2037 offered v0.1.2038). The
-			// version found stands, and so does its download.
-			rel, lang = u.latest, u.notesIn
-		}
-	}
-	// A version downloaded and waiting gives way to a newer one found, by
-	// the clock's check or any other: with downloads automatic, a version
-	// magpie knows is out is downloaded at once, not left for a click
-	// (canlee886 on X: "为何能检测到最新版本的更新，却不直接下载"). From
-	// 0.1.4051 to 0.1.4207 the clock's check left the one waiting, so the
-	// newer one was fetched only by the next version's first check. It
-	// stays when:
-	// - downloads wait for a click (hold): the one clicked for is the one
-	//   restarted into, and nothing more is fetched (iiiiiimone on X,
-	//   whose proxy is billed by traffic, turns them off);
-	// - nobody clicked for this check, and a version was downloaded less
-	//   than a day ago (wait, fetchOpen): the newer one waits for the
-	//   next check after the day is out;
-	// - the check is the update dialog's (keep, freshen): it names the one
-	//   waiting;
-	// - a restart waits for the gateway to be idle into it (waiting),
-	//   unless the check is that restart's own (restarting, recheck),
-	//   which goes into the newest when it gives way (char1es_lu on X).
-	// Quitting puts in the one waiting.
-	wait := err == nil && !u.fetch && !u.clicked && !u.restarting &&
-		!fetchOpen(u.urgentOut() || update.UrgentIn(rel.Notes), fetchedAt, updateNow())
-	// Past those, a newer one takes the place of the one waiting only
-	// when it is worth downloading again (givesWay): on a
-	// slow network a release came out while each download came in, so
-	// the clock's check, and the restart's, started another, and the
-	// user never got to restart into the one already on disk (KaCli on
-	// Discord: "能否先重启用已经下载好的版本…除非相差 > 3 天").
-	newer := err == nil && u.latest != nil && update.Newer(rel.Version, u.latest.Version)
-	held := u.staged != "" && newer && !hold && !wait && !u.keep && !(u.waiting && !u.restarting) && !u.givesWay(rel)
-	// With downloads on a click (hold), a version downloaded and left
-	// there (the ask's Later, or Settings' Download update and no restart)
-	// gives way to a newer one out since, as found: nothing is downloaded,
-	// and the pill and the ask name the newest, which a click then
-	// downloads. It was the one restarted into, by the ask's check too
-	// (keep), while newer ones came out, so each update left the user one
-	// more to do (噜噜噜~ on Discord). It stays while a restart waits to go
-	// into it, and for freshAfter after it came in: a click's download
-	// restarts into it at once, and a check that came meanwhile (again)
-	// isn't to take it away.
-	lapsed := hold && newer && u.staged != "" && !u.waiting && !updateNow().Before(u.stagedIn.Add(freshAfter))
-	if lapsed {
-		u.staged = ""
-	}
-	if held {
-		// an urgent release between the one waiting and the newest isn't
-		// in the newest's notes: once one is known (u.behind.Urgent) the next
-		// check downloads it
-		go u.urgentBetween(Version, rel.Version, lang)
-	}
-	if u.staged != "" && u.latest != nil && (err != nil || !newer || hold || wait || u.keep || u.waiting && !u.restarting || held) {
-		u.state = "ready" // what was downloaded is still the latest
-		if err == nil {
-			// with downloads on a click (hold) the newer one is found once
-			// staged has lapsed
-			u.passedBy = ""
-			if newer && !hold {
-				u.passedBy = rel.Version
-			}
-		}
-		if u.restarting {
-			// a restart's answer, in after the restart stopped waiting for
-			// it (a slow feed): the page's restart once it is in doesn't
-			// ask again
-			u.restartGot = u.latest.Version
-		}
-		// the feed found it before it had its notes (the site, kept from
-		// GitHub's API, reads them from the releases feed, which can lag
-		// a new release by minutes): the notes it has now are taken (#649,
-		// Sun1090: v0.1.1224's dialog said it had none)
-		if err == nil && rel.Version == u.latest.Version && strings.TrimSpace(u.latest.Notes) == "" && strings.TrimSpace(rel.Notes) != "" {
-			c := *u.latest // the install may still be reading the one held
-			c.Notes = rel.Notes
-			u.latest, u.notesIn = &c, lang
-		}
-		return
-	}
-	if err != nil {
-		u.state, u.err = "error", err.Error()
-		return
-	}
-	u.latest, u.notesIn, u.channel = rel, lang, channel
-	if update.Released(Version) && update.Newer(rel.Version, Version) {
-		u.behind = update.NoteBehind(Version, rel.Version, update.UrgentIn(rel.Notes))
-		if u.behind.Urgent == "" {
-			// an urgent release between this one and the latest: its
-			// notes aren't the latest's
-			go u.urgentBetween(Version, rel.Version, lang)
-		}
-	}
-	switch {
-	case !update.Released(Version):
-		u.state = "source"
-		return
-	case !update.Newer(rel.Version, Version):
-		u.state = "latest"
-		return
-	case u.bundle == "" && u.exe == "":
-		u.state = "available" // the user fetches it from the release page
-		return
-	case u.byClock && u.blocked != nil && u.blocked.Version == rel.Version:
-		// this computer didn't start it (#894): not downloaded again by
-		// itself; a check asked for tries it once more
-		u.state = "blocked"
-		return
-	case u.replaced():
-		// another magpie put the update in already: a restart is all
-		u.state = "ready"
-		if u.onReady != nil {
-			go u.onReady(rel.Version)
-		}
-		return
-	case hold, wait:
-		// downloads wait for a click (#2296), or for the day since the
-		// last one to end (fetchOpen): the version row and the header's
-		// Update say it is out, and offer it
-		u.state = "found"
-		return
-	}
-	// an older download is replaced by this one: until it is in, there is
-	// nothing to install
-	u.state, u.done, u.total, u.staged, u.step, u.rate = "downloading", 0, 0, "", "", nil
-	found := updateNow()
-	u.mu.Unlock()
-	ctx = update.WithProgress(ctx, func(done, total int64) {
-		u.mu.Lock()
-		u.done, u.total = done, total
-		u.rate = marked(u.rate, done, time.Now())
-		u.mu.Unlock()
-	})
-	ctx = update.WithStep(ctx, func(step string) {
-		u.mu.Lock()
-		u.step = step
-		u.mu.Unlock()
-	})
-	var staged string
-	if u.bundle != "" {
-		staged, err = update.Stage(ctx, rel, u.bundle)
-	} else {
-		staged, err = update.StageBinary(ctx, rel)
-	}
-	if err == nil {
-		// the day without another download nobody clicked for starts
-		// (fetchOpen); kept outside u.mu, which the pages' reads need
-		update.NoteFetched(updateNow())
-	}
-	u.mu.Lock()
-	again := u.again
-	u.again = false
-	if err != nil {
-		log.Println("update:", err)
-		u.state, u.err, u.retry, u.mirror, u.network = "error", err.Error(), true, update.MirrorOf(err), update.Network(err)
-		return
-	}
-	u.state, u.staged, u.stagedFound, u.stagedIn = "ready", staged, found, updateNow()
-	if u.restarting {
-		u.restartGot = rel.Version // the restart goes into it as it is
-	}
-	if u.onReady != nil {
-		go u.onReady(rel.Version)
-	}
-	if again {
-		go u.checkByClock() // a check came meanwhile (supersede)
-	}
-}
-
-// install swaps the staged version in; it reports whether it did. Asked
-// (the restart), it may put up the password prompt; on quitting it doesn't,
-// and a folder that needs one waits for the next restart. A failure keeps
-// the staged version, so the restart can be tried again.
-func (u *updater) install(ask bool) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.replaced() {
-		// another magpie updated the binary after this one started: it is
-		// in, and swapping this one's download in would move it aside (the
-		// download is left: it may be the other's, staged at the same name)
-		u.staged, u.installed = "", true
-		return true
-	}
-	if u.staged == "" {
-		return false
-	}
-	var err error
-	if u.bundle != "" {
-		err = update.Install(u.staged, u.bundle)
-		if ask && update.NeedsAdmin(err) {
-			err = update.InstallAsAdmin(u.staged, u.bundle)
-		}
-	} else {
-		u.aside, err = update.InstallBinaryAside(u.staged, u.exe)
-		if ask && update.NeedsAdmin(err) && update.CanElevate() {
-			err = update.InstallBinaryAsAdmin(u.staged, u.exe)
-		}
-	}
-	u.err = ""
-	if errors.As(err, new(*update.BlockedError)) {
-		u.staged = "" // removed: this computer won't run it
-		u.wontStart(err)
-		return false
-	}
-	if err != nil {
-		if !errors.Is(err, update.ErrCanceled) {
-			log.Println("update:", err)
-			u.err = err.Error()
-		}
-		return false
-	}
-	u.staged, u.installed = "", true
-	return true
-}
-
-// wontStart notes that the version downloaded didn't start here: it is
-// not downloaded again by the clock, and the version row says why. Called
-// with u.mu held.
-func (u *updater) wontStart(err error) {
-	log.Println("update:", err)
-	v := ""
-	if u.latest != nil {
-		v = u.latest.Version
-	}
-	b := update.NoteBlocked(v, err)
-	u.blocked, u.state, u.aside = &b, "blocked", ""
-	u.installed = false // this one runs on, back in its place
-	u.err = err.Error()
-}
+// Old callers (including the settings follower) have no release to
+// check for or stage. Never swap a payload left by a previous run.
+func (*updater) run()              {}
+func (*updater) install(bool) bool { return false }
 
 // assetSize is the size of rel's file this app downloads to update
 // itself, 0 when the feed doesn't say.
@@ -976,88 +631,8 @@ func (u *updater) replaced() bool {
 
 func (u *updater) json() updateJSON { return u.jsonIn("") }
 
-// jsonIn is the state as a page in lang ("" when it doesn't say) shows it.
-// Notes held in another language are asked for again in lang, at most
-// once a minute; the page's next look has them.
-func (u *updater) jsonIn(lang string) updateJSON {
-	busy, handover := restartBusy(), handsOver()
-	hook := update.UpdateHook() // settings.json is read outside u.mu
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if lang != "" {
-		u.lang = lang
-		if u.latest != nil && u.notesIn != lang && u.state != "checking" && time.Since(u.relangAt) >= time.Minute {
-			u.relangAt = time.Now()
-			go u.relang(u.latest.Version, lang)
-		}
-	}
-	j := updateJSON{State: u.state, Current: Version, Run: runStarted, Error: u.err, Retry: u.retry,
-		Updating: u.installRequests > 0 || u.fetch && (u.state == "checking" || u.state == "downloading")}
-	if u.channel != "" && u.latest != nil {
-		j.Channel = u.channel
-		if u.state == "latest" {
-			j.Newest = u.newest
-			j.Ahead = update.Newer(Version, u.latest.Version)
-		}
-	}
-	if u.latestStale() {
-		j.State = "" // not asked lately: no claim to be up to date
-	}
-	if u.state == "error" {
-		j.Mirror, j.Network = u.mirror, u.network
-	}
-	if u.state == "ready" && u.latest != nil && update.Newer(u.passedBy, u.latest.Version) {
-		j.PassedBy = u.passedBy
-	}
-	if u.state == "checking" && u.staged != "" && !(u.waiting && u.waitAsked) {
-		// what was downloaded can still be restarted into; not when a
-		// click's restart waits on this check, which the page shows
-		j.State = "ready"
-	}
-	if u.state == "available" {
-		j.Stuck = u.stuck
-		if u.stuck == "not-writable" {
-			j.StuckDir = u.exeDir
-		}
-		if u.stuck == "container" && u.latest != nil {
-			j.Image = update.Image(u.latest.Version)
-		}
-		if u.stuck == "package" && u.packaged != nil {
-			j.Packaged = &packagedJSON{Manager: u.packaged.Name(), Package: u.packaged.Package, Command: u.packaged.Command()}
-		}
-	}
-	if u.state == "downloading" {
-		j.Done, j.Total, j.Step = u.done, u.total, u.step
-		if u.step == update.StepDownload {
-			j.Speed = speedOf(u.rate, u.done, time.Now())
-		}
-	}
-	if u.state == "blocked" {
-		j.Blocked = u.blocked
-	}
-	switch j.State {
-	case "ready", "found", "available":
-		j.Quiet = !u.behind.Lit(Version, time.Now())
-	}
-	if u.state == "found" && u.latest != nil {
-		j.Size = u.assetSize(u.latest)
-	}
-	if j.State == "ready" || u.waiting {
-		j.Waiting, j.GaveUp = u.waiting, u.gaveUp && !u.waiting
-		j.Using = u.waiting && !u.waitAsked && (inUseAt(time.Now()) || fullHeld.Load())
-		j.Handover = handover
-		if busy.Any() {
-			j.Busy = &busy
-		}
-	}
-	if u.latest != nil {
-		// the notes without their download links: magpie downloads it itself
-		j.Latest, j.Notes, j.URL = u.latest.Version, update.StripInstall(u.latest.Notes), u.latest.URL
-	}
-	if u.state == "available" && u.stuck == "container" && hook.On() {
-		j.Hook, j.Stuck, j.URL = hookIn(hook, j.Latest), "", ""
-	}
-	return j
+func (*updater) jsonIn(string) updateJSON {
+	return updateJSON{State: "disabled", Current: Version, Run: runStarted}
 }
 
 // hookJSON is the update webhook as the pages see it: its host, never its
@@ -1073,243 +648,25 @@ type hookJSON struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-func hookIn(h update.Hook, latest string) *hookJSON {
-	j := &hookJSON{Host: h.Host()}
-	if st := update.HookNow(); st.Version == latest {
-		j.State = st.State
-		if e := st.Err; e != nil {
-			j.Code, j.Timeout, j.Detail = e.Code, e.Timeout, e.Detail
-		}
-	}
-	return j
+func (*updater) quietAgain()   {}
+func (*updater) unhush()       {}
+func (*updater) inLang(string) {}
+
+// Keep the old page's routes usable, regardless of a staged file, a
+// previously reported release or the user's saved mirror and hook.
+func updateRoutes(mux *http.ServeMux, _ Windows) {
+	mux.HandleFunc("GET /api/update", updateDisabled)
+	mux.HandleFunc("GET /api/update/notes", updateDisabled)
+	mux.HandleFunc("POST /api/update/check", updateDisabled)
+	mux.HandleFunc("POST /api/update/install", updateDisabled)
+	mux.HandleFunc("POST /api/update/using", updateDisabled)
 }
 
-// urgentBetween notes it when a release after from, this one, up to latest is
-// urgent: a security fix a few releases back isn't in the latest's notes.
-func (u *updater) urgentBetween(from, latest, lang string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	notes, err := update.NotesBetween(ctx, from, latest, lang)
-	if err != nil {
-		return
-	}
-	for _, n := range notes {
-		if update.UrgentIn(n.Notes) {
-			b := update.NoteUrgent(from, n.Version)
-			u.mu.Lock()
-			u.behind = b
-			u.mu.Unlock()
-			return
-		}
-	}
-}
-
-// quietAgain starts the pill's quiet over: it was dismissed.
-func (u *updater) quietAgain() {
-	b := update.QuietAgain(Version, time.Now())
-	u.mu.Lock()
-	u.behind = b
-	u.mu.Unlock()
-}
-
-// unhush lifts the pill's dismissal: Settings' Show again.
-func (u *updater) unhush() {
-	b := update.Unhush(Version)
-	u.mu.Lock()
-	u.behind = b
-	u.mu.Unlock()
-}
-
-// inLang has the next checks ask for the notes in lang ("" leaves it).
-func (u *updater) inLang(lang string) {
-	if lang == "" {
-		return
-	}
-	u.mu.Lock()
-	u.lang = lang
-	u.mu.Unlock()
-}
-
-// relang asks the feed again for version's notes in lang, the pages'
-// language not being the one they were asked in.
-func (u *updater) relang(version, lang string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	rel, err := update.LatestIn(ctx, lang)
-	if err != nil {
-		return
-	}
-	u.mu.Lock()
-	if u.latest == nil || u.latest.Version != version || rel.Version != version {
-		newer := u.latest != nil && update.Newer(rel.Version, u.latest.Version)
-		u.mu.Unlock()
-		if newer && !settings.Load().NoAutoUpdate {
-			// the feed names a newer version than the one held: it is
-			// checked for, and so downloaded, now (canlee886 on X)
-			u.checkByClock()
-		}
-		return // a check since has its own
-	}
-	defer u.mu.Unlock()
-	c := *u.latest // the download may still be reading the one held
-	c.Notes = rel.Notes
-	u.latest, u.notesIn = &c, lang
-}
-
-func updateRoutes(mux *http.ServeMux, w Windows) {
-	// a page's word of the user's input, which a restart by itself waits
-	// for to end (inUseAt); open: a dialog is open
-	mux.HandleFunc("POST /api/update/using", func(rw http.ResponseWriter, r *http.Request) {
-		var b struct {
-			Open bool `json:"open"`
-		}
-		json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&b)
-		noteUse(b.Open, time.Now())
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("GET /api/update", func(rw http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("fresh") == "1" { // the Version row
-			updates.refreshLatest(settings.Load())
-		}
-		writeJSON(rw, updates.jsonIn(askedLang(r)))
-	})
-	// notes: what changed in every release after this one up to the update,
-	// newest first, shown before it is put in (Hu9956, #844); with the site's
-	// list out of reach, the update's own notes
-	// The update waiting is the one found when the feed was last asked, up
-	// to Settings' interval ago (six hours), and releases come many a day:
-	// the dialog stopped at v0.1.1020 with v0.1.1024 out (#910, Moody-Sin).
-	// So a feed not asked for a while is asked again first; a newer release
-	// is the one the dialog names (latest) and starts downloading, and the
-	// restart waits for it, as one after a recheck does.
-	mux.HandleFunc("GET /api/update/notes", func(rw http.ResponseWriter, r *http.Request) {
-		updates.inLang(askedLang(r))
-		updates.freshen()
-		j := updates.jsonIn(askedLang(r))
-		out := struct {
-			Latest   string        `json:"latest,omitempty"`
-			Releases []update.Note `json:"releases"`
-			// Total: how many releases there are since this one when
-			// more than Releases holds (MostNotes keeps the newest)
-			Total int    `json:"total,omitempty"`
-			Error string `json:"error,omitempty"`
-		}{Latest: j.Latest, Releases: []update.Note{}}
-		if j.Latest != "" {
-			notes, total, err := fetchNotes(r.Context(), Version, j.Latest, pageLang(r))
-			if len(notes) == 0 && strings.TrimSpace(j.Notes) != "" {
-				notes = []update.Note{{Version: j.Latest, Notes: j.Notes, URL: j.URL}}
-			}
-			if total > len(notes) {
-				out.Total = total
-			}
-			if len(notes) > 0 {
-				out.Releases = notes
-			} else if err != nil {
-				out.Error = err.Error()
-			}
-		}
-		writeJSON(rw, out)
-	})
-	mux.HandleFunc("POST /api/update/check", func(rw http.ResponseWriter, r *http.Request) {
-		lang := askedLang(r)
-		updates.inLang(lang) // the check's notes are in the page's language
-		updates.check()
-		writeJSON(rw, updates.jsonIn(lang))
-	})
-	// install restarts into the staged version; after a failed download it
-	// downloads it again, and the page restarts once it's in. Only an app
-	// that can't replace itself is sent to the release page.
-	// The window's page names the tab it is on, to come back to it.
-	mux.HandleFunc("POST /api/update/install", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			View string `json:"view"`
-			// When: "now" restarts whatever is in flight, "cancel" stops
-			// a restart waiting; else a busy gateway is waited for (#577)
-			When string `json:"when"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&in)
-		if in.When == "cancel" {
-			updates.callOff()
-			writeJSON(rw, updates.json())
-			return
-		}
-		u := updates
-		u.mu.Lock()
-		u.installRequests++
-		u.mu.Unlock()
-		defer func() {
-			u.mu.Lock()
-			u.installRequests--
-			u.mu.Unlock()
-		}()
-		restart := func() bool {
-			if restartFrom(w, in.View) {
-				go leave(w.Quit)
-				return true
-			}
-			return false
-		}
-		if updates.json().State == "ready" {
-			if in.When != "now" && !updates.idle() {
-				updates.waitIdle(restart, true)
-				writeJSON(rw, updates.json())
-				return
-			}
-			updates.cancelWait()
-			updates.recheck(true)
-			if st := updates.json().State; updates.asking() || st == "downloading" {
-				// the feed hasn't answered yet, or named a newer version,
-				// downloading now: the restart is still the click's, made
-				// here once it is in, into the newest. The page used to
-				// be told only "checking", and Settings' row read again,
-				// found the download waiting and offered Restart to update
-				// as before: the click did nothing (canlee886 on X, a slow
-				// feed); a second one restarted.
-				updates.waitIdle(restart, true)
-				updates.mu.Lock()
-				updates.waitNow = in.When == "now"
-				updates.mu.Unlock()
-				writeJSON(rw, updates.json())
-				return
-			}
-		}
-		switch j := updates.json(); {
-		case j.State == "ready":
-			if restartFrom(w, in.View) {
-				rw.WriteHeader(http.StatusNoContent)
-				go leave(w.Quit)
-				return
-			}
-		case j.State == "error" && j.Retry, j.State == "found":
-			// a click: the download is asked for, whatever Settings'
-			// NoAutoDownload says (#2296)
-			updates.download()
-		case j.State == "available" && j.Hook != nil:
-			// in a container, the update webhook pulls the newest's image
-			// (Sunwuyuan on Discord); a check over a minute old is made
-			// again first, as for the release page below
-			if updates.askedOver(time.Minute) {
-				updates.recheck(true)
-				if j = updates.json(); j.Hook == nil {
-					break
-				}
-			}
-			update.FireHook(update.UpdateHook(), j.Latest, Version, true)
-		case j.State == "available" && j.Stuck == "package":
-			// the package manager updates it: the release page's download
-			// isn't for this install
-		case j.State == "available" && j.URL != "":
-			// the newest's page, not the one the last check found: a check
-			// over a minute old is made again first (coeo91 on Discord)
-			if updates.askedOver(time.Minute) {
-				updates.recheck(true)
-				if j = updates.json(); j.URL == "" {
-					break
-				}
-			}
-			_ = w.OpenURL(j.URL) // nothing waits on the page: the card still shows the update
-		}
-		writeJSON(rw, updates.json())
+func updateDisabled(rw http.ResponseWriter, _ *http.Request) {
+	rw.Header().Set("Cache-Control", "no-store")
+	writeJSON(rw, map[string]any{
+		"current": Version, "run": runStarted, "state": "disabled",
+		"disabled": true, "available": false, "mirrors": []string{},
 	})
 }
 
@@ -1377,81 +734,14 @@ func restartInto(web, window bool, view string, bySelf bool) bool {
 	return restartAs(web, window, view, bySelf, false)
 }
 
-// restartAs is restartInto with the window, by itself, asked for
-// minimised (bySelfWindow).
-func restartAs(web, window bool, view string, bySelf, minimised bool) bool {
-	if pending.Load() != nil {
-		return false // a handover under way restarts already
-	}
-	bundle, exe := updates.bundle, updates.exe
-	updates.mu.Lock()
-	version := ""
-	if updates.latest != nil {
-		version = updates.latest.Version
-	}
-	updates.mu.Unlock()
-	if !updates.install(true) {
-		return false
-	}
-	updatedInApp(version) // its first start leaves the notes to Settings (#525)
-	// the quit that follows is this restart's, as app.log says (applog)
-	how := "asked for"
-	if bySelf {
-		how = "by itself"
-	}
-	log.Printf("update: %s installed; restarting into it (%s)", version, how)
-	if bySelf && !web {
-		markQuietRestart(window && minimised) // it comes back without taking focus
-	} else {
-		unmarkQuietRestart() // one asked for comes to the front
-	}
-	if web {
-		webReexec.Store(true)
-		return true
-	}
-	// on a Mac or Linux the new version takes the gateway over while this
-	// one finishes its requests (handover.go)
-	if bundle != "" && beginHandover(bundle, "", window || !bySelf, "", bySelf) ||
-		bundle == "" && beginHandover("", exe, window, view, bySelf) {
-		return true
-	}
-	var err error
-	if bundle != "" {
-		err = update.Relaunch(bundle, window || !bySelf, bySelf)
-	} else {
-		updates.mu.Lock()
-		aside := updates.aside
-		updates.mu.Unlock()
-		err = relaunchBinary(exe, aside, window, view)
-	}
-	if errors.As(err, new(*update.BlockedError)) {
-		// the new version didn't start and this one is back in its place
-		// (#894): it runs on, and says why
-		os.Remove(filepath.Join(settings.Dir(), updatedInAppFile))
-		unmarkQuietRestart()
-		updates.mu.Lock()
-		updates.wontStart(err)
-		updates.mu.Unlock()
-		return false
-	}
-	if err != nil {
-		log.Println("update:", err)
-		notRestarted(err)
-		return false
-	}
-	restartArranged.Store(true)
-	return true
-}
+// Normal restarts use restartSelfNow. Never restart into an update.
+func restartAs(bool, bool, string, bool, bool) bool { return false }
 
-// notRestarted is a restart whose new version is in place but nothing
-// started it: quitting now would leave no magpie running at all
-// (ShipInSand on X: it "often disappears by itself"). This one runs on and
-// says so.
+// A normal restart can still fail during gateway handover.
 func notRestarted(err error) {
-	os.Remove(filepath.Join(settings.Dir(), updatedInAppFile))
 	unmarkQuietRestart()
 	updates.mu.Lock()
-	updates.err = "the new version is installed but couldn't be started (" + err.Error() + "): quit magpie and open it again"
+	updates.err = err.Error()
 	updates.mu.Unlock()
 }
 

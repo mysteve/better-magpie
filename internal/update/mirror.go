@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // A network that can't reach GitHub can have a release's file come
@@ -76,18 +75,8 @@ func notProxy(proxy string) string {
 	return ""
 }
 
-// mirrorOf is the mirror downloads under ctx go through: WithMirror's,
-// else Settings', "" for none.
-func mirrorOf(ctx context.Context) string {
-	m, _ := ctx.Value(mirrorKey{}).(string)
-	if m == "" {
-		m = strings.TrimSpace(settings.Shared().UpdateMirror)
-	}
-	if m == "off" || m == "direct" {
-		return ""
-	}
-	return m
-}
+// Neither a CLI override nor a persisted preference selects a mirror.
+func mirrorOf(context.Context) string { return "" }
 
 // mirrored is raw fetched through the mirror prefix: only a file on
 // GitHub is; anything else (a test's server, a feed pointed elsewhere)

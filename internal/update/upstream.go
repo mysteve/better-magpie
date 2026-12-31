@@ -24,21 +24,12 @@ package update
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"io"
-	"log"
-	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/redirect"
 )
 
 // UpstreamPath is where a magpie's gateway serves a release's file it has,
@@ -66,125 +57,10 @@ var upstreamWait = 10 * time.Second
 // upstreamMax bounds what is read from one when the feed gives no size.
 const upstreamMax = 1 << 30
 
-// errNotThere is an upstream that hasn't the file: a 404, or a magpie
-// from before UpstreamPath.
-var errNotThere = errors.New("it hasn't the file")
-
-// fromUpstream downloads a to path from the first of Upstreams that has
-// it, and says whether one did. Nothing of a try that failed is left at
-// path.
-func fromUpstream(ctx context.Context, a Asset, path string) bool {
-	if Upstreams == nil || a.SHA256 == "" {
-		return false
-	}
-	for i, up := range Upstreams() {
-		if i == upstreamsMax || ctx.Err() != nil {
-			break
-		}
-		err := fetchUpstream(ctx, up, a, path)
-		if err == nil {
-			return true
-		}
-		if !errors.Is(err, errNotThere) {
-			log.Printf("update: %s from the magpie at %s: %v; downloading it as usual", filepath.Base(path), hostOf(up.Root), err)
-		}
-		if clearFile(path) != nil {
-			return false // download says why
-		}
-	}
-	return false
-}
-
-// fetchUpstream downloads a to path from up, in one try, and checks its
-// hash against the signed one.
-func fetchUpstream(ctx context.Context, up Upstream, a Asset, path string) error {
-	root := strings.TrimRight(strings.TrimSpace(up.Root), "/")
-	if root == "" {
-		return errNotThere
-	}
-	tctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	idle := time.AfterFunc(upstreamWait, func() { cancel(errStalled) })
-	defer idle.Stop()
-	req, err := http.NewRequestWithContext(tctx, "GET", root+UpstreamPath+strings.ToLower(a.SHA256), nil)
-	if err != nil {
-		return err
-	}
-	if up.Key != "" {
-		req.Header.Set("Authorization", "Bearer "+up.Key)
-	}
-	// the key is that magpie's: a redirect elsewhere is an answer without
-	// the file
-	res, err := redirect.Keyed(fileClient()).Do(req)
-	if err != nil {
-		if errors.Is(context.Cause(tctx), errStalled) {
-			return errStalled
-		}
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w (%s)", errNotThere, res.Status)
-	}
-	limit := a.Size
-	if limit <= 0 {
-		limit = upstreamMax
-	}
-	if res.ContentLength > limit {
-		return fmt.Errorf("it sent %d bytes for a file of %d", res.ContentLength, limit)
-	}
-	step(ctx, StepDownload)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-	if err != nil {
-		return err
-	}
-	idle.Reset(stallAfter)
-	var body io.Reader = &readErr{r: io.LimitReader(res.Body, limit+1), idle: idle}
-	if report, ok := ctx.Value(progressKey{}).(func(done, total int64)); ok {
-		total := res.ContentLength
-		if total <= 0 {
-			total = a.Size
-		}
-		body = &counter{r: body, total: max(total, 0), report: report}
-		report(0, max(total, 0))
-	}
-	n, err := io.Copy(f, body)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		if errors.Is(context.Cause(tctx), errStalled) {
-			return errStalled
-		}
-		return err
-	}
-	if n > limit {
-		return fmt.Errorf("it sent more than the file's %d bytes", limit)
-	}
-	step(ctx, StepVerify)
-	if !strings.EqualFold(fileHash(path), a.SHA256) {
-		return errors.New("what it sent does not match the checksum signed for the release; not used")
-	}
-	return nil
-}
-
-// Offered is the file of this magpie's own whose SHA-256 is sum (hex), ""
-// when it has none: what its gateway serves at UpstreamPath.
-func Offered(sum string) string {
-	sum = strings.ToLower(strings.TrimSpace(sum))
-	if b, err := hex.DecodeString(sum); err != nil || len(b) != sha256.Size {
-		return ""
-	}
-	for _, p := range offerable() {
-		if p != "" && offeredHash(p) == sum {
-			return p
-		}
-	}
-	return ""
-}
+// Neither fetch a release from another instance nor serve this binary
+// to a gateway peer.
+func fromUpstream(context.Context, Asset, string) bool { return false }
+func Offered(string) string                            { return "" }
 
 // offerable are the files Offered may give: a var for tests.
 var offerable = ownFiles

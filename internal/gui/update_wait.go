@@ -6,7 +6,6 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // A restart to update ends the gateway this process serves, and with it
@@ -260,36 +259,7 @@ func (u *updater) waitFor(gen int) {
 	}
 }
 
-// autoTick, with Settings' AutoRestart on (and automatic updates), has a
-// downloaded update restarted into once the gateway is idle (#2096). The
-// wait is waitIdle's, so a restart never cuts a request short, nor comes
-// while the user is using a window (inUseAt); one that
-// ran out (gaveUp) is waited for again on the next tick, and one the user
-// called off isn't, for that version. Nor while the main window is full
-// screen (heldAt).
-func (u *updater) autoTick(s settings.Settings) {
-	if s.NoAutoUpdate || !s.AutoRestart {
-		return
-	}
-	// in a container the update webhook updates it, once per version
-	// (FireHook), with downloads automatic and nothing in flight
-	if j := u.json(); j.Hook != nil {
-		if !s.NoAutoDownload && u.idle() {
-			update.FireHook(update.UpdateHook(), j.Latest, Version, false)
-		}
-		return
-	}
-	u.mu.Lock()
-	restart, waiting, skip := u.autoRestart, u.waiting, u.autoSkip
-	u.mu.Unlock()
-	if restart == nil || waiting {
-		return
-	}
-	if j := u.json(); j.State != "ready" || j.Latest == "" || j.Latest == skip {
-		return
-	}
-	u.waitIdle(restart, false)
-}
+func (*updater) autoTick(settings.Settings) {}
 
 // restartAsked is the tray's Restart to update, restart doing it. With the
 // gateway busy it waits for it to be idle (#577), and a click while it
