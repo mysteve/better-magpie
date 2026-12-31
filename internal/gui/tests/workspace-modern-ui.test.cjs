@@ -348,17 +348,23 @@ for(const width of [1360,480]) for(const dirty of [true,false]) test("Fixed work
     await check(true,key);
   }
   await page.mouse.move(width-10,500);
+  await page.locator("#sideGw").waitFor();
+  assert.ok((await page.locator("#sideGw").boundingBox()).y>(await page.locator("#prefs").boundingBox()).y);
+  await page.locator(".ws-tooltip.shown").waitFor({state:"hidden"});
   if(!dirty) await capture("nav-"+width);
   await tools.click();
   await check(false,"providers");
+  assert.notEqual(await tools.evaluate(b=>getComputedStyle(b).backgroundColor),"rgba(0, 0, 0, 0)");
   await tools.click();
   await check(true,"providers");
   await page.locator("#sideToggle").click();
   await check(true,"providers");
   if(width===480 && !dirty) await capture("sidebar-expanded-480");
-  await page.locator("#sideToggle").click();
+  if(width===480) await page.mouse.click(425,600);
+  else await page.locator("#sideToggle").click();
   await page.setViewportSize({width:width===480?1360:480,height:760});
   await check(true,"providers");
+  assert.equal(await page.locator("body.ws-rail").count(),width===480?0:1);
   await page.locator("#prefs").click();
   await page.locator("#ws-pref").waitFor();
   assert.equal(await page.locator("#navPagesRow").isVisible(),false);

@@ -21450,6 +21450,8 @@ function navMorph(change) {
   const root = document.documentElement;
   root.classList.add("nav-morph");
   const vt = document.startViewTransition(change);
+  // Resizing during the snapshot skips the animation but still applies change.
+  vt.ready.catch(() => {});
   const stuck = setTimeout(() => vt.skipTransition(), MORPH_MAX);
   vt.finished.finally(() => { clearTimeout(stuck); root.classList.remove("nav-morph"); });
 }

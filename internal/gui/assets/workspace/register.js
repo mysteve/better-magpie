@@ -19,7 +19,7 @@
   const buttons = entries.map(([key,en,,d]) =>
     `<button type="button" data-view="${key}" class="ws-link"><svg class="nav-ic" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" d="${d}"/></svg><span data-t>${en}</span></button>`).join("");
   nav.insertAdjacentHTML("afterbegin", `<span class="ws-label" data-t>Work area</span>${buttons}
-    <button type="button" id="ws-tools"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" aria-hidden="true"><path d="m2 3 5 5-5 5m6 0h6"/></svg><span data-t>AI utilities</span><i>›</i></button>`);
+    <button type="button" id="ws-tools" aria-labelledby="ws-tools-name"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" aria-hidden="true"><path d="m2 3 5 5-5 5m6 0h6"/></svg><span id="ws-tools-name" data-t>AI utilities</span><i aria-hidden="true">›</i></button>`);
   document.getElementById("navPagesRow")?.insertAdjacentHTML("beforebegin",
     '<div class="row pref"><div class="who"><div class="name" data-t>Work preferences</div></div><button class="text" id="ws-pref" data-t>Configure</button></div>');
   const tools = document.getElementById("ws-tools");
@@ -61,12 +61,21 @@
     keep("fold",nav.classList.contains("ws-fold"));
   };
   window.workspaceRail = () => {
+    const narrow=compact.matches;
     const on = !document.body.classList.contains("ws-rail");
-    const change=()=>{rail(on);renderSideToggle();sideWidth();};
+    const change=()=>{
+      rail(narrow===compact.matches ? on : compact.matches || desktopRail);
+      renderSideToggle();
+      sideWidth();
+    };
     if (document.body.dataset.wsMotion==="minimal") change();
     else navMorph(change);
-    if(!compact.matches) keep("rail",desktopRail=on);
+    if(!narrow) keep("rail",desktopRail=on);
   };
+  const side=document.getElementById("side");
+  side.addEventListener("click",e=>{
+    if(compact.matches && e.target===side && e.clientX>=side.getBoundingClientRect().right) window.workspaceRail();
+  });
   document.addEventListener("DOMContentLoaded",()=>{
     import("./shell.js").then(m=>m.install(nav)).catch(statusErr);
   });
