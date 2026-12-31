@@ -90,14 +90,22 @@ func TestWorkspaceMCPLifecycle(t *testing.T) {
 	if call(`{"op":"verify",`+id+`,"check":"csv","verdict":"pass","evidence":"Exported 3 rows"}`).Stage != "completed" {
 		t.Fatal("verification did not finish the task")
 	}
-	call(`{"op":"delivery",` + id + `,"repo":"demo","branch":"feat/export","deliveryStatus":"unpushed"}`)
+	call(`{"op":"delivery",` + id + `,"repo":"demo","branch":"feat/export","deliveryStatus":"unpushed","mrUrl":"https://github.com/team/demo/pull/7","pipelineStatus":"running","aheadCount":2}`)
 	q := call(`{"op":"query",` + id + `}`)
 	if q.Templates != nil || len(q.Tasks) != 1 || q.Tasks[0].Stage != "completed" || q.Tasks[0].ID != task.TaskID || len(q.Tasks[0].Checks) != 1 {
 		t.Fatalf("scope: %+v", q)
 	}
 	state, err := workspace.Snapshot()
-	if err != nil || len(state.Projects) != 1 || len(state.Deliveries) != 1 || len(state.Records) != 4 {
+	if err != nil || len(state.Projects) != 1 || len(state.Deliveries) != 1 || state.Deliveries[0].SyncSource != "mcp" || state.Deliveries[0].AheadCount != 2 || state.Deliveries[0].PipelineStatus != "running" || len(state.Records) != 4 {
 		t.Fatalf("state: %+v, %v", state, err)
+	}
+	late := `{"op":"progress",` + id + `,"summary":"early","stage":"analysis","eventId":"late","at":"2025-01-04T01:00:00+08:00"}`
+	if call(late).Duplicate || !call(late).Duplicate {
+		t.Fatal("offline retry")
+	}
+	state, err = workspace.Snapshot()
+	if err != nil || len(state.Records) != 5 || state.Records[4].At != "2025-01-03T17:00:00Z" || state.Tasks[0].Stage != "completed" || state.Tasks[0].Summary != "Export ready" || q.Tasks[0].Checks[0].Evidence != "" {
+		t.Fatal(state, err)
 	}
 	for _, r := range state.Records {
 		if r.Source != "mcp" || r.Assistant != "codex" || r.SessionID != "thread-test" || r.At == "" {
@@ -186,5 +194,48 @@ func TestWorkspaceMCPRefusals(t *testing.T) {
 	state, err := workspace.Snapshot()
 	if err != nil || len(state.Records) != 0 || len(state.Projects) != 0 {
 		t.Fatalf("refused calls changed state: %+v %v", state, err)
+	}
+}
+
+func TestWorkspaceCallerAndRoots(t *testing.T) {
+	fresh(t)
+	h := lanGuard(New().Handler())
+	dir := t.TempDir()
+	for i, pair := range [][2]string{{"codex-mcp-client", "codex"}, {"Claude Code", "claude"}, {"Cursor", "cursor"}, {"Antigravity", "antigravity"}} {
+		meta := map[string]any{"magpie/client": pair[0], "turn": map[string]any{"workspaces": map[string]any{dir: struct{}{}}}}
+		args := map[string]string{"op": "task", "title": pair[0]}
+		switch i {
+		case 1:
+			meta["magpie/roots"] = []string{fileURI(dir)}
+		case 2:
+			meta["magpie/roots"] = []string{}
+			args["directory"] = dir
+		case 3:
+			meta["x-codex-turn-metadata"] = meta["turn"]
+			delete(meta, "turn")
+		}
+		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": workspaceTool, "arguments": args, "_meta": meta}})
+		m := readMCP(t, mcpPostTo(h, WorkspaceMCPPath, "127.0.0.1:1234", string(body), MemoryCwdHeader, t.TempDir()))
+		s, err := workspace.Snapshot()
+		if m.Result.IsError || err != nil || len(s.Projects) != 1 || s.Projects[0].Directory != dir || len(s.Records) != i+1 || s.Records[i].Assistant != pair[1] {
+			t.Errorf("%s: %+v %v", pair[0], s.Records, err)
+		}
+	}
+	for _, roots := range []string{`[]`, `["file:///a","file:///b"]`} {
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"workspace_track","arguments":{"op":"task","title":"skip"},"_meta":{"magpie/roots":` + roots + `}}}`
+		m := readMCP(t, mcpPostTo(h, WorkspaceMCPPath, "127.0.0.1:1234", body, MemoryCwdHeader, t.TempDir()))
+		if !m.Result.IsError {
+			t.Fatal("ambiguous roots used bridge directory")
+		}
+	}
+	if s, err := workspace.Snapshot(); err != nil || len(s.Projects) != 1 || len(s.Records) != 4 {
+		t.Fatal(s, err)
+	}
+	for _, at := range []string{`""`, `"bad"`, `null`, `42`} {
+		b := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"workspace_track","arguments":{"op":"task","directory":"/work","title":"bad","at":` + at + `}}}`
+		m := readMCP(t, mcpPostTo(h, WorkspaceMCPPath, "127.0.0.1:1234", b))
+		if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "RFC3339") {
+			t.Fatal(m)
+		}
 	}
 }

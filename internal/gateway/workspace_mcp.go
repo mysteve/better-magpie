@@ -19,6 +19,12 @@ const (
 // The local stdio bridge and local HTTP clients use the same permission
 // checks. A browser or another router must never gain access via loopback.
 func (s *Server) workspaceMCP(w http.ResponseWriter, r *http.Request) {
+	serveWorkspace(w, r, func(c workspace.Command) (workspace.Result, error) { return workspace.Apply(c, true) })
+}
+
+type trackWork func(workspace.Command) (workspace.Result, error)
+
+func serveWorkspace(w http.ResponseWriter, r *http.Request, track trackWork) {
 	if !local(r) || !loopbackHost(r.Host) || hubFromPage(r) || r.Header.Get(RouterHeader) != "" {
 		http.Error(w, "Workspace is available to local agents only", http.StatusForbidden)
 		return
@@ -26,16 +32,19 @@ func (s *Server) workspaceMCP(w http.ResponseWriter, r *http.Request) {
 	if refuseHeld(w, r, "A restricted gateway key cannot access local work records") {
 		return
 	}
-	serveMCP(w, r, "Better Workspace", workspaceServerName, 12<<20, workspaceMCPCall)
+	serveMCP(w, r, "Better Workspace", workspaceServerName, 12<<20, track.workspaceMCPCall)
 }
 
 // One compact tool for clients that have opted in. Use the same property
 // names to reject UI-only fields before decoding the shared command.
 var workspaceProperties = func() map[string]map[string]any {
 	props := map[string]map[string]any{}
-	for _, k := range strings.Fields("projectId project directory taskId parentId title feature summary next sessionId eventId check evidence imageData repo branch commit mr environment version") {
+	for _, k := range strings.Fields("projectId project directory taskId parentId title feature summary next sessionId eventId check evidence imageData repo branch commit mr mrUrl pipelineUrl pipelineError environment version") {
 		props[k] = map[string]any{"type": "string"}
 	}
+	props["dirty"] = map[string]any{"type": "boolean"}
+	props["aheadCount"] = map[string]any{"type": "integer", "minimum": 0}
+	props["at"] = map[string]any{"type": "string", "format": "date-time", "description": "Original RFC3339 time for offline replay"}
 	props["checks"] = map[string]any{"type": "array", "items": map[string]string{"type": "string"}}
 	props["template"] = map[string]any{"type": "string", "description": "task/progress: template name, merged with checks"}
 	props["includeTemplates"] = map[string]any{"type": "boolean", "description": "query: request available verification templates when needed"}
@@ -43,14 +52,15 @@ var workspaceProperties = func() map[string]map[string]any {
 		"op":             "query task progress verify delivery",
 		"stage":          "planned analysis developing developed verifying blocked",
 		"verdict":        "pending pass fail recheck skip",
-		"deliveryStatus": "unknown uncommitted unpushed pushed pending merged deployed failed",
+		"pipelineStatus": "running passed failed unknown",
+		"deliveryStatus": "unknown committed uncommitted unpushed pushed pending merged deployed failed",
 	} {
 		props[k] = map[string]any{"type": "string", "enum": strings.Fields(words)}
 	}
 	return props
 }()
 
-func workspaceMCPCall(r *http.Request, m mcpMessage) (any, map[string]any) {
+func (track trackWork) workspaceMCPCall(r *http.Request, m mcpMessage) (any, map[string]any) {
 	switch m.Method {
 	case "initialize":
 		rememberMemoryClient(r, m)
@@ -77,15 +87,21 @@ func workspaceMCPCall(r *http.Request, m mcpMessage) (any, map[string]any) {
 		if json.Unmarshal(m.Params, &p) != nil || p.Name != workspaceTool {
 			return nil, map[string]any{"code": -32602, "message": "expected workspace_track"}
 		}
-		return workspaceTrack(r, p.Arguments, p.Meta), nil
+		return track.workspaceTrack(r, p.Arguments, p.Meta), nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found"}
 }
 
-func workspaceTrack(r *http.Request, args, rawMeta json.RawMessage) any {
+func (track trackWork) workspaceTrack(r *http.Request, args, rawMeta json.RawMessage) any {
 	var fields map[string]json.RawMessage
 	var cmd workspace.Command
-	if json.Unmarshal(args, &fields) != nil || json.Unmarshal(args, &cmd) != nil || cmd.Op == "" {
+	if json.Unmarshal(args, &fields) != nil {
+		return toolResult("Expected workspace arguments including op", true)
+	}
+	if raw, sent := fields["at"]; sent && (json.Unmarshal(raw, &cmd.At) != nil || cmd.At == "") {
+		return toolResult("Expected at as an RFC3339 timestamp", true)
+	}
+	if json.Unmarshal(args, &cmd) != nil || cmd.Op == "" {
 		return toolResult("Expected workspace arguments including op", true)
 	}
 	for key, raw := range fields {
@@ -101,6 +117,10 @@ func workspaceTrack(r *http.Request, args, rawMeta json.RawMessage) any {
 		}
 	}
 	var meta struct {
+		LiteralTurn struct {
+			Workspaces map[string]json.RawMessage `json:"workspaces"`
+		} `json:"turn"`
+
 		hubCallMeta
 		Roots *[]string `json:"magpie/roots"`
 	}
@@ -110,7 +130,18 @@ func workspaceTrack(r *http.Request, args, rawMeta json.RawMessage) any {
 	// A router's own working directory and connection are shared across
 	// clients. An explicit empty roots list must never fall back to them.
 	agent, dir := mailboxCallerOf(r, rawMeta)
+	switch strings.ToLower(agent) {
+	case "claude", "claude-code", "claude_code", "claude-cli":
+		agent = "claude"
+	case "cursor", "cursor-agent", "cursor-mcp-client":
+		agent = "cursor"
+	case "antigravity", "antigravity-mcp-client":
+		agent = "antigravity"
+	}
 	cmd.Assistant = agent
+	if meta.Turn.Workspaces == nil {
+		meta.Turn.Workspaces = meta.LiteralTurn.Workspaces
+	}
 	if cmd.SessionID == "" {
 		cmd.SessionID = boundedSession(meta.ThreadID)
 		if cmd.SessionID == "" {
@@ -124,7 +155,7 @@ func workspaceTrack(r *http.Request, args, rawMeta json.RawMessage) any {
 		if meta.Roots != nil && len(*meta.Roots) != 1 {
 			dir = ""
 		}
-		if meta.Roots == nil && len(meta.Turn.Workspaces) != 0 {
+		if meta.Roots == nil && meta.Turn.Workspaces != nil {
 			dir = workspaceTurnDir(meta.hubCallMeta)
 		}
 		cmd.Directory = dir
@@ -140,7 +171,7 @@ func workspaceTrack(r *http.Request, args, rawMeta json.RawMessage) any {
 		}
 		cmd.AttachmentID = id
 	}
-	result, err := workspace.Apply(cmd, true)
+	result, err := track(cmd)
 	if cmd.AttachmentID != "" && (err != nil || result.Duplicate) {
 		workspace.RemoveEvidence(cmd.AttachmentID)
 	}

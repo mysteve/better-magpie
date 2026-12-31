@@ -163,6 +163,9 @@ func TestCannotBypassVerification(t *testing.T) {
 		t.Fatal(got)
 	}
 	s := read(t)
+	if got := run(t, Command{Op: "query", TaskID: task.TaskID}, true); len(got.Tasks) != 1 || got.Tasks[0].SkipReason != "" {
+		t.Fatal(got)
+	}
 	if v := s.task(task.TaskID); v.VerifyTotal != 0 || v.SkipReason != skip.Evidence {
 		t.Fatal(v)
 	}
