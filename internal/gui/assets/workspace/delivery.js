@@ -30,7 +30,8 @@ export function deliveryRow(d,controls=false) {
     <div>${pipeline(d)} ${d.pipelineUrl?link(d.pipelineUrl,tr("查看","View")):""}
       ${d.pipelineError?`<details class="ws-error" data-remember="pipeline-${esc(d.id)}"><summary>${tr("失败原因","Failure details")}</summary><p>${esc(d.pipelineError)}</p></details>`:""}</div>
     <div>${esc([d.environment,d.version].filter(Boolean).join(" · ")||"—")}
-      <small>${esc(source||tr("未同步","Not synced"))}</small></div>
+      <small>${esc(source||tr("未同步","Not synced"))}</small>
+      ${d.syncWarning?`<small class="ws-warn-note">${esc(d.syncWarning)}</small>`:""}</div>
     ${d.summary?`<p>${esc(d.summary)}</p>`:""}
     ${controls?`<div class="ws-line">${d.id?action("pause",d.paused?tr("恢复提醒","Resume"):tr("暂停提醒","Pause reminders"),d.id,"ws-quiet")+action("deliveryUpdate",tr("更新","Update"),d.id,"ws-quiet"):action("newDelivery",tr("记录交付","Record delivery"),d.taskId)}
       ${action("linked",tr("前往任务详情","Task details"),d.taskId,"ws-quiet","arrow")}</div>`:""}

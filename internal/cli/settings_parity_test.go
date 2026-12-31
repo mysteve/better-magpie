@@ -478,6 +478,14 @@ var notYet = map[string]string{
 	"POST /api/importapps":                       P,  // importapps.go
 	"POST /api/import/icon":                      W,  // importlink.go
 	"POST /api/local-hosts":                      S2, // localhosts.go
+	"GET /api/workspace":                         W,  // workspace.go: personal workspace desktop UI
+	"POST /api/workspace":                        W,  // workspace.go: personal workspace desktop UI
+	"GET /api/workspace/evidence/{id}":           W,  // workspace.go: personal workspace desktop UI
+	"GET /api/workspace/mcp-status":              W,  // workspace.go: personal workspace MCP setup panel
+	"POST /api/workspace/mcp-setup":              W,  // workspace.go: personal workspace MCP setup panel
+	"POST /api/workspace/mcp-selftest":           W,  // workspace.go: personal workspace MCP self-test
+	"POST /api/workspace/report":                 W,  // workspace_report.go: personal workspace report export
+	"POST /api/workspace/sync":                   W,  // workspace.go: personal workspace delivery sync
 	"GET /api/masking/record":                    U,  // masking.go
 	"GET /api/masking/records":                   U,  // masking.go
 	"GET /api/masking/seen":                      U,  // masking.go
