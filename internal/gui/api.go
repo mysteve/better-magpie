@@ -2062,6 +2062,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}{state(), unread, partly})
 	})
 	providerRoutes(mux, w)
+	importMagpieRoutes(mux)
 	providerGroupRoutes(mux)
 	importRoutes(mux)
 	usageRoutes(mux, w)
