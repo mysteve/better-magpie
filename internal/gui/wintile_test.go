@@ -52,9 +52,13 @@ func TestWindowsIconsFillTheirSquare(t *testing.T) {
 		e := ico[6+16*i:]
 		size, at := int(le.Uint32(e[8:])), int(le.Uint32(e[12:]))
 		files["icon-windows.ico#"+string(rune('0'+i))] = ico[at : at+size]
-		sizes[int(e[0])] = true
+		w := int(e[0])
+		if w == 0 {
+			w = 256
+		}
+		sizes[w] = true
 	}
-	for _, s := range []int{16, 24, 32} {
+	for _, s := range []int{16, 20, 24, 32, 40, 48, 64, 128, 256} {
 		if !sizes[s] {
 			t.Errorf("icon-windows.ico has no %dpx picture", s)
 		}

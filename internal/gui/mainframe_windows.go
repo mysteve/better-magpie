@@ -57,6 +57,7 @@ func keepResizeFrame(w *application.WebviewWindow) {
 			if p == 0 || mainHwnd.Swap(p) == p {
 				return
 			}
+			applyWindowIcons(p)
 			w32.SetWindowPos(p, 0, 0, 0, 0, 0, w32.SWP_NOMOVE|w32.SWP_NOSIZE|w32.SWP_NOZORDER|w32.SWP_NOACTIVATE|w32.SWP_FRAMECHANGED)
 		})
 	})

@@ -72,6 +72,9 @@ var appIconLarge []byte
 // it light or dark as macOS 26 has it, where a picture set at run time
 // stays light, a white tile in a dark Dock (#117).
 func appIconFor() []byte {
+	if runtime.GOOS == "windows" {
+		return winTrayIcon
+	}
 	if runtime.GOOS == "darwin" {
 		if exe, err := os.Executable(); err == nil {
 			if _, err := os.Stat(filepath.Join(filepath.Dir(exe), "..", "Resources", "Assets.car")); err == nil {
